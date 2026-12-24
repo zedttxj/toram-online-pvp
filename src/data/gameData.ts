@@ -53,7 +53,7 @@ export const CLASSES: ClassSpec[] = [
     n: "Two-Hand Sword",
     c: 0xb45cff,
     info: "Slow, heavy, and hard to flinch while winding up.",
-    hp: 1150,
+    hp: 1250,
     sk: [
       // `armor: 1` grants hyper-armor during startup/active unless broken by `brk`.
       S("Cleave", 18, 6, 24, 120, 150, 9, { armor: 1 }),
