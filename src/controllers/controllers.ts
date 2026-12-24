@@ -83,6 +83,7 @@ export class AIController {
   ): ControllerFrameInput {
     const hit = new Set<ControlAction>();
     if (--this.t > 0) return { held: this.held, hit };
+    this.held = {};
     this.t = 12 + ((Math.random() * 12) | 0);
 
     const h = this.held;
@@ -108,15 +109,13 @@ export class AIController {
         ["s1", me.first(0)],
         ["s2", me.first(1)],
         ["sub", SUBS[me.sub]],
-      ] as Array<[ControlAction, SkillSpec | null | undefined]>
-    ).filter((entry): entry is [ControlAction, SkillSpec] => {
-      const skill = entry[1];
-      if (!skill || typeof skill === "string") return false;
-      const inRange = skill.heal
-        ? me.mp < 30
-        : d < skill.rng * (skill.proj || skill.beam ? 1 : 0.95);
-      return inRange && me.mp >= skill.mp;
-    });
+      ] as Array<[ControlAction, SkillSpec | null]>
+    ).filter(
+      ([, s]) =>
+        s !== null &&
+        (s.heal ? me.mp < 30 : d < s.rng * (s.proj || s.beam ? 1 : 0.95)) &&
+        me.mp >= s.mp,
+    );
 
     const ranged = me.cls > 3;
     if (opts.length && r < 0.7) {
@@ -135,6 +134,7 @@ export class AIController {
       delete h[away];
       h[to] = true;
     }
+
     return { held: h, hit };
   }
 }
