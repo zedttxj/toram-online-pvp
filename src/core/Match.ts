@@ -2,7 +2,7 @@ import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../conf
 import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
-import { Fighter } from './Fighter';
+import { type ChainStep, Fighter } from './Fighter';
 import { specialSkill, sanitize } from './loadout';
 import type { Action, ComboSlot, GameEvent, InputFrame, Loadout, ProjectileDef, SkillDef } from './types';
 
@@ -160,9 +160,10 @@ export class Match {
         break;
       case 'combo1':
       case 'combo2': {
-        const combo = combos[b.action === 'combo1' ? 0 : 1];
+        const id = b.action === 'combo1' ? 0 : 1;
+        const combo = combos[id];
         // Chain OFF: only the opener is performed.
-        f.queue = (f.chainOn ? combo : combo.slice(0, 1)).map((slot, index) => ({ slot, index }));
+        f.queue = (f.chainOn ? combo : combo.slice(0, 1)).map((slot, index) => ({ slot, index, combo: id }));
         this.startNext(f);
         break;
       }
@@ -186,10 +187,10 @@ export class Match {
 
   private startNext(f: Fighter): void {
     const next = f.queue.shift();
-    if (next && !this.startSkill(f, next.slot, next.index)) f.queue = [];
+    if (next && !this.startSkill(f, next.slot, next.index, { combo: next.combo, step: next.index })) f.queue = [];
   }
 
-  private startSkill(f: Fighter, slot: ComboSlot, index: number): boolean {
+  private startSkill(f: Fighter, slot: ComboSlot, index: number, chain: ChainStep | null = null): boolean {
     const def = SKILLS[slot.skill];
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
     const mods = tag.mods(index);
@@ -199,7 +200,7 @@ export class Match {
       return false;
     }
     f.mp -= cost;
-    f.action = { def, mods, frame: 0, hitsDone: 0, shotsFired: 0, connected: false, blocked: false, punished: false };
+    f.action = { def, mods, frame: 0, hitsDone: 0, shotsFired: 0, connected: false, blocked: false, punished: false, chain };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     if (tag.id === 'smite') {
       this.events.push({ type: 'flash' }, { type: 'shake', power: 0.006 });
@@ -323,7 +324,7 @@ export class Match {
       this.heal(attacker, this.damage(attacker, target, atk.damage * (1 - reduction)) * atk.lifesteal);
       target.shield = Math.max(0, target.shield - atk.damage - (atk.armorBreak ? 60 : 0));
       if (atk.damage > 0) target.gainMp(shield.mpRefund);
-      if (atk.armorBreak) target.armorBroken = atk.armorBreak;
+      if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
       this.tag(target, 'BLOCKED', '#8fc7ff');
       this.hitstop = 3;
       if (target.shield <= 0) {
@@ -350,7 +351,7 @@ export class Match {
     const heavy = dealt >= 90;
     this.hitstop = heavy ? 6 : 3;
     this.events.push({ type: 'hit', x: target.x, y: target.y - 55, heavy });
-    if (atk.armorBreak) target.armorBroken = atk.armorBreak;
+    if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return 'hit';
@@ -367,6 +368,11 @@ export class Match {
       this.tag(target, 'POSTURE BREAK', '#ffb347');
     }
     return 'hit';
+  }
+
+  private breakArmor(f: Fighter, frames: number): void {
+    if (f.armorBroken === 0) this.tag(f, 'ARMOR BREAK', '#ff7b54');
+    f.armorBroken = frames;
   }
 
   private heal(f: Fighter, amount: number): void {

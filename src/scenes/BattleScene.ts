@@ -8,6 +8,8 @@ import { type Control, HumanController } from '../input/HumanController';
 import { Effects } from '../render/effects';
 import { FighterView } from '../render/FighterView';
 import { Hud } from '../render/Hud';
+import { addArena } from '../textures/backdrops';
+import { bevel, FONT } from '../ui/widgets';
 
 const BUTTONS: [string, Control, number, number][] = [
   ['<', 'left', 60, 690], ['>', 'right', 150, 690], ['JUMP\nW', 'jump', 105, 610], ['DODGE\nShift', 'dodge', 245, 690],
@@ -35,7 +37,7 @@ export class BattleScene extends Phaser.Scene {
     this.accumulator = 0;
     this.frame = 0;
     this.ending = false;
-    this.add.image(0, 0, 'bg').setOrigin(0);
+    addArena(this, session.theme);
     this.match = new Match(session.player, session.opponent, Date.now());
     const human = new HumanController(this);
     this.controllers = [human, new AIController()];
@@ -83,8 +85,9 @@ export class BattleScene extends Phaser.Scene {
     this.input.addPointer(3);
     for (const [text, control, x, y] of BUTTONS) {
       const id = `touch-${control}`;
-      const box = this.add.rectangle(x, y, 82, 68, 0x1b2140, 0.85).setStrokeStyle(2, 0x6b76aa).setDepth(60).setInteractive();
-      this.add.text(x, y, text, { fontFamily: 'monospace', fontSize: '14px', color: '#ffffff', align: 'center' })
+      bevel(this.add.graphics().setDepth(59), x - 41, y - 34, 82, 68, 0x141226, 0.8, 0xd9b56a, 0.6, 14);
+      const box = this.add.rectangle(x, y, 82, 68, 0xffffff, 0.001).setDepth(60).setInteractive();
+      this.add.text(x, y, text, { fontFamily: FONT, fontSize: '14px', color: '#ffffff', align: 'center' })
         .setOrigin(0.5).setDepth(61);
       box.on('pointerdown', () => human.press(id, control));
       box.on('pointerup', () => human.release(id));

@@ -3,57 +3,96 @@ import { FPS, WIDTH } from '../config';
 import type { Fighter } from '../core/Fighter';
 import type { Match } from '../core/Match';
 import { session } from '../core/session';
+import { SKILLS } from '../data/skills';
+import { TAGS } from '../data/tags';
+import { bevel, FONT, GOLD } from '../ui/widgets';
 
-const BAR_W = 420;
-const style = { fontFamily: 'monospace', fontSize: '15px', color: '#e8ecff' };
+const PANEL_W = 440;
+const BAR_W = 400;
+const SLANT = 10;
+const CHIP_W = 140;
+const style = { fontFamily: FONT, fontSize: '14px', color: '#eee8ff' };
 
 export class Hud {
   private readonly g: Phaser.GameObjects.Graphics;
-  private readonly info: Phaser.GameObjects.Text[];
+  private readonly stats: Phaser.GameObjects.Text[];
+  private readonly state: Phaser.GameObjects.Text[];
+  private readonly chips: Phaser.GameObjects.Text[][];
   private readonly clock: Phaser.GameObjects.Text;
   private readonly ghost: number[];
 
   constructor(scene: Phaser.Scene, match: Match) {
-    this.g = scene.add.graphics().setDepth(50);
+    this.g = scene.add.graphics().setDepth(56);
     this.ghost = match.fighters.map((f) => f.hp);
-    this.info = match.fighters.map((f, i) =>
-      scene.add.text(i === 0 ? 24 : WIDTH - 24, 98, '', { ...style, align: i === 0 ? 'left' : 'right' })
-        .setOrigin(i, 0).setDepth(51));
+    const text = (x: number, y: number, side: number, value = '') =>
+      scene.add.text(x, y, value, style).setOrigin(side, 0).setDepth(57);
     match.fighters.forEach((f, i) =>
-      scene.add.text(i === 0 ? 24 : WIDTH - 24, 8, `${i === 0 ? 'P1' : 'AI'}  ${f.def.name}`, style)
-        .setOrigin(i, 0).setDepth(51));
-    this.clock = scene.add.text(WIDTH / 2, 36, '', { ...style, fontSize: '30px' }).setOrigin(0.5).setDepth(51);
+      text(i === 0 ? 24 : WIDTH - 24, 9, i, `${i === 0 ? 'P1' : 'AI'}  ${f.def.name}`).setColor('#ffd98a'));
+    this.stats = match.fighters.map((_, i) => text(i === 0 ? 24 : WIDTH - 24, 87, i));
+    this.state = match.fighters.map((_, i) => text(i === 0 ? 24 : WIDTH - 24, 105, i).setColor('#b9b3d6'));
+    this.chips = match.fighters.map((_, i) =>
+      [0, 1, 2].map((slot) => text(this.chipX(i, slot) + CHIP_W / 2, 132, 0.5).setFontSize(12)));
+    this.clock = scene.add.text(WIDTH / 2, 42, '', { ...style, fontSize: '28px' }).setOrigin(0.5).setDepth(57);
   }
 
   update(match: Match): void {
     this.g.clear();
+    bevel(this.g, WIDTH / 2 - 36, 16, 72, 52, 0x141226, 0.9, GOLD, 0.9, 18);
     match.fighters.forEach((f, i) => this.drawSide(f, i));
     this.clock.setText(String(Math.ceil(match.timeLeft / FPS)));
   }
 
+  private chipX(side: number, slot: number): number {
+    return side === 0 ? 16 + slot * (CHIP_W + 6) : WIDTH - 16 - 3 * CHIP_W - 12 + slot * (CHIP_W + 6);
+  }
+
+  /** Slanted gauge that drains toward the screen edge on both sides. */
   private bar(side: number, y: number, h: number, ratio: number, color: number): void {
     const w = BAR_W * Phaser.Math.Clamp(ratio, 0, 1);
-    // The right-hand side drains toward the screen edge.
-    this.g.fillStyle(color).fillRect(side === 0 ? 24 : WIDTH - 24 - w, y, w, h);
+    if (w <= 0) return;
+    const x = side === 0 ? 24 : WIDTH - 24 - w;
+    const lean = side === 0 ? SLANT * (h / 20) : -SLANT * (h / 20);
+    const pts = [[x + lean, y], [x + w + lean, y], [x + w, y + h], [x, y + h]]
+      .map(([px, py]) => new Phaser.Math.Vector2(px, py));
+    this.g.fillStyle(color).fillPoints(pts, true);
   }
 
   private drawSide(f: Fighter, i: number): void {
+    bevel(this.g, i === 0 ? 10 : WIDTH - 10 - PANEL_W, 4, PANEL_W, 122, 0x141226, 0.82, GOLD, 0.55, 14);
     this.ghost[i] = f.hp >= this.ghost[i] ? f.hp : Math.max(f.hp, this.ghost[i] - f.def.hp * 0.004);
-    this.bar(i, 30, 22, 1, 0x2a2f45);
-    this.bar(i, 30, 22, this.ghost[i] / f.def.hp, 0xffffff);
-    this.bar(i, 30, 22, f.hp / f.def.hp, f.poison ? 0x6fcf4a : 0xe0465a);
-    this.bar(i, 56, 10, 1, 0x1c2136);
-    this.bar(i, 56, 10, f.mp / f.def.mp, 0x3f8cff);
-    this.bar(i, 70, 8, 1, 0x1c2136);
-    if (f.shieldDef) this.bar(i, 70, 8, f.shield / f.shieldMax, 0x9fd8ff);
-    this.bar(i, 82, 6, 1, 0x1c2136);
-    this.bar(i, 82, 6, f.posture / 100, 0xffa23c);
+    this.bar(i, 29, 20, 1, 0x35304d);
+    this.bar(i, 29, 20, this.ghost[i] / f.def.hp, 0xfff1d6);
+    this.bar(i, 29, 20, f.hp / f.def.hp, f.poison ? 0x6fcf4a : 0xd9465c);
+    this.bar(i, 54, 10, 1, 0x282544);
+    this.bar(i, 54, 10, f.mp / f.def.mp, 0x4a93ff);
+    this.bar(i, 68, 7, 1, 0x282544);
+    if (f.shieldDef) this.bar(i, 68, 7, f.shield / f.shieldMax, 0x9fe4ff);
+    else if (f.def.autoGuard) this.bar(i, 68, 7, f.armorBroken ? 0 : 1, 0x4f9a72);
+    this.bar(i, 79, 5, 1, 0x282544);
+    this.bar(i, 79, 5, f.posture / 100, 0xffa23c);
 
-    const guard = f.shieldDef ? `SHIELD ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'AUTO-GUARD' : 'NO GUARD';
-    this.info[i].setText([
-      `HP ${Math.ceil(f.hp)}  MP ${Math.floor(f.mp)}  ${guard}`,
-      `COMBO ${f.chainOn ? '[ON]' : '[OFF]'}${f.recoveryMode ? '  MP-RECOVERY' : ''}${f.armorBroken ? '  ARMOR BROKEN' : ''}`,
-      `DMG ${Math.round(f.damageDealt)}  DEFLECTS ${f.deflects}  WINS ${session.wins[i]}`,
-    ]);
+    const guard = f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
+    this.stats[i].setText(`HP ${Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
+    const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', f.recoveryMode ? 'Recovery' : '', f.armorBroken ? 'Armor Break' : ''];
+    this.state[i].setText(`${flags.filter(Boolean).join(' · ')}   Dmg ${Math.round(f.damageDealt)}  Def ${f.deflects}  Wins ${session.wins[i]}`);
+    this.drawCombo(f, i);
+  }
+
+  /** Shows the playing combo (or Combo 1 at rest) with the live slot lit. */
+  private drawCombo(f: Fighter, i: number): void {
+    const chain = f.action?.chain ?? null;
+    const combo = f.loadout.combos[chain?.combo ?? 0];
+    for (let slot = 0; slot < 3; slot++) {
+      const entry = combo[slot];
+      const chip = this.chips[i][slot];
+      chip.setText('');
+      if (!entry) continue;
+      const active = chain?.step === slot;
+      const off = !f.chainOn && slot > 0;
+      bevel(this.g, this.chipX(i, slot), 130, CHIP_W, 36, active ? 0x6a4a1e : 0x141226, off ? 0.4 : 0.85, GOLD, active ? 1 : 0.35, 8);
+      const tag = slot > 0 && entry.tag !== 'none' ? TAGS[entry.tag] : null;
+      chip.setText(`${SKILLS[entry.skill].name.replace('Poison Death Reception', 'Poison Reception')}\n${tag?.label ?? (slot === 0 ? 'opener' : '-')}`)
+        .setAlign('center').setColor(tag?.color ?? '#eee8ff').setAlpha(off ? 0.4 : 1);
+    }
   }
 }

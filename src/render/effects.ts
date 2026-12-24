@@ -2,20 +2,36 @@ import * as Phaser from 'phaser';
 import type { GameEvent } from '../core/types';
 
 export class Effects {
-  private tagOffset = 0;
+  private readonly labels = new Set<Phaser.GameObjects.Text>();
 
   constructor(private readonly scene: Phaser.Scene) {}
+
+  /** Lifts a new callout above any live one it would cover. */
+  private unstack(label: Phaser.GameObjects.Text): void {
+    for (let tries = 0; tries < 6; tries++) {
+      const box = label.getBounds();
+      const hit = [...this.labels].some((other) => Phaser.Geom.Intersects.RectangleToRectangle(box, other.getBounds()));
+      if (!hit) return;
+      label.y -= 26;
+    }
+  }
 
   play(e: GameEvent): void {
     const s = this.scene;
     switch (e.type) {
       case 'tag': {
-        this.tagOffset = (this.tagOffset + 1) % 3;
-        const label = s.add.text(e.x, e.y - this.tagOffset * 24, e.text, {
-          fontFamily: 'monospace', fontSize: '22px', fontStyle: 'bold', color: e.color,
+        const x = Phaser.Math.Clamp(e.x, 100, s.scale.width - 100);
+        const y = Math.max(238, e.y - 22);
+        const label = s.add.text(x, y, e.text, {
+          fontFamily: 'Georgia, serif', fontSize: '22px', fontStyle: 'bold', color: e.color,
           stroke: '#000000', strokeThickness: 5,
         }).setOrigin(0.5).setDepth(40);
-        s.tweens.add({ targets: label, y: label.y - 40, alpha: 0, duration: 800, onComplete: () => label.destroy() });
+        this.unstack(label);
+        this.labels.add(label);
+        s.tweens.add({
+          targets: label, y: label.y - 34, alpha: 0, duration: 800,
+          onComplete: () => { this.labels.delete(label); label.destroy(); },
+        });
         break;
       }
       case 'slash': {
