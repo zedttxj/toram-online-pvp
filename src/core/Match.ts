@@ -1,0 +1,428 @@
+import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
+import { SKILLS } from '../data/skills';
+import { SUBS } from '../data/subweapons';
+import { TAGS } from '../data/tags';
+import { Fighter } from './Fighter';
+import { specialSkill, sanitize } from './loadout';
+import type { Action, ComboSlot, GameEvent, InputFrame, Loadout, ProjectileDef, SkillDef } from './types';
+
+const DODGE_FRAMES = 22;
+const REACH_Y = 90;
+
+export interface Projectile {
+  x: number;
+  y: number;
+  vx: number;
+  owner: 0 | 1;
+  def: SkillDef;
+  proj: ProjectileDef;
+  damage: number;
+  lifesteal: number;
+  punishFrames: number;
+  hit: boolean;
+}
+
+interface Attack {
+  damage: number;
+  posture: number;
+  stun: number;
+  knockback: number;
+  pierce: boolean;
+  armorBreak: number;
+  lifesteal: number;
+  dot?: SkillDef['dot'];
+  /** Auto attacks: never interrupt a skill in progress. */
+  light?: boolean;
+}
+
+type Outcome = 'miss' | 'deflect' | 'block' | 'hit';
+
+export class Match {
+  readonly fighters: [Fighter, Fighter];
+  projectiles: Projectile[] = [];
+  events: GameEvent[] = [];
+  hitstop = 0;
+  timeLeft = ROUND_FRAMES;
+  winner: 0 | 1 | 'draw' | null = null;
+  private seed: number;
+
+  constructor(a: Loadout, b: Loadout, seed = 12345) {
+    this.fighters = [new Fighter(0, sanitize(a)), new Fighter(1, sanitize(b))];
+    this.seed = seed >>> 0 || 1;
+  }
+
+  private random(): number {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0;
+    return this.seed / 0x100000000;
+  }
+
+  /** Advance one fixed 60 Hz frame. */
+  step(inputs: [InputFrame, InputFrame]): void {
+    if (this.winner !== null) return;
+    // Presses are buffered even during hitstop so they aren't eaten.
+    this.fighters.forEach((f, i) => this.bufferInput(f, inputs[i].pressed));
+    if (this.hitstop > 0) {
+      this.hitstop--;
+      return;
+    }
+    // Alternate who acts first so neither side wins every trade.
+    const first = this.timeLeft % 2;
+    for (const i of [first, 1 - first]) this.updateFighter(this.fighters[i], this.fighters[1 - i], inputs[i]);
+    this.updateProjectiles();
+    this.timeLeft--;
+    this.checkEnd();
+  }
+
+  private bufferInput(f: Fighter, pressed: Action[]): void {
+    for (const action of pressed) {
+      if (action === 'toggleChain') {
+        f.chainOn = !f.chainOn;
+        f.queue = [];
+      } else {
+        f.buffer = { action, ttl: 8 };
+      }
+    }
+  }
+
+  private updateFighter(f: Fighter, foe: Fighter, input: InputFrame): void {
+    this.tickTimers(f);
+    if (f.hp <= 0) return;
+
+    const free = f.stun === 0 && !f.action && f.dodge === 0;
+    f.blocking = free && f.grounded && input.block && !!f.shieldDef && f.shield > 0;
+    if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
+
+    if (f.stun === 0) this.consumeBuffer(f, input);
+
+    let move = 0;
+    if (!f.action && f.stun === 0 && f.dodge === 0) {
+      move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+      const factor = f.blocking ? f.equipment.guard.blockMoveMultiplier : 1;
+      f.x += move * f.moveSpeed * factor;
+    }
+    f.x += f.vx;
+    f.vx *= 0.8;
+    f.vy += GRAVITY;
+    f.y = Math.min(FLOOR_Y, f.y + f.vy);
+    if (f.y >= FLOOR_Y) f.vy = 0;
+    f.x = Math.max(WALL_L, Math.min(WALL_R, f.x));
+
+    if (f.action) this.updateAction(f, foe);
+    else if (f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0) this.autoAttack(f, foe);
+  }
+
+  private tickTimers(f: Fighter): void {
+    if (f.stun > 0) f.stun--;
+    if (f.armorBroken > 0) f.armorBroken--;
+    if (f.dodge > 0) f.dodge--;
+    if (f.dodgeCooldown > 0) f.dodgeCooldown--;
+    if (f.autoCooldown > 0) f.autoCooldown--;
+    if (f.autoSwing > 0) f.autoSwing--;
+    if (f.guardFlash > 0) f.guardFlash--;
+    if (f.buffer && --f.buffer.ttl <= 0) f.buffer = null;
+    if (f.buffs.speedFrames > 0 && --f.buffs.speedFrames === 0) f.buffs.speed = 1;
+    if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
+    f.posture = Math.max(0, f.posture - 0.12);
+    if (!f.recoveryMode) f.gainMp(0.08);
+    const shield = f.shieldDef;
+    if (shield && !f.blocking) f.shield = Math.min(f.shieldMax, f.shield + shield.regenPerFrame);
+    if (f.poison) {
+      f.poison.frames--;
+      if (f.poison.frames % f.poison.interval === 0) {
+        const dealt = Math.min(f.hp, f.poison.damage);
+        f.hp -= dealt;
+        this.fighters[1 - f.id].damageDealt += dealt;
+        this.tag(f, 'POISON', '#8cff6a');
+      }
+      if (f.poison.frames <= 0) f.poison = null;
+    }
+  }
+
+  private consumeBuffer(f: Fighter, input: InputFrame): void {
+    const b = f.buffer;
+    if (!b) return;
+    if (b.action === 'dodge') {
+      if (!f.def.dodgeExempt && !f.action && f.dodgeCooldown === 0 && f.dodge === 0) {
+        f.dodge = DODGE_FRAMES;
+        f.dodgeCooldown = 40;
+        // Dash the held direction; backstep if none.
+        f.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0) || -f.facing) * 18;
+        f.buffer = null;
+      }
+      return;
+    }
+    if (f.action || f.dodge > 0 || f.blocking) return;
+    f.buffer = null;
+    const { cls, sub, combos } = f.loadout;
+    switch (b.action) {
+      case 'jump':
+        if (f.grounded) f.vy = JUMP_VY;
+        break;
+      case 'combo1':
+      case 'combo2': {
+        const combo = combos[b.action === 'combo1' ? 0 : 1];
+        // Chain OFF: only the opener is performed.
+        f.queue = (f.chainOn ? combo : combo.slice(0, 1)).map((slot, index) => ({ slot, index }));
+        this.startNext(f);
+        break;
+      }
+      case 'sub': {
+        const id = SUBS[sub].skill;
+        if (id) this.startSkill(f, { skill: id, tag: 'none' }, 0);
+        else {
+          f.recoveryMode = !f.recoveryMode;
+          this.tag(f, f.recoveryMode ? 'MP RECOVERY ON' : 'MP RECOVERY OFF', '#7de0ff');
+        }
+        break;
+      }
+      case 'skill':
+        this.startSkill(f, { skill: f.def.skillU, tag: 'none' }, 0);
+        break;
+      case 'special':
+        this.startSkill(f, { skill: specialSkill(cls, sub), tag: 'none' }, 0);
+        break;
+    }
+  }
+
+  private startNext(f: Fighter): void {
+    const next = f.queue.shift();
+    if (next && !this.startSkill(f, next.slot, next.index)) f.queue = [];
+  }
+
+  private startSkill(f: Fighter, slot: ComboSlot, index: number): boolean {
+    const def = SKILLS[slot.skill];
+    const tag = TAGS[index === 0 ? 'none' : slot.tag];
+    const mods = tag.mods(index);
+    const cost = Math.round(def.mp * mods.mp);
+    if (f.mp < cost) {
+      this.tag(f, 'NO MP', '#8899aa');
+      return false;
+    }
+    f.mp -= cost;
+    f.action = { def, mods, frame: 0, hitsDone: 0, shotsFired: 0, connected: false, blocked: false, punished: false };
+    if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
+    if (tag.id === 'smite') {
+      this.events.push({ type: 'flash' }, { type: 'shake', power: 0.006 });
+    }
+    return true;
+  }
+
+  private updateAction(f: Fighter, foe: Fighter): void {
+    const a = f.action!;
+    const d = a.def;
+    if (d.teleportAt === a.frame) {
+      this.events.push({ type: 'blink', x: f.x, y: f.y });
+      f.x = Math.max(WALL_L, Math.min(WALL_R, foe.x - foe.facing * 70));
+      f.facing = foe.x >= f.x ? 1 : -1;
+      this.events.push({ type: 'blink', x: f.x, y: f.y });
+    }
+    if (d.buff && a.frame === d.startup) {
+      if (d.buff.speedMultiplier) {
+        f.buffs.speed = d.buff.speedMultiplier;
+        f.buffs.speedFrames = d.buff.frames;
+      }
+      if (d.buff.mpOnAutoHit) {
+        f.buffs.mpOnHit = d.buff.mpOnAutoHit;
+        f.buffs.mpFrames = d.buff.frames;
+      }
+      this.tag(f, d.name.toUpperCase(), '#a0ffcf');
+    }
+    const t = a.frame - d.startup;
+    if (d.damage > 0 && t >= 0 && t < d.active) {
+      if (d.projectile) {
+        if (a.shotsFired < d.projectile.count && t >= a.shotsFired * d.projectile.spacing) {
+          a.shotsFired++;
+          this.projectiles.push({
+            x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
+            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false,
+          });
+        }
+      } else if (a.hitsDone < d.hits && t >= Math.floor((a.hitsDone * d.active) / d.hits)) {
+        a.hitsDone++;
+        this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color });
+        if (this.inReach(f, foe, d.range)) {
+          const outcome = this.resolve(f, foe, {
+            damage: d.damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
+            pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: d.dot,
+          });
+          if (outcome === 'hit') a.connected = true;
+          if (outcome === 'block') a.blocked = true;
+          if (outcome === 'deflect') return;
+        }
+      }
+    }
+    // A deflect counter or posture break may have cancelled us.
+    if (f.action !== a) return;
+    a.frame++;
+    const end = d.startup + d.active + d.recovery;
+    if (a.frame >= end) {
+      const isAttack = d.damage > 0 && !d.projectile;
+      if (!a.punished && a.mods.punishFrames && (a.blocked || (isAttack && !a.connected))) {
+        a.punished = true;
+        f.stun = a.mods.punishFrames;
+        f.interrupt();
+        return;
+      }
+      f.action = null;
+      this.startNext(f);
+    }
+  }
+
+  private autoAttack(f: Fighter, foe: Fighter): void {
+    const sub = SUBS[f.loadout.sub];
+    if (f.autoCooldown > 0 || foe.hp <= 0 || !this.inReach(f, foe, f.def.autoRange)) return;
+    f.autoCooldown = 48;
+    f.autoSwing = 12;
+    this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff });
+    for (let i = 0; i < sub.autoHits; i++) {
+      const outcome = this.resolve(f, foe, {
+        damage: f.def.autoDamage * sub.autoDamageMultiplier, posture: 6, stun: 8, knockback: 2,
+        pierce: false, armorBreak: 0, lifesteal: 0, light: true,
+      });
+      if (outcome !== 'hit') break;
+      // Recovery mode and Focus restore MP once per swing.
+      if (i === 0) f.gainMp((f.recoveryMode ? 18 : 0) + f.buffs.mpOnHit);
+    }
+  }
+
+  private inReach(f: Fighter, foe: Fighter, range: number): boolean {
+    const dx = (foe.x - f.x) * f.facing;
+    return dx > -30 && dx <= range && Math.abs(foe.y - f.y) < REACH_Y;
+  }
+
+  /** Priority: i-frames > Deflect > Block > Auto-Guard > clean hit. */
+  private resolve(attacker: Fighter, target: Fighter, atk: Attack, projectile?: Projectile): Outcome {
+    if (target.hp <= 0 || target.invulnerable) {
+      if (target.invulnerable && !projectile) this.tag(target, 'EVADE', '#cccccc');
+      return 'miss';
+    }
+    const sourceX = projectile ? projectile.x - projectile.vx * 3 : attacker.x;
+    const inFront = (sourceX - target.x) * target.facing >= 0;
+
+    if (target.deflecting && inFront) {
+      target.deflects++;
+      this.tag(target, 'DEFLECT!', '#ffffff');
+      this.hitstop = 6;
+      this.events.push({ type: 'shake', power: 0.004 });
+      // An Invincible attacker is negated but cannot be countered.
+      if (!projectile && !attacker.invulnerable) {
+        const counter = target.action!.def.deflect!.counterDamage;
+        this.damage(target, attacker, counter);
+        attacker.interrupt();
+        attacker.stun = 36;
+        attacker.vx = target.facing * 10;
+        this.events.push({ type: 'hit', x: attacker.x, y: attacker.y - 55, heavy: true });
+      }
+      return 'deflect';
+    }
+
+    const shield = target.shieldDef;
+    if (target.blocking && shield && inFront) {
+      const armor = target.armorBroken > 0 ? 0.5 : 1;
+      const reduction = Math.min(0.95, (shield.reduction + target.equipment.guard.blockReductionBonus) * armor);
+      this.heal(attacker, this.damage(attacker, target, atk.damage * (1 - reduction)) * atk.lifesteal);
+      target.shield = Math.max(0, target.shield - atk.damage - (atk.armorBreak ? 60 : 0));
+      if (atk.damage > 0) target.gainMp(shield.mpRefund);
+      if (atk.armorBreak) target.armorBroken = atk.armorBreak;
+      this.tag(target, 'BLOCKED', '#8fc7ff');
+      this.hitstop = 3;
+      if (target.shield <= 0) {
+        target.blocking = false;
+        target.stun = 70;
+        this.tag(target, 'SHIELD BREAK', '#ff9a3c');
+      }
+      return 'block';
+    }
+
+    let damage = atk.damage;
+    let guarded = false;
+    const guard = target.def.autoGuard;
+    if (guard && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
+      if (this.random() < guard.chance + target.equipment.guard.autoGuardChanceBonus) {
+        damage *= 1 - guard.reduction;
+        guarded = true;
+        target.guardFlash = 12;
+        this.tag(target, 'GUARD', '#b8f5c8');
+      }
+    }
+    const dealt = this.damage(attacker, target, damage);
+    this.heal(attacker, dealt * atk.lifesteal);
+    const heavy = dealt >= 90;
+    this.hitstop = heavy ? 6 : 3;
+    this.events.push({ type: 'hit', x: target.x, y: target.y - 55, heavy });
+    if (atk.armorBreak) target.armorBroken = atk.armorBreak;
+    if (atk.dot && damage > 0) target.poison = { ...atk.dot };
+    // A 0% SAVE hit is pure chaining: no stun or posture.
+    if (atk.damage <= 0) return 'hit';
+    target.posture += atk.posture * (guarded ? 0.5 : 1);
+    if (!guarded && !(atk.light && target.action)) {
+      target.interrupt();
+      target.stun = Math.max(target.stun, atk.stun);
+      target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;
+    }
+    if (target.posture >= 100) {
+      target.posture = 0;
+      target.interrupt();
+      target.stun = 75;
+      this.tag(target, 'POSTURE BREAK', '#ffb347');
+    }
+    return 'hit';
+  }
+
+  private heal(f: Fighter, amount: number): void {
+    if (amount > 0 && f.hp > 0) f.hp = Math.min(f.def.hp, f.hp + amount);
+  }
+
+  private damage(source: Fighter, target: Fighter, amount: number): number {
+    const dealt = Math.min(target.hp, Math.round(amount));
+    target.hp -= dealt;
+    source.damageDealt += dealt;
+    return dealt;
+  }
+
+  private updateProjectiles(): void {
+    this.projectiles = this.projectiles.filter((p) => {
+      p.x += p.vx;
+      if (p.x < 0 || p.x > WALL_R + 60) {
+        if (!p.hit) this.punish(p);
+        return false;
+      }
+      const target = this.fighters[1 - p.owner];
+      if (p.hit || Math.abs(p.x - target.x) > 30 || Math.abs(p.y - (target.y - 55)) > 60) return true;
+      const outcome = this.resolve(this.fighters[p.owner], target, {
+        damage: p.damage, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
+        pierce: p.proj.pierce, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
+      }, p);
+      if (outcome === 'miss') return true;
+      if (outcome === 'deflect') {
+        p.owner = target.id;
+        p.vx = -p.vx;
+        return true;
+      }
+      if (outcome === 'block') this.punish(p);
+      p.hit = true;
+      return p.proj.pierce && outcome === 'hit';
+    });
+  }
+
+  /** Smite endlag for a blocked or whiffed projectile. */
+  private punish(p: Projectile): void {
+    const owner = this.fighters[p.owner];
+    if (!p.punishFrames || owner.invulnerable) return;
+    owner.interrupt();
+    owner.stun = Math.max(owner.stun, p.punishFrames);
+    p.punishFrames = 0;
+  }
+
+  private checkEnd(): void {
+    const [a, b] = this.fighters;
+    if (a.hp > 0 && b.hp > 0 && this.timeLeft > 0) return;
+    const ra = a.hp / a.def.hp;
+    const rb = b.hp / b.def.hp;
+    this.winner = ra === rb ? 'draw' : ra > rb ? 0 : 1;
+  }
+
+  private tag(f: Fighter, text: string, color: string): void {
+    this.events.push({ type: 'tag', x: f.x, y: f.y - 130, text, color });
+  }
+}

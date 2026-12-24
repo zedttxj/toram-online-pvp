@@ -1,33 +1,20 @@
-import Phaser from "phaser";
-import { DISP } from "../data/gameData";
-import { drawBackdrop, makeText } from "../textures/proceduralTextures";
+import * as Phaser from 'phaser';
+import { HEIGHT, WIDTH } from '../config';
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
-    super("title");
+    super('Title');
   }
-
   create(): void {
-    drawBackdrop(this);
-    makeText(this, 512, 250, "SPIRIT CLASH ARENA", 92, "#fff", DISP);
-    makeText(
-      this,
-      512,
-      345,
-      "Tag your combos. Deflect. Vanish through the blade.",
-      24,
-      "#ffd9a8",
-    );
-    makeText(this, 512, 480, "Press any key or tap to choose your loadout", 26);
+    this.add.image(0, 0, 'bg').setOrigin(0);
+    const style = { fontFamily: 'monospace', color: '#ffffff', stroke: '#000000', strokeThickness: 6 };
+    this.add.text(WIDTH / 2, 280, 'ARENA FIGHTER', { ...style, fontSize: '72px' }).setOrigin(0.5);
+    const hint = this.add.text(WIDTH / 2, HEIGHT - 160, 'PRESS ENTER OR TAP', { ...style, fontSize: '26px' }).setOrigin(0.5);
+    this.tweens.add({ targets: hint, alpha: 0.3, duration: 600, yoyo: true, repeat: -1 });
 
-    let done = false;
-    const go = () => {
-      if (!done) {
-        done = true;
-        this.scene.start("load");
-      }
-    };
-    this.input.keyboard?.on("keydown", go);
-    this.input.on("pointerdown", go);
+    const go = () => this.scene.start('Loadout');
+    this.input.once('pointerdown', go);
+    this.input.keyboard!.once('keydown-ENTER', go);
+    this.input.keyboard!.once('keydown-SPACE', go);
   }
 }

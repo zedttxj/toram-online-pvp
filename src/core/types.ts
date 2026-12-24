@@ -1,0 +1,133 @@
+export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman';
+export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers';
+export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
+export type Action = 'jump' | 'combo1' | 'combo2' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain';
+
+/** Equipment data hooks (stubbed: nothing equips these yet). */
+export interface GuardModifiers {
+  autoGuardChanceBonus: number;
+  blockReductionBonus: number;
+  shieldMaxBonus: number;
+  /** Lets a non-shield class Block. */
+  grantsShield?: ShieldDef;
+  /** Multiplier on movement while blocking (0 = rooted). */
+  blockMoveMultiplier: number;
+}
+export interface Equipment {
+  id: string;
+  name: string;
+  guard: GuardModifiers;
+  motionSpeedMultiplier: number;
+}
+export interface ShieldDef {
+  max: number;
+  regenPerFrame: number;
+  /** Fraction of damage negated, 0..1. */
+  reduction: number;
+  mpRefund: number;
+}
+export interface AutoGuardDef {
+  chance: number;
+  reduction: number;
+}
+export interface ClassDef {
+  id: ClassId;
+  name: string;
+  blurb: string;
+  color: number;
+  hp: number;
+  mp: number;
+  speed: number;
+  motionSpeedMultiplier: number;
+  dodgeExempt: boolean;
+  autoGuard: AutoGuardDef | null;
+  shield: ShieldDef | null;
+  autoDamage: number;
+  autoRange: number;
+  skillU: string;
+  skillI: string;
+}
+export interface SubDef {
+  id: SubId;
+  name: string;
+  blurb: string;
+  allowed: ClassId[] | 'any';
+  /** Skill on L. Daggers have none: L toggles MP Recovery. */
+  skill: string | null;
+  autoDamageMultiplier: number;
+  autoHits: number;
+}
+
+export interface DeflectWindow {
+  from: number;
+  to: number;
+  counterDamage: number;
+}
+export interface BuffDef {
+  frames: number;
+  speedMultiplier?: number;
+  /** MP restored per landed auto attack while active. */
+  mpOnAutoHit?: number;
+}
+export interface DotDef {
+  frames: number;
+  interval: number;
+  damage: number;
+}
+export interface ProjectileDef {
+  speed: number;
+  count: number;
+  /** Frames between shots. */
+  spacing: number;
+  pierce: boolean;
+  texture: 'arrow' | 'bolt';
+}
+export interface SkillDef {
+  id: string;
+  name: string;
+  desc: string;
+  mp: number;
+  startup: number;
+  active: number;
+  recovery: number;
+  /** Damage per hit. 0 = no attack. */
+  damage: number;
+  hits: number;
+  range: number;
+  posture: number;
+  knockback: number;
+  stun: number;
+  armorBreak?: number;
+  deflect?: DeflectWindow;
+  /** Frame on which the user blinks behind the foe. */
+  teleportAt?: number;
+  buff?: BuffDef;
+  dot?: DotDef;
+  projectile?: ProjectileDef;
+}
+
+export interface ComboSlot {
+  skill: string;
+  tag: TagId;
+}
+export type Combo = ComboSlot[];
+export interface Loadout {
+  cls: ClassId;
+  sub: SubId;
+  combos: [Combo, Combo];
+}
+
+export interface InputFrame {
+  left: boolean;
+  right: boolean;
+  block: boolean;
+  pressed: Action[];
+}
+
+export type GameEvent =
+  | { type: 'tag'; x: number; y: number; text: string; color: string }
+  | { type: 'slash'; x: number; y: number; facing: number; range: number; color: number }
+  | { type: 'hit'; x: number; y: number; heavy: boolean }
+  | { type: 'shake'; power: number }
+  | { type: 'flash' }
+  | { type: 'blink'; x: number; y: number };

@@ -1,18 +1,18 @@
 {
-  "name": "spirit-clash-arena",
+  "name": "phaser4-arena",
   "private": true,
-  "version": "1.0.0",
+  "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc --noEmit && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
     "phaser": "4.3.0"
   },
   "devDependencies": {
-    "typescript": "~5.8.3",
-    "vite": "^6.3.5"
+    "typescript": "~5.9.3",
+    "vite": "^7.0.0"
   }
 }

@@ -1,0 +1,94 @@
+import * as Phaser from 'phaser';
+import { STEP_MS } from '../config';
+import { Match } from '../core/Match';
+import { recordResult, session } from '../core/session';
+import { AIController } from '../input/AIController';
+import type { Controller } from '../input/Controller';
+import { type Control, HumanController } from '../input/HumanController';
+import { Effects } from '../render/effects';
+import { FighterView } from '../render/FighterView';
+import { Hud } from '../render/Hud';
+
+const BUTTONS: [string, Control, number, number][] = [
+  ['<', 'left', 60, 690], ['>', 'right', 150, 690], ['JUMP\nW', 'jump', 105, 610], ['DODGE\nShift', 'dodge', 245, 690],
+  ['BLOCK\nB', 'block', 335, 690], ['CHAIN\nTab', 'toggleChain', 470, 690], ['COMBO1\nJ', 'combo1', 610, 690],
+  ['COMBO2\nK', 'combo2', 700, 690], ['SUB\nL', 'sub', 790, 690], ['SKILL\nU', 'skill', 880, 690], ['ARCANE\nI', 'special', 970, 690],
+];
+
+export class BattleScene extends Phaser.Scene {
+  private match!: Match;
+  private controllers!: [Controller, Controller];
+  private views!: FighterView[];
+  private hud!: Hud;
+  private effects!: Effects;
+  private shots!: Phaser.GameObjects.Group;
+  private accumulator = 0;
+  private frame = 0;
+  private ending = false;
+
+  constructor() {
+    super('Battle');
+  }
+
+  create(): void {
+    // Scene instances are reused, so reset all per-match state.
+    this.accumulator = 0;
+    this.frame = 0;
+    this.ending = false;
+    this.add.image(0, 0, 'bg').setOrigin(0);
+    this.match = new Match(session.player, session.opponent, Date.now());
+    const human = new HumanController(this);
+    this.controllers = [human, new AIController()];
+    this.views = this.match.fighters.map((f) => new FighterView(this, f));
+    this.hud = new Hud(this, this.match);
+    this.effects = new Effects(this);
+    this.shots = this.add.group();
+    this.createTouchButtons(human);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
+  }
+
+  update(_time: number, delta: number): void {
+    this.accumulator += Math.min(delta, 100);
+    while (this.accumulator >= STEP_MS) {
+      this.accumulator -= STEP_MS;
+      this.tick();
+    }
+    this.render();
+  }
+
+  private tick(): void {
+    if (this.ending) return;
+    this.frame++;
+    const m = this.match;
+    m.step([this.controllers[0].read(m, 0), this.controllers[1].read(m, 1)]);
+    m.events.splice(0).forEach((e) => this.effects.play(e));
+    if (m.winner !== null) {
+      this.ending = true;
+      const [a, b] = m.fighters;
+      recordResult({ winner: m.winner, damage: [a.damageDealt, b.damageDealt], deflects: [a.deflects, b.deflects] });
+      this.time.delayedCall(1200, () => this.scene.start('Result'));
+    }
+  }
+
+  private render(): void {
+    this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame));
+    this.shots.clear(true, true);
+    for (const p of this.match.projectiles) {
+      this.shots.add(this.add.image(p.x, p.y, p.proj.texture).setFlipX(p.vx < 0).setDepth(15));
+    }
+    this.hud.update(this.match);
+  }
+
+  private createTouchButtons(human: HumanController): void {
+    this.input.addPointer(3);
+    for (const [text, control, x, y] of BUTTONS) {
+      const id = `touch-${control}`;
+      const box = this.add.rectangle(x, y, 82, 68, 0x1b2140, 0.85).setStrokeStyle(2, 0x6b76aa).setDepth(60).setInteractive();
+      this.add.text(x, y, text, { fontFamily: 'monospace', fontSize: '14px', color: '#ffffff', align: 'center' })
+        .setOrigin(0.5).setDepth(61);
+      box.on('pointerdown', () => human.press(id, control));
+      box.on('pointerup', () => human.release(id));
+      box.on('pointerout', () => human.release(id));
+    }
+  }
+}

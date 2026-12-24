@@ -1,0 +1,49 @@
+import type { Match } from '../core/Match';
+import type { Action, InputFrame } from '../core/types';
+import type { Controller } from './Controller';
+
+export class AIController implements Controller {
+  private think = 0;
+  private plan: InputFrame = { left: false, right: false, block: false, pressed: [] };
+
+  constructor(private readonly rng: () => number = Math.random) {}
+
+  read(match: Match, self: 0 | 1): InputFrame {
+    const me = match.fighters[self];
+    const foe = match.fighters[1 - self];
+    if (this.think-- > 0) return { ...this.plan, pressed: [] };
+    this.think = 10 + Math.floor(this.rng() * 10);
+
+    const dx = foe.x - me.x;
+    const dist = Math.abs(dx);
+    const toward = dx > 0 ? 'right' : 'left';
+    const away = dx > 0 ? 'left' : 'right';
+    const plan: InputFrame = { left: false, right: false, block: false, pressed: [] };
+    const press = (a: Action) => plan.pressed.push(a);
+    const ranged = me.def.id === 'mage' || me.def.id === 'marksman';
+    const threatened = (!!foe.action && foe.action.def.damage > 0 && dist < 220) || match.projectiles.some((p) => p.owner !== self);
+    const roll = this.rng();
+
+    if (me.loadout.sub === 'daggers' && me.recoveryMode !== me.mp < me.def.mp * 0.45) press('sub');
+
+    if (threatened && roll < 0.5) {
+      if (me.shieldDef && me.shield > 60) plan.block = true;
+      else if (roll < 0.2) press('skill');
+      else press('dodge');
+    } else if (dist > (ranged ? 420 : me.def.autoRange)) {
+      plan[toward] = true;
+      if (ranged && roll < 0.5) press(roll < 0.25 ? 'skill' : 'combo1');
+      else if (roll < 0.08) press('jump');
+    } else if (ranged && dist < 160 && roll < 0.5) {
+      plan[away] = true;
+    } else if (roll < 0.55) {
+      const options: Action[] = ['combo1', 'combo2', 'skill', 'special'];
+      if (me.loadout.sub !== 'daggers') options.push('sub');
+      press(options[Math.floor(this.rng() * options.length)]);
+    }
+    this.plan = plan;
+    return plan;
+  }
+
+  destroy(): void {}
+}

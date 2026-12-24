@@ -1,17 +1,17 @@
-import Phaser from "phaser";
+import * as Phaser from 'phaser';
+import { HEIGHT, WIDTH } from './config';
+import { BattleScene } from './scenes/BattleScene';
+import { BootScene } from './scenes/BootScene';
+import { LoadoutScene } from './scenes/LoadoutScene';
+import { ResultScene } from './scenes/ResultScene';
+import { TitleScene } from './scenes/TitleScene';
 
-import { GAME_CONFIG } from "./config";
-
-import { BootScene } from "./scenes/BootScene";
-import { TitleScene } from "./scenes/TitleScene";
-import { LoadoutScene } from "./scenes/LoadoutScene";
-import { FightScene } from "./scenes/FightScene";
-import { GameOverScene } from "./scenes/GameOverScene";
-
-const game = new Phaser.Game({
-  ...GAME_CONFIG,
-
-  scene: [BootScene, TitleScene, LoadoutScene, FightScene, GameOverScene],
+new Phaser.Game({
+  type: Phaser.AUTO,
+  parent: 'game',
+  width: WIDTH,
+  height: HEIGHT,
+  backgroundColor: '#0d1020',
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scene: [BootScene, TitleScene, LoadoutScene, BattleScene, ResultScene],
 });
-
-export default game;
