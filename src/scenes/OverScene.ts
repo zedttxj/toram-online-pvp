@@ -7,14 +7,27 @@ import {
 } from "../textures/proceduralTextures";
 import type { OverSceneData } from "../types/combat";
 
+/**
+ * Post-match summary and rematch screen.
+ *
+ * Responsibilities:
+ * - Displays match outcome (`VICTORY` / `GAME OVER`), round score, combat stats,
+ *   and total score from `OverSceneData`.
+ * - Enforces a brief input arming delay so buttons pressed at the exact K.O. frame
+ *   do not accidentally dismiss the screen.
+ * - Routes to either a rematch (`"fight"`) or loadout editor (`"load"`).
+ */
 export class OverScene extends Phaser.Scene {
   constructor() {
+    // Scene key referenced by `FightScene.endRound()` via `scene.start("over", data)`.
     super("over");
   }
 
   create(d?: OverSceneData): void {
+    // Assumes a 1024x768 virtual canvas (`512` is horizontal center).
     drawBackdrop(this);
 
+    // Defensive fallback in case the scene is launched directly without match data.
     const data: OverSceneData = d ?? {
       win: false,
       score: 0,
@@ -43,6 +56,7 @@ export class OverScene extends Phaser.Scene {
     );
     makeText(this, 512, 505, "Press Enter or tap anywhere for a rematch", 22);
 
+    // `ready` blocks accidental skips during the first 600ms; `done` prevents double transitions.
     let ready = false;
     let done = false;
     this.time.delayedCall(600, () => {
@@ -52,6 +66,7 @@ export class OverScene extends Phaser.Scene {
     const go = (k: "fight" | "load") => {
       if (!ready || done) return;
       done = true;
+      // Remove scene-level keyboard listeners before leaving to avoid duplicate bindings on re-entry.
       this.input.keyboard?.removeAllListeners();
       this.scene.start(k);
     };
@@ -68,16 +83,18 @@ export class OverScene extends Phaser.Scene {
     loadBtn.r.on(
       "pointerdown",
       (
-        pointer: Phaser.Input.Pointer,
+        _pointer: Phaser.Input.Pointer,
         _localX: number,
         _localY: number,
         event: Phaser.Types.Input.EventData,
       ) => {
+        // Stop propagation so the scene-wide tap-for-rematch handler does not also fire.
         event.stopPropagation();
         go("load");
       },
     );
 
+    // Tap empty backdrop to rematch; ignore clicks already over an interactive object.
     this.input.on(
       "pointerdown",
       (
@@ -89,7 +106,7 @@ export class OverScene extends Phaser.Scene {
     );
 
     this.input.keyboard?.on("keydown", (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.repeat) return; // Ignore auto-repeat from holding a combat key during K.O.
       if (e.code === "KeyB") go("load");
       else if (e.code === "Enter" || e.code === "Space") go("fight");
     });

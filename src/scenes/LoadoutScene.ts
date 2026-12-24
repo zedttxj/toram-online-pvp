@@ -7,6 +7,7 @@ import {
 } from "../textures/proceduralTextures";
 import type { ControlAction } from "../types/combat";
 
+/** Interactive row/button descriptor stored so `refresh()` can redraw labels and focus rings. */
 interface LoadoutItem {
   r: Phaser.GameObjects.Rectangle;
   t: Phaser.GameObjects.Text;
@@ -14,25 +15,38 @@ interface LoadoutItem {
   change: ((d: number) => void) | null;
 }
 
+/**
+ * Pre-fight loadout and combo builder scene (`"load"`).
+ *
+ * Responsibilities:
+ * - Mutates the shared `LOAD` object in place for class, sub-weapon, and two 3-step combo chains.
+ * - Supports both pointer cycling (click/tap) and keyboard navigation (WASD/Arrows + Enter/Space).
+ * - Highlights the currently focused item with a gold stroke and transitions to `"fight"`.
+ */
 export class LoadoutScene extends Phaser.Scene {
   private items: LoadoutItem[] = [];
-  private sel = 0;
+  private sel = 0; // Index of the currently keyboard-focused control.
   private info!: Phaser.GameObjects.Text;
 
   constructor() {
+    // Scene key referenced by `TitleScene` and `OverScene`.
     super("load");
   }
 
   create(): void {
+    // Assumes a 1024x768 canvas; dark scrim keeps dense combo controls readable.
     drawBackdrop(this);
     this.add.rectangle(512, 384, 1024, 768, 0x080a20, 0.6);
     makeText(this, 512, 42, "Choose your loadout", 44, "#fff", DISP);
 
+    // Reset per-visit UI state so re-entering from `OverScene` starts clean.
     this.items = [];
     this.sel = 0;
     const L = LOAD;
+    // Modulo wrap helper supporting negative steps (`-1`) without out-of-range indices.
     const wrap = (v: number, d: number, n: number) => (v + d + n) % n;
 
+    /** Registers a cyclable button (or action button) and ties it into `refresh()`. */
     const add = (
       x: number,
       y: number,
@@ -58,6 +72,7 @@ export class LoadoutScene extends Phaser.Scene {
       this.items.push({ ...b, label, change });
     };
 
+    // Core archetype selectors.
     add(
       512,
       100,
@@ -82,6 +97,7 @@ export class LoadoutScene extends Phaser.Scene {
       "#bcc4ff",
     );
 
+    // Two 3-step combo columns: Combo 1 (`J`) on the left, Combo 2 (`K`) on the right.
     ([0, 1] as const).forEach((c) => {
       const x = c ? 762 : 262;
       makeText(
@@ -96,6 +112,7 @@ export class LoadoutScene extends Phaser.Scene {
       ([0, 1, 2] as const).forEach((s) => {
         const st = L.combo[c][s];
         const y = 320 + s * 56;
+        // Slot 0 must stay populated; slots 1–2 allow `-1` ("Empty") to truncate a chain.
         add(
           x - 92,
           y,
@@ -125,6 +142,7 @@ export class LoadoutScene extends Phaser.Scene {
       18,
       "#dfe3ff",
     );
+    // Always kept as the final item (`n - 1`) so keyboard Enter/Space can launch directly.
     add(
       512,
       600,
@@ -141,6 +159,7 @@ export class LoadoutScene extends Phaser.Scene {
       "#bcc4ff",
     );
 
+    // Prevent browser scrolling/focus-cycling on navigation keys while in the menu.
     this.input.keyboard?.addCapture("TAB,UP,DOWN,LEFT,RIGHT,SPACE");
     this.input.keyboard?.on("keydown", (e: KeyboardEvent) => {
       const code = e.code;
@@ -150,6 +169,7 @@ export class LoadoutScene extends Phaser.Scene {
       else if (k === "swap") this.sel = wrap(this.sel, 1, n);
       else if (k === "left" || k === "right") {
         const item = this.items[this.sel];
+        // Skip `change` on the final "Start fight" button so left/right don't start early.
         if (this.sel < n - 1 && item?.change)
           item.change(k === "left" ? -1 : 1);
       } else if ((code === "Enter" || code === "Space") && !e.repeat) {
@@ -165,6 +185,7 @@ export class LoadoutScene extends Phaser.Scene {
     this.refresh();
   }
 
+  /** Syncs all button labels, focus outlines, and class description with `LOAD`. */
   private refresh(): void {
     this.items.forEach((it, i) => {
       it.t.setText(it.label());

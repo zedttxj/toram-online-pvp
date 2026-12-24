@@ -16,6 +16,15 @@ import type {
 
 type AnyController = HumanController | AIController;
 
+/**
+ * Combatant entity combining fixed-frame gameplay state (`hp`, `mp`, `post`,
+ * `atk`, combo `queue`) with three procedural Phaser sprites (`aura`, `img`, `wpn`).
+ *
+ * Lifecycle contract:
+ * - Instantiated once per match in `FightScene.create()` and reused across rounds via `reset()`.
+ * - `tick(foe)` advances physics, cooldowns, input reads, and active attack frames.
+ * - `draw()` projects the current state onto the rendered sprites each frame.
+ */
 export class Fighter implements FighterLike {
   sc: FightSceneHost;
   cls: number;
@@ -28,31 +37,31 @@ export class Fighter implements FighterLike {
 
   wins = 0;
   score = 0;
-  auto = true;
-  lane = 0;
+  auto = true; // Auto-chains remaining steps in `queue` after a skill finishes.
+  lane = 0; // Rotating vertical lane index for floating combat text.
 
   x = 0;
-  y = 620;
+  y = 620; // Arena ground plane in 1024x768 coordinates.
   vx = 0;
   vy = 0;
-  face: 1 | -1 = 1;
+  face: 1 | -1 = 1; // 1 = facing right, -1 = facing left.
   hp = 1000;
-  ghost = 1000;
-  gwait = 0;
-  post = 0;
-  mp = 60;
+  ghost = 1000; // Trailing white HP bar value for damage telegraphing.
+  gwait = 0; // Frames to hold `ghost` before it drains toward `hp`.
+  post = 0; // Posture/guard meter; guard break triggers at 100.
+  mp = 60; // Current MP on the 0-100 baseline.
   state: FighterState = "idle";
-  t = 0;
+  t = 0; // Remaining frames for non-attack states (`parry`, `dodge`, `stun`).
   atk: ActiveAttack | null = null;
-  queue: Array<[SkillSpec, number]> = [];
-  saving = false;
-  cd = 0;
-  bleed = 0;
-  stance = 0;
+  queue: Array<[SkillSpec, number]> = []; // Pending `[skill, tag]` steps in the active combo.
+  saving = false; // True when the previous step used `Save` (tag 1) to halve next MP cost.
+  cd = 0; // Dodge cooldown frames remaining.
+  bleed = 0; // Remaining damage-over-time bleed frames.
+  stance = 0; // Class-specific stance toggle (used by Marksman Bow / Bowgun).
 
-  private aura: Phaser.GameObjects.Image;
-  private img: Phaser.GameObjects.Image;
-  private wpn: Phaser.GameObjects.Image;
+  private aura: Phaser.GameObjects.Image; // Dodge i-frame afterimage/halo.
+  private img: Phaser.GameObjects.Image; // Baked body texture (`b0`..`b5`).
+  private wpn: Phaser.GameObjects.Image; // Baked weapon texture (`w0`..`w5`).
 
   constructor(
     sc: FightSceneHost,
@@ -72,6 +81,7 @@ export class Fighter implements FighterLike {
     this.c = CLASSES[cls];
     this.max = this.c.hp || 1000;
 
+    // Origin `(0.5, 1)` anchors bodies to their feet at `y = 620`.
     this.aura = sc.add
       .image(0, 0, `b${cls}`)
       .setOrigin(0.5, 1)
@@ -79,10 +89,12 @@ export class Fighter implements FighterLike {
       .setVisible(false)
       .setAlpha(0.45);
     this.img = sc.add.image(0, 0, `b${cls}`).setOrigin(0.5, 1);
+    // Origin `(0.1, 0.5)` pivots the weapon near the grip rather than its center.
     this.wpn = sc.add.image(0, 0, `w${cls}`).setOrigin(0.1, 0.5);
     this.reset(x);
   }
 
+  /** Resets per-round combatant state while preserving match `wins` and `score`. */
   reset(x: number): void {
     this.x = x;
     this.y = 620;
@@ -104,11 +116,13 @@ export class Fighter implements FighterLike {
     this.stance = 0;
   }
 
+  /** Returns the first configured skill for combo slot `0` (`J`) or `1` (`K`), or `null` if empty. */
   first(i: 0 | 1): SkillSpec | null {
     const s = this.combo[i][0][0];
     return s < 0 ? null : this.c.sk[s];
   }
 
+  /** Transitions into a non-attack state (`idle`, `guard`, `parry`, `dodge`, `stun`) and clears active combos. */
   set(state: FighterState, t: number): void {
     this.state = state;
     this.t = t;
@@ -116,7 +130,12 @@ export class Fighter implements FighterLike {
     if (state !== "idle") this.queue = [];
   }
 
+  /**
+   * Validates MP, applies combo-tag cost/damage/frame modifiers, and opens an `ActiveAttack`.
+   * Tags: `1` = Save (halves next cost, 0.7x dmg), `2` = Consecutive (0.35x recovery), `3` = Smite (1.5x dmg, +12 MP, +10 startup).
+   */
   start(sk: SkillSpec, tag: number): void {
+    // TUNING: Base 0-100 MP economy; revisit alongside AMPR pacing on `fix/ampr-pacing`.
     const cost = sk.mp * (this.saving ? 0.5 : 1) + (tag === 3 ? 12 : 0);
     if (this.mp < cost) {
       this.sc.float(this, "NO MP", "#8ab");
@@ -158,6 +177,7 @@ export class Fighter implements FighterLike {
     if (tag === 2) a.r *= 0.35;
   }
 
+  /** Enqueues a combo chain (`0` = J, `1` = K); when `auto` is off, only step 0 runs without chaining. */
   use(i: 0 | 1): void {
     const steps = this.combo[i].filter((s) => s[0] >= 0);
     if (!steps.length) return;
@@ -173,6 +193,7 @@ export class Fighter implements FighterLike {
     this.start(...list[0]);
   }
 
+  /** Advances one fixed combat frame: passive meters, neutral actions, active attack frames, and gravity. */
   tick(foe: FighterLike): void {
     const { held, hit } = this.ctl.read(this, foe, this.sc);
     const sc = this.sc;
@@ -188,6 +209,7 @@ export class Fighter implements FighterLike {
       sc.float(this, this.stance ? "BOWGUN" : "BOW", "#ffe14a");
     }
 
+    // TUNING: Passive MP trickle and posture decay per 60 Hz step.
     this.mp = Math.min(100, this.mp + 0.07);
     this.post = Math.max(0, this.post - 0.06);
     if (this.cd) this.cd--;
@@ -196,6 +218,7 @@ export class Fighter implements FighterLike {
       sc.spark(this.x, this.y - 60, 0xff3355, 4);
     }
 
+    // Neutral movement, jump, deflect/guard, and skill openers.
     const free = this.state === "idle" || this.state === "guard";
     if (free) {
       this.face = foe.x > this.x ? 1 : -1;
@@ -212,6 +235,7 @@ export class Fighter implements FighterLike {
       else if (hit.has("sub")) this.start(SUBS[this.sub], 0);
     }
 
+    // Dodge can cancel out of neutral/attacks (except stun) and grants i-frames after frame 6.
     if (hit.has("dodge") && !this.cd && this.state !== "stun") {
       const dir = (held.right ? 1 : 0) - (held.left ? 1 : 0) || -this.face;
       this.set("dodge", 22);
@@ -223,10 +247,13 @@ export class Fighter implements FighterLike {
     if (a) {
       a.t++;
       const sk = a.sk;
+      // Forward dash impulse only applies during the active hitbox window.
       this.vx =
         a.t > a.s && a.t <= a.s + sk.a && sk.dash ? sk.dash * this.face : 0;
       if (a.tag === 3 && a.t < a.s && a.t % 3 === 0)
         sc.spark(this.x, this.y - 60, 0xffdd33, 3);
+
+      // Spawn VFX/projectiles on the first frame after startup completes.
       if (a.t === a.s + 1) {
         if (sk.vy) this.vy = sk.vy;
         if (sk.heal) {
@@ -244,6 +271,8 @@ export class Fighter implements FighterLike {
       }
       if (sk.rapid && a.t > a.s && a.t <= a.s + sk.a && (a.t - a.s) % 4 === 1)
         sc.shoot(this, a, 0);
+
+      // Single-connection melee/beam hitbox check during active frames.
       if (a.t > a.s && a.t <= a.s + sk.a && !a.landed && !sk.proj && !sk.heal) {
         const dx = (foe.x - this.x) * this.face;
         if (
@@ -255,13 +284,16 @@ export class Fighter implements FighterLike {
           if (res) {
             a.landed = res === "hit";
             if (res !== "hit") {
+              // Blocked or parried melee cuts end their active window early so recovery starts immediately.
               a.done = true;
               if (this.atk === a) a.s = a.t - sk.a;
             }
           }
         }
       }
+
       if (this.atk === a) {
+        // Smite whiff/block punish: lengthen recovery if the active window ends without landing.
         if (a.tag === 3 && a.t === a.s + sk.a && !a.landed) {
           a.r *= 2.2;
           sc.float(this, "PUNISHABLE", "#ff6677");
@@ -277,6 +309,7 @@ export class Fighter implements FighterLike {
         }
       }
     } else if (this.state !== "idle" && this.state !== "guard") {
+      // Friction/momentum decay for `dodge`, `parry`, and `stun`.
       if (this.state === "dodge") this.vx *= 0.93;
       else this.vx *= 0.85;
       if (--this.t <= 0) {
@@ -285,6 +318,7 @@ export class Fighter implements FighterLike {
       }
     }
 
+    // Arena bounds and gravity against the `y = 620` floor.
     this.x = Phaser.Math.Clamp(this.x + this.vx, 40, 984);
     this.vy += 0.75;
     this.y = Math.min(620, this.y + this.vy);
@@ -294,6 +328,7 @@ export class Fighter implements FighterLike {
     else this.ghost = Math.max(this.hp, this.ghost - 2.5);
   }
 
+  /** Syncs body, dodge aura, tint telegraphing, and weapon angle to the current frame state. */
   draw(): void {
     const a = this.atk;
     const f = this.face;
@@ -311,6 +346,7 @@ export class Fighter implements FighterLike {
       .setScale(1.22, 1.13)
       .setFlipX(f < 0);
 
+    // Visual telegraphing: stun tint, Smite startup flash, or hyper-armor tint.
     if (this.state === "stun") this.img.setTint(0xff9999);
     else if (a && a.tag === 3 && a.t < a.s)
       this.img.setTint(a.t % 6 < 3 ? 0xffee55 : 0xffffff);

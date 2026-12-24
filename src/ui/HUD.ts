@@ -4,16 +4,34 @@ import type { Fighter } from "../combat/Fighter";
 import { createButton, createText } from "../visuals/effects";
 import type { HumanController } from "../combat/Controller";
 
+/**
+ * Arena heads-up display (HUD) for both fighters and match telemetry.
+ *
+ * Responsibilities:
+ * - Renders HP, delayed "ghost" HP, optional shield, posture/guard, and MP bars
+ *   via a single `Phaser.GameObjects.Graphics` layer (mirrored for Fighter 2).
+ * - Displays fighter class/sub-weapon labels and a shared match scoreboard.
+ * - Spawns on-screen touch/mouse buttons wired to `HumanController`.
+ *
+ * Note: This module owns its own `Graphics` and `Text` objects, so callers must
+ * invoke `destroy()` on scene shutdown to avoid leaks.
+ */
 export class HUD {
   private graphics: Phaser.GameObjects.Graphics;
   private labels: Phaser.GameObjects.Text[] = [];
   private scoreboard!: Phaser.GameObjects.Text;
 
+  /**
+   * @param scene - Active Phaser scene where HUD objects are created.
+   * @param fighters - Expected as `[player, rival]`; index `1` mirrors bars to the right edge.
+   * @param human - Input controller that receives press/release events from touch buttons.
+   */
   constructor(
     private scene: Phaser.Scene,
     private fighters: Fighter[],
     private human: HumanController,
   ) {
+    // Depth 20+ keeps bars, labels, and scoreboard above arena entities and VFX.
     this.graphics = scene.add.graphics().setDepth(20);
 
     this.createLabels();
@@ -28,6 +46,7 @@ export class HUD {
     this.createTouchControls();
   }
 
+  /** Creates top-corner nameplates showing each fighter's class and sub-weapon. */
   private createLabels(): void {
     for (let i = 0; i < this.fighters.length; i++) {
       const actor = this.fighters[i];
@@ -44,7 +63,13 @@ export class HUD {
     }
   }
 
+  /**
+   * Builds clickable/tappable bottom-row buttons for mouse and touch play.
+   * Held actions (`left`, `right`, `block`) explicitly release on `pointerup`/`pointerout`
+   * so a pointer dragged off a button does not get stuck down.
+   */
   private createTouchControls(): void {
+    // Tuples: [buttonLabel, controlAction, centerX, centerY] on the 1024x768 canvas.
     const definitions = [
       ["◀", "left", 65, 710],
       ["▶", "right", 145, 710],
@@ -72,6 +97,7 @@ export class HUD {
         13,
       );
 
+      // `createButton` returns a Container whose first child is the interactive rectangle.
       const background = button.list[0] as Phaser.GameObjects.Rectangle;
 
       if (action === "left" || action === "right" || action === "block") {
@@ -85,6 +111,7 @@ export class HUD {
       }
     }
 
+    // Separate toggle for auto-combo chaining; sits slightly above the right cluster.
     createButton(
       this.scene,
       916,
@@ -97,6 +124,10 @@ export class HUD {
     );
   }
 
+  /**
+   * Draws a framed meter bar with a dark backing plate.
+   * When `reverse` is true, the bar anchors to the right edge and drains inward.
+   */
   private drawBar(
     x: number,
     y: number,
@@ -108,6 +139,7 @@ export class HUD {
   ): void {
     const graphics = this.graphics;
 
+    // Backing frame prevents low/empty bars from blending into the arena backdrop.
     graphics.fillStyle(0x05060f, 0.9);
     graphics.fillRect(x - 2, y - 2, width + 4, height + 4);
 
@@ -121,6 +153,10 @@ export class HUD {
     );
   }
 
+  /**
+   * Redraws all fighter bars, labels, and the match scoreboard for the current frame.
+   * Called every render tick after fighter state has been updated.
+   */
   update(damage: number, deflects: number, blocks: number): void {
     this.graphics.clear();
 
@@ -128,6 +164,7 @@ export class HUD {
       const reverse = index === 1;
       const x = reverse ? 604 : 20;
 
+      // White "ghost" HP trails behind current HP to telegraph recent damage.
       this.drawBar(
         reverse ? 604 : 20,
         40,
@@ -138,6 +175,7 @@ export class HUD {
         reverse,
       );
 
+      // Primary HP bar (green for player, crimson for rival).
       this.drawBar(
         x,
         40,
@@ -148,6 +186,7 @@ export class HUD {
         reverse,
       );
 
+      // Optional barrier/shield bar only renders when the fighter has a shield pool.
       if (actor.maxShieldHP > 0) {
         this.drawBar(
           reverse ? 754 : 20,
@@ -160,6 +199,7 @@ export class HUD {
         );
       }
 
+      // Posture/guard meter shifts toward hot orange-red above 70 (near guard break).
       this.drawBar(
         reverse ? 684 : 20,
         82,
@@ -170,6 +210,7 @@ export class HUD {
         reverse,
       );
 
+      // MP bar scaled by each fighter's own `maxMP` (supports per-class pools).
       this.drawBar(
         reverse ? 784 : 20,
         96,
@@ -190,6 +231,7 @@ export class HUD {
     );
   }
 
+  /** Destroys HUD graphics and text nodes; does not destroy touch button containers yet. */
   destroy(): void {
     this.graphics.destroy();
     this.scoreboard.destroy();
