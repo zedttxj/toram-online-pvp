@@ -1,72 +1,83 @@
 import Phaser from "phaser";
-import { GameState } from "../game/GameState";
+
+import {
+  createBackdrop,
+  createButton,
+  createText,
+} from "../visuals/effects";
+
+interface ResultData {
+  win: boolean;
+  playerWins: number;
+  rivalWins: number;
+  damage: number;
+  deflects: number;
+  blocks: number;
+  knockouts: number;
+  score: number;
+}
 
 export class GameOverScene extends Phaser.Scene {
   constructor() {
-    super("GameOverScene");
+    super("gameover");
   }
 
-  create(): void {
-    const result = GameState.result;
+  create(data: ResultData): void {
+    createBackdrop(this);
 
-    this.add.rectangle(512, 384, 1024, 768, 0x080b16);
+    createText(
+      this,
+      512,
+      190,
+      data.win ? "VICTORY" : "GAME OVER",
+      96,
+      data.win ? "#ffe14a" : "#ff6677",
+      "Impact",
+    );
 
-    const victory = result?.winner === "player";
+    createText(
+      this,
+      512,
+      340,
+      [
+        `Rounds: ${data.playerWins} - ${data.rivalWins}`,
+        `Damage dealt: ${Math.round(data.damage)}`,
+        `Deflects: ${data.deflects}`,
+        `Blocks: ${data.blocks}`,
+        `KO wins: ${data.knockouts}`,
+        `Score: ${data.score}`,
+      ].join("\n"),
+      25,
+    );
 
-    this.add
-      .text(512, 180, victory ? "VICTORY" : "DEFEAT", {
-        fontSize: "76px",
-        color: victory ? "#80e7ac" : "#ef7885",
-        fontStyle: "bold",
-      })
-      .setOrigin(0.5);
+    createButton(
+      this,
+      350,
+      550,
+      250,
+      56,
+      "REMATCH",
+      () => this.scene.start("fight"),
+      22,
+    );
 
-    this.add
-      .text(
-        512,
-        320,
-        result
-          ? [
-              `Damage dealt: ${Math.floor(result.playerDamage)}`,
-              `Damage received: ${Math.floor(result.aiDamage)}`,
-              `Deflects: ${result.deflects}`,
-              `Blocks: ${result.blocks}`,
-              `Match duration: ${result.duration.toFixed(1)} seconds`,
-            ].join("\n")
-          : "Match complete",
-        {
-          fontSize: "20px",
-          color: "#c3d1e7",
-          align: "center",
-          lineSpacing: 12,
-        },
-      )
-      .setOrigin(0.5);
+    createButton(
+      this,
+      674,
+      550,
+      250,
+      56,
+      "CHANGE LOADOUT",
+      () => this.scene.start("loadout"),
+      19,
+    );
 
-    const button = (label: string, y: number, callback: () => void) => {
-      const text = this.add
-        .text(512, y, `[ ${label} ]`, {
-          fontSize: "22px",
-          color: "#ffffff",
-          backgroundColor: "#263d60",
-          padding: { x: 22, y: 12 },
-        })
-        .setOrigin(0.5)
-        .setInteractive({ useHandCursor: true });
-
-      text.on("pointerdown", callback);
-    };
-
-    button("REMATCH", 540, () => {
-      this.scene.start("ArenaScene");
+    this.input.keyboard?.once("keydown", () => {
+      this.scene.start("fight");
     });
 
-    button("RETURN TO LOADOUT", 620, () => {
-      this.scene.start("LoadoutScene");
-    });
-
-    this.input.keyboard?.on("keydown-ENTER", () => {
-      this.scene.start("ArenaScene");
+    this.input.on("pointerdown", () => {
+      this.scene.start("fight");
     });
   }
 }

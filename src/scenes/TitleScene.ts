@@ -1,62 +1,33 @@
 import Phaser from "phaser";
+import { DISP } from "../data/gameData";
+import { drawBackdrop, makeText } from "../textures/proceduralTextures";
 
 export class TitleScene extends Phaser.Scene {
   constructor() {
-    super("TitleScene");
+    super("title");
   }
 
   create(): void {
-    this.add.rectangle(512, 384, 1024, 768, 0x080b16);
+    drawBackdrop(this);
+    makeText(this, 512, 250, "SPIRIT CLASH ARENA", 92, "#fff", DISP);
+    makeText(
+      this,
+      512,
+      345,
+      "Tag your combos. Deflect. Vanish through the blade.",
+      24,
+      "#ffd9a8",
+    );
+    makeText(this, 512, 480, "Press any key or tap to choose your loadout", 26);
 
-    this.add
-      .text(512, 205, "ARENA", {
-        fontSize: "100px",
-        fontStyle: "bold",
-        color: "#e8efff",
-        stroke: "#30466d",
-        strokeThickness: 8,
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(512, 300, "FIGHTER", {
-        fontSize: "52px",
-        fontStyle: "bold",
-        color: "#e6bc72",
-        letterSpacing: 12,
-      })
-      .setOrigin(0.5);
-
-    this.add
-      .text(512, 400, "A PROCEDURAL COMBAT EXPERIENCE", {
-        fontSize: "16px",
-        color: "#8fa4c4",
-      })
-      .setOrigin(0.5);
-
-    const start = this.add
-      .text(512, 530, "[ START GAME ]", {
-        fontSize: "27px",
-        color: "#ffffff",
-        backgroundColor: "#263d60",
-        padding: { x: 30, y: 18 },
-      })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-
-    start.on("pointerdown", () => {
-      this.scene.start("LoadoutScene");
-    });
-
-    this.input.keyboard?.on("keydown-ENTER", () => {
-      this.scene.start("LoadoutScene");
-    });
-
-    this.add
-      .text(512, 680, "PLAYER VS AI  |  KEYBOARD + TOUCH CONTROLS", {
-        fontSize: "13px",
-        color: "#657b9e",
-      })
-      .setOrigin(0.5);
+    let done = false;
+    const go = () => {
+      if (!done) {
+        done = true;
+        this.scene.start("load");
+      }
+    };
+    this.input.keyboard?.on("keydown", go);
+    this.input.on("pointerdown", go);
   }
 }

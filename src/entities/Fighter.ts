@@ -1,356 +1,333 @@
 import Phaser from "phaser";
-import type { ActiveStatus, FighterConfig, SubWeapon } from "../data/types";
-import { SUB_WEAPONS } from "../data/weapons";
-import { DefenseSystem } from "../systems/DefenseSystem";
-import { StatusSystem } from "../systems/StatusSystem";
-import { EffectsSystem } from "../systems/EffectsSystem";
-import type { ControllerInput } from "../controllers/Controller";
-import { Events } from "../game/events";
+import { CLASSES, SUBS } from "../data/gameData";
+import type {
+  AIController,
+  FightSceneHost,
+  HumanController,
+} from "../controllers/controllers";
+import type {
+  ActiveAttack,
+  ClassSpec,
+  ComboChain,
+  FighterLike,
+  FighterState,
+  SkillSpec,
+} from "../types/combat";
 
-export class Fighter {
-  readonly sprite: Phaser.GameObjects.Container;
-  readonly body: Phaser.GameObjects.Arc;
-  readonly bar: Phaser.GameObjects.Graphics;
+type AnyController = HumanController | AIController;
 
-  stats: {
-    hp: number;
-    mp: number;
-    shield: number;
-    posture: number;
-    damageDealt: number;
-    deflects: number;
-    blocks: number;
-  };
+export class Fighter implements FighterLike {
+  sc: FightSceneHost;
+  cls: number;
+  sub: number;
+  combo: [ComboChain, ComboChain];
+  ctl: AnyController;
+  name: string;
+  c: ClassSpec;
+  max: number;
 
-  statuses: ActiveStatus[] = [];
+  wins = 0;
+  score = 0;
+  auto = true;
+  lane = 0;
 
   x = 0;
-  y = 0;
-  velocityX = 0;
-  velocityY = 0;
-  facing = 1;
+  y = 620;
+  vx = 0;
+  vy = 0;
+  face: 1 | -1 = 1;
+  hp = 1000;
+  ghost = 1000;
+  gwait = 0;
+  post = 0;
+  mp = 60;
+  state: FighterState = "idle";
+  t = 0;
+  atk: ActiveAttack | null = null;
+  queue: Array<[SkillSpec, number]> = [];
+  saving = false;
+  cd = 0;
+  bleed = 0;
+  stance = 0;
 
-  grounded = true;
-  isAttacking = false;
-  isBlocking = false;
-  isDodging = false;
-  isDeflecting = false;
-  isInvincible = false;
-  isStunned = false;
-  isDead = false;
-
-  shieldRegenDelay = 0;
-  mpRecoveryMode = false;
-  speedBuffTimer = 0;
-  stunTimer = 0;
-
-  opponent!: Fighter;
-
-  private requests = [false, false];
-  private actionCooldown = 0;
-  private deflectTimer = 0;
-  private dodgeTimer = 0;
-  private attackVisualTimer = 0;
-  private attackGraphics: Phaser.GameObjects.Graphics;
-
-  readonly effects: EffectsSystem;
+  private aura: Phaser.GameObjects.Image;
+  private img: Phaser.GameObjects.Image;
+  private wpn: Phaser.GameObjects.Image;
 
   constructor(
-    readonly scene: Phaser.Scene,
-    readonly config: FighterConfig,
-    readonly subWeapon: SubWeapon,
+    sc: FightSceneHost,
     x: number,
-    y: number,
+    cls: number,
+    sub: number,
+    combo: [ComboChain, ComboChain],
+    ctl: AnyController,
+    name: string,
   ) {
+    this.sc = sc;
+    this.cls = cls;
+    this.sub = sub;
+    this.combo = combo;
+    this.ctl = ctl;
+    this.name = name;
+    this.c = CLASSES[cls];
+    this.max = this.c.hp || 1000;
+
+    this.aura = sc.add
+      .image(0, 0, `b${cls}`)
+      .setOrigin(0.5, 1)
+      .setTint(0x66eeff)
+      .setVisible(false)
+      .setAlpha(0.45);
+    this.img = sc.add.image(0, 0, `b${cls}`).setOrigin(0.5, 1);
+    this.wpn = sc.add.image(0, 0, `w${cls}`).setOrigin(0.1, 0.5);
+    this.reset(x);
+  }
+
+  reset(x: number): void {
     this.x = x;
-    this.y = y;
+    this.y = 620;
+    this.vx = 0;
+    this.vy = 0;
+    this.face = x < 512 ? 1 : -1;
+    this.hp = this.max;
+    this.ghost = this.max;
+    this.gwait = 0;
+    this.post = 0;
+    this.mp = 60;
+    this.state = "idle";
+    this.t = 0;
+    this.atk = null;
+    this.queue = [];
+    this.saving = false;
+    this.cd = 0;
+    this.bleed = 0;
+    this.stance = 0;
+  }
 
-    this.stats = {
-      hp: config.maxHP,
-      mp: config.maxMP,
-      shield: config.maxShield,
-      posture: config.maxPosture,
-      damageDealt: 0,
-      deflects: 0,
-      blocks: 0,
+  first(i: 0 | 1): SkillSpec | null {
+    const s = this.combo[i][0][0];
+    return s < 0 ? null : this.c.sk[s];
+  }
+
+  set(state: FighterState, t: number): void {
+    this.state = state;
+    this.t = t;
+    this.atk = null;
+    if (state !== "idle") this.queue = [];
+  }
+
+  start(sk: SkillSpec, tag: number): void {
+    const cost = sk.mp * (this.saving ? 0.5 : 1) + (tag === 3 ? 12 : 0);
+    if (this.mp < cost) {
+      this.sc.float(this, "NO MP", "#8ab");
+      this.queue = [];
+      return;
+    }
+    this.saving = tag === 1;
+    this.mp -= cost;
+
+    let eff = sk;
+    if (sk.stance) {
+      eff = {
+        ...sk,
+        ...(this.stance
+          ? { n: "Bowgun", s: 6, r: 9, d: 30, v: 18 }
+          : { n: "Bow", s: 14, r: 16, d: 55 }),
+      };
+    }
+
+    const a: ActiveAttack = {
+      sk: eff,
+      tag,
+      t: 0,
+      landed: false,
+      s: eff.s + (tag === 3 ? 10 : 0),
+      r: eff.r,
+      d: eff.d * (tag === 1 ? 0.7 : tag === 3 ? 1.5 : 1),
     };
+    this.atk = a;
+    this.state = "atk";
 
-    this.effects = new EffectsSystem(scene);
-
-    const shadow = scene.add.ellipse(0, 35, 70, 18, 0x000000, 0.3);
-
-    this.body = scene.add.circle(
-      0,
-      0,
-      25,
-      config.color,
-    ) as Phaser.GameObjects.Arc;
-
-    this.body.setStrokeStyle(3, 0xffffff, 0.9);
-
-    const head = scene.add.circle(0, -31, 13, 0xf0d3b6);
-
-    const weapon = scene.add.rectangle(28, 2, 48, 6, 0xe5e9f0);
-
-    this.attackGraphics = scene.add.graphics();
-
-    this.sprite = scene.add.container(x, y, [shadow, this.body, head, weapon]);
-
-    this.sprite.setDepth(20);
-
-    this.bar = scene.add.graphics();
-    this.bar.setDepth(21);
-
-    this.body.setInteractive(
-      new Phaser.Geom.Circle(0, 0, 30),
-      Phaser.Geom.Circle.Contains,
-    );
-
-    this.sprite.add(this.attackGraphics);
+    if (tag) {
+      this.sc.float(
+        this,
+        ["", "SAVE", "CONSECUTIVE", "SMITE!"][tag],
+        ["", "#7dffb0", "#ffb347", "#ffe14a"][tag],
+      );
+    }
+    if (tag === 2) a.r *= 0.35;
   }
 
-  get active(): boolean {
-    return !this.isDead && this.stats.hp > 0;
+  use(i: 0 | 1): void {
+    const steps = this.combo[i].filter((s) => s[0] >= 0);
+    if (!steps.length) return;
+    const list: Array<[SkillSpec, number]> = steps.map(([s, t]) => [
+      this.c.sk[s],
+      t,
+    ]);
+    if (!this.auto) {
+      this.start(list[0][0], 0);
+      return;
+    }
+    this.queue = list.slice(1);
+    this.start(...list[0]);
   }
 
-  get isOnGround(): boolean {
-    return this.grounded;
-  }
+  tick(foe: FighterLike): void {
+    const { held, hit } = this.ctl.read(this, foe, this.sc);
+    const sc = this.sc;
+    const air = this.y < 620;
 
-  get configMaxHP(): number {
-    return this.config.maxHP;
-  }
-
-  get configMaxMP(): number {
-    return this.config.maxMP;
-  }
-
-  consumeComboRequest(slot: number): boolean {
-    const result = this.requests[slot] ?? false;
-    this.requests[slot] = false;
-    return result;
-  }
-
-  setRequest(slot: number): void {
-    this.requests[slot] = true;
-  }
-
-  beginDeflect(duration: number): void {
-    this.isDeflecting = true;
-    this.deflectTimer = duration;
-  }
-
-  endDeflect(): void {
-    this.isDeflecting = false;
-    this.deflectTimer = 0;
-  }
-
-  teleportBehind(target: Fighter): void {
-    const side = target.facing;
-    this.x = target.x + side * 100;
-    this.facing = -side;
-    this.sprite.setPosition(this.x, this.y);
-  }
-
-  subWeaponDamage(): number {
-    return SUB_WEAPONS[this.subWeapon].damage;
-  }
-
-  applyStun(duration: number): void {
-    this.isStunned = true;
-    this.stunTimer = Math.max(this.stunTimer, duration);
-    this.velocityX = 0;
-  }
-
-  playAttackAnimation(effects: string[]): void {
-    this.attackVisualTimer = 0.2;
-
-    this.attackGraphics.clear();
-    this.attackGraphics.lineStyle(
-      9,
-      effects.includes("arcane") ? 0x8d7aff : 0xffffff,
-      0.9,
-    );
-
-    this.attackGraphics.beginPath();
-    this.attackGraphics.arc(
-      this.facing * 35,
-      -15,
-      65,
-      this.facing > 0 ? -1.4 : Math.PI - 1.4,
-      this.facing > 0 ? 0.9 : Math.PI + 0.9,
-      false,
-    );
-    this.attackGraphics.strokePath();
-  }
-
-  takeDamage(rawDamage: number, attacker?: Fighter, useDefense = true): number {
-    if (!this.active) return 0;
-
-    let damage = rawDamage;
-
-    if (useDefense && attacker) {
-      damage = DefenseSystem.incomingDamage(attacker, this, rawDamage);
+    if (hit.has("toggle")) {
+      this.auto = !this.auto;
+      this.queue = [];
+      sc.float(this, this.auto ? "COMBO ON" : "COMBO OFF", "#fff");
+    }
+    if (hit.has("swap") && this.cls === 5) {
+      this.stance ^= 1;
+      sc.float(this, this.stance ? "BOWGUN" : "BOW", "#ffe14a");
     }
 
-    if (damage <= 0) return 0;
-
-    this.stats.hp = Math.max(0, this.stats.hp - damage);
-    this.stats.posture = Math.max(0, this.stats.posture - damage * 0.16);
-
-    this.scene.events.emit(Events.DAMAGE, damage);
-
-    this.scene.cameras.main.shake(70, 0.002);
-
-    if (this.stats.hp <= 0) {
-      this.isDead = true;
+    this.mp = Math.min(100, this.mp + 0.07);
+    this.post = Math.max(0, this.post - 0.06);
+    if (this.cd) this.cd--;
+    if (this.bleed && --this.bleed % 20 === 0) {
+      this.hp = Math.max(1, this.hp - 6);
+      sc.spark(this.x, this.y - 60, 0xff3355, 4);
     }
 
-    return damage;
-  }
-
-  update(deltaMs: number, input: ControllerInput, opponent: Fighter): void {
-    if (!this.active) return;
-
-    const delta = deltaMs / 1000;
-    this.opponent = opponent;
-
-    this.actionCooldown = Math.max(0, this.actionCooldown - delta);
-
-    this.deflectTimer = Math.max(0, this.deflectTimer - delta);
-
-    if (this.deflectTimer === 0) {
-      this.isDeflecting = false;
+    const free = this.state === "idle" || this.state === "guard";
+    if (free) {
+      this.face = foe.x > this.x ? 1 : -1;
+      this.state = "idle";
+      const dir = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+      this.vx = dir * 4.4;
+      if (hit.has("jump") && !air) this.vy = -15;
+      if (hit.has("parry")) this.set("parry", 26);
+      else if (held.parry && !air) {
+        this.state = "guard";
+        this.vx = 0;
+      } else if (hit.has("s1")) this.use(0);
+      else if (hit.has("s2")) this.use(1);
+      else if (hit.has("sub")) this.start(SUBS[this.sub], 0);
     }
 
-    this.dodgeTimer = Math.max(0, this.dodgeTimer - delta);
-
-    if (this.stunTimer > 0) {
-      this.stunTimer -= delta;
-      if (this.stunTimer <= 0) this.isStunned = false;
+    if (hit.has("dodge") && !this.cd && this.state !== "stun") {
+      const dir = (held.right ? 1 : 0) - (held.left ? 1 : 0) || -this.face;
+      this.set("dodge", 22);
+      this.cd = 50;
+      this.vx = dir * 10;
     }
 
-    this.speedBuffTimer = Math.max(0, this.speedBuffTimer - delta);
-
-    this.attackVisualTimer = Math.max(0, this.attackVisualTimer - delta);
-
-    if (this.attackVisualTimer === 0) {
-      this.attackGraphics.clear();
-    }
-
-    StatusSystem.update(this, delta);
-    DefenseSystem.updateShield(this, delta);
-
-    if (input.toggleCombo) {
-      this.scene.events.emit(Events.COMBO_TOGGLE);
-    }
-
-    this.isBlocking = input.block && this.config.blockEnabled;
-
-    if (input.dodge && !this.config.dodgeExempt) {
-      this.isDodging = true;
-      this.dodgeTimer = 0.32;
-      this.velocityX = this.facing * 500;
-      this.scene.events.emit(Events.TAG, this.x, this.y - 65, "DODGE");
-    }
-
-    if (this.dodgeTimer === 0) {
-      this.isDodging = false;
-    }
-
-    if (!this.isStunned && !this.isAttacking && !this.isDodging) {
-      this.velocityX =
-        input.move *
-        this.config.movementSpeed *
-        this.config.motionSpeedMultiplier *
-        this.config.guardSkillModifiers.guardMobilityMultiplier *
-        (this.speedBuffTimer > 0 ? 1.5 : 1) *
-        (this.isBlocking ? 0.45 : 1);
-
-      if (input.move !== 0) {
-        this.facing = Math.sign(input.move);
-      }
-
-      if (input.jump && this.grounded) {
-        this.velocityY = this.config.jumpVelocity;
-        this.grounded = false;
-      }
-
-      if (input.combo1) this.setRequest(0);
-      if (input.combo2) this.setRequest(1);
-    }
-
-    if (!this.isAttacking && !this.isStunned && this.actionCooldown <= 0) {
-      if (input.subWeapon) {
-        this.actionCooldown = 0.3;
-
-        if (this.subWeapon === "Daggers") {
-          this.mpRecoveryMode = !this.mpRecoveryMode;
-
-          this.scene.events.emit(
-            Events.TAG,
-            this.x,
-            this.y - 75,
-            this.mpRecoveryMode ? "MP RECOVERY ON" : "MP RECOVERY OFF",
-          );
-        } else {
-          this.scene.events.emit("fighter:subweapon", this);
+    const a = this.atk;
+    if (a) {
+      a.t++;
+      const sk = a.sk;
+      this.vx =
+        a.t > a.s && a.t <= a.s + sk.a && sk.dash ? sk.dash * this.face : 0;
+      if (a.tag === 3 && a.t < a.s && a.t % 3 === 0)
+        sc.spark(this.x, this.y - 60, 0xffdd33, 3);
+      if (a.t === a.s + 1) {
+        if (sk.vy) this.vy = sk.vy;
+        if (sk.heal) {
+          this.mp = Math.min(100, this.mp + 35);
+          this.post = Math.max(0, this.post - 35);
+          sc.spark(this.x, this.y - 60, 0x7dffb0, 24);
+        } else if (sk.proj && !sk.rapid) {
+          for (let i = 0; i < (sk.n3 || 1); i++)
+            sc.shoot(this, a, sk.n3 ? (i - 1) * 1.6 : 0);
+        } else if (sk.beam) {
+          sc.beam(this, a);
+        } else if (!sk.proj) {
+          sc.smear(this, a);
         }
       }
-
-      if (input.skill) {
-        this.scene.events.emit("fighter:skill", this);
+      if (sk.rapid && a.t > a.s && a.t <= a.s + sk.a && (a.t - a.s) % 4 === 1)
+        sc.shoot(this, a, 0);
+      if (a.t > a.s && a.t <= a.s + sk.a && !a.landed && !sk.proj && !sk.heal) {
+        const dx = (foe.x - this.x) * this.face;
+        if (
+          dx > -20 &&
+          dx < sk.rng + 25 &&
+          Math.abs(foe.y - this.y) < (sk.beam ? 60 : 105)
+        ) {
+          const res = sc.strike(this, foe, a, this.x);
+          if (res) {
+            a.landed = res === "hit";
+            if (res !== "hit") {
+              a.done = true;
+              if (this.atk === a) a.s = a.t - sk.a;
+            }
+          }
+        }
       }
-
-      if (input.special) {
-        this.scene.events.emit("fighter:special", this);
+      if (this.atk === a) {
+        if (a.tag === 3 && a.t === a.s + sk.a && !a.landed) {
+          a.r *= 2.2;
+          sc.float(this, "PUNISHABLE", "#ff6677");
+        }
+        if (a.t >= a.s + sk.a + a.r) {
+          this.atk = null;
+          this.state = "idle";
+          const next = this.queue.shift();
+          if (next) {
+            this.face = foe.x > this.x ? 1 : -1;
+            this.start(...next);
+          }
+        }
+      }
+    } else if (this.state !== "idle" && this.state !== "guard") {
+      if (this.state === "dodge") this.vx *= 0.93;
+      else this.vx *= 0.85;
+      if (--this.t <= 0) {
+        this.state = "idle";
+        this.vx = 0;
       }
     }
 
-    this.velocityY += 1100 * delta;
-    this.x += this.velocityX * delta;
-    this.y += this.velocityY * delta;
+    this.x = Phaser.Math.Clamp(this.x + this.vx, 40, 984);
+    this.vy += 0.75;
+    this.y = Math.min(620, this.y + this.vy);
+    if (this.y === 620) this.vy = 0;
 
-    if (this.y >= 620) {
-      this.y = 620;
-      this.velocityY = 0;
-      this.grounded = true;
-    }
-
-    this.x = Phaser.Math.Clamp(this.x, 50, 974);
-
-    this.sprite.setPosition(this.x, this.y);
-    this.sprite.setScale(this.facing, 1);
-
-    if (this.isDodging) {
-      this.sprite.setAlpha(0.5);
-    } else {
-      this.sprite.setAlpha(1);
-    }
-
-    if (this.isInvincible) {
-      this.body.setStrokeStyle(4, 0x9cf6ff);
-    } else {
-      this.body.setStrokeStyle(3, 0xffffff, 0.9);
-    }
-
-    if (this.subWeapon !== "Daggers" || !this.mpRecoveryMode) {
-      this.stats.mp = Math.min(this.config.maxMP, this.stats.mp + 3 * delta);
-    }
-
-    if (this.isBlocking) {
-      this.scene.events.emit(Events.GUARD, this.x, this.y);
-    }
+    if (this.gwait) this.gwait--;
+    else this.ghost = Math.max(this.hp, this.ghost - 2.5);
   }
 
-  attackRecovery(): void {
-    const recovery = this.subWeapon === "Daggers" ? 20 : 5;
+  draw(): void {
+    const a = this.atk;
+    const f = this.face;
+    const inv = this.state === "dodge" && this.t > 6;
 
-    this.stats.mp = Math.min(this.config.maxMP, this.stats.mp + recovery);
-  }
+    this.img
+      .setPosition(this.x, this.y)
+      .setFlipX(f < 0)
+      .setAlpha(inv ? 0.3 : 1)
+      .setAngle(this.state === "stun" ? -14 * f : 0);
 
-  destroy(): void {
-    this.sprite.destroy();
-    this.bar.destroy();
+    this.aura
+      .setVisible(inv)
+      .setPosition(this.x, this.y + 7)
+      .setScale(1.22, 1.13)
+      .setFlipX(f < 0);
+
+    if (this.state === "stun") this.img.setTint(0xff9999);
+    else if (a && a.tag === 3 && a.t < a.s)
+      this.img.setTint(a.t % 6 < 3 ? 0xffee55 : 0xffffff);
+    else if (a && a.sk.armor && a.t <= a.s) this.img.setTint(0xd0a0ff);
+    else this.img.clearTint();
+
+    let ang = 35;
+    if (a) {
+      ang = a.t <= a.s ? -110 : a.t <= a.s + a.sk.a ? 15 : 45;
+      if (a.sk.proj || a.sk.beam || a.sk.rng > 155) ang = 0;
+    }
+    if (this.state === "parry" || this.state === "guard") ang = -75;
+
+    this.wpn
+      .setPosition(this.x + 14 * f, this.y - 52)
+      .setScale(f, 1)
+      .setAngle(ang * f)
+      .setAlpha(inv ? 0.3 : 1);
   }
 }

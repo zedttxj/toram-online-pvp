@@ -1,5 +1,5 @@
 {
-  "name": "phaser4-arena-fighter",
+  "name": "spirit-clash-arena",
   "private": true,
   "version": "1.0.0",
   "type": "module",
@@ -12,8 +12,7 @@
     "phaser": "4.3.0"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "~5.7.2",
-    "vite": "^6.0.0"
+    "typescript": "~5.8.3",
+    "vite": "^6.3.5"
   }
 }

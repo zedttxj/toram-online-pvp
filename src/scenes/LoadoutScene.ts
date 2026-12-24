@@ -1,207 +1,178 @@
 import Phaser from "phaser";
-import { CLASSES } from "../data/classes";
-import { SUB_WEAPONS, isCompatible, getWeaponMode } from "../data/weapons";
-import { GameState } from "../game/GameState";
-import { SKILLS } from "../data/skills";
-import { AvailableSkillsModal } from "../ui/AvailableSkillsModal";
-import { ComboManager } from "../ui/ComboManager";
-import type { FighterClass, SubWeapon } from "../data/types";
-import type { ComboSlot } from "../data/combos";
+import { CLASSES, DISP, KEYS, LOAD, SUBS, TAGS } from "../data/gameData";
+import {
+  drawBackdrop,
+  makeButton,
+  makeText,
+} from "../textures/proceduralTextures";
+import type { ControlAction } from "../types/combat";
+
+interface LoadoutItem {
+  r: Phaser.GameObjects.Rectangle;
+  t: Phaser.GameObjects.Text;
+  label: () => string;
+  change: ((d: number) => void) | null;
+}
 
 export class LoadoutScene extends Phaser.Scene {
-  private classIndex = 0;
-  private weaponIndex = 0;
-
-  private classes = Object.keys(CLASSES) as FighterClass[];
-  private weapons = Object.keys(SUB_WEAPONS) as SubWeapon[];
-
-  private classLabel!: Phaser.GameObjects.Text;
-  private weaponLabel!: Phaser.GameObjects.Text;
-  private modeLabel!: Phaser.GameObjects.Text;
-  private description!: Phaser.GameObjects.Text;
-
-  private combos: [ComboSlot, ComboSlot] =
-    GameState.createDefaultLoadout().combos;
-
-  private skillsModal!: AvailableSkillsModal;
-  private comboManager!: ComboManager;
+  private items: LoadoutItem[] = [];
+  private sel = 0;
+  private info!: Phaser.GameObjects.Text;
 
   constructor() {
-    super("LoadoutScene");
+    super("load");
   }
 
   create(): void {
-    this.add.rectangle(512, 384, 1024, 768, 0x0b1221);
+    drawBackdrop(this);
+    this.add.rectangle(512, 384, 1024, 768, 0x080a20, 0.6);
+    makeText(this, 512, 42, "Choose your loadout", 44, "#fff", DISP);
 
-    this.add
-      .text(512, 55, "PRE-MATCH LOADOUT", {
-        fontSize: "38px",
-        color: "#ffffff",
-        fontStyle: "bold",
-      })
-      .setOrigin(0.5);
+    this.items = [];
+    this.sel = 0;
+    const L = LOAD;
+    const wrap = (v: number, d: number, n: number) => (v + d + n) % n;
 
-    this.skillsModal = new AvailableSkillsModal(this);
+    const add = (
+      x: number,
+      y: number,
+      w: number,
+      label: () => string,
+      change: ((d: number) => void) | null,
+    ) => {
+      const i = this.items.length;
+      const b = makeButton(
+        this,
+        x,
+        y,
+        w,
+        42,
+        "",
+        () => {
+          this.sel = i;
+          change?.(1);
+          this.refresh();
+        },
+        18,
+      );
+      this.items.push({ ...b, label, change });
+    };
 
-    this.events.on(
-      "loadout:combos-updated",
-      (value: [ComboSlot, ComboSlot]) => {
-        this.combos = value;
-      },
+    add(
+      512,
+      100,
+      620,
+      () => `Class: ${CLASSES[L.cls].n}`,
+      (d) => (L.cls = wrap(L.cls, d, 6)),
+    );
+    add(
+      512,
+      190,
+      620,
+      () => `Sub-weapon: ${SUBS[L.sub].n}`,
+      (d) => (L.sub = wrap(L.sub, d, 3)),
+    );
+    this.info = makeText(this, 512, 143, "", 18, "#ffd9a8");
+    makeText(
+      this,
+      512,
+      228,
+      "Knuckles: stun, armor break.  Arrows: pierce, bleed.  Talisman: restore MP and guard.",
+      16,
+      "#bcc4ff",
     );
 
-    this.drawLoadout();
-    this.drawControls();
+    ([0, 1] as const).forEach((c) => {
+      const x = c ? 762 : 262;
+      makeText(
+        this,
+        x,
+        272,
+        `Combo ${c + 1} (${c ? "K" : "J"})`,
+        28,
+        "#fff",
+        DISP,
+      );
+      ([0, 1, 2] as const).forEach((s) => {
+        const st = L.combo[c][s];
+        const y = 320 + s * 56;
+        add(
+          x - 92,
+          y,
+          250,
+          () => `${s + 1}. ${st[0] < 0 ? "Empty" : CLASSES[L.cls].sk[st[0]].n}`,
+          (d) => {
+            st[0] = s ? wrap(st[0] + 1, d, 4) - 1 : wrap(st[0], d, 3);
+          },
+        );
+        add(
+          x + 128,
+          y,
+          170,
+          () => TAGS[st[1]],
+          (d) => {
+            st[1] = wrap(st[1], d, 4);
+          },
+        );
+      });
+    });
 
-    this.input.keyboard?.on("keydown-ENTER", () => this.startMatch());
-  }
+    makeText(
+      this,
+      512,
+      510,
+      "Save: next skill costs half MP, this one deals 30% less.\nConsecutive: much shorter recovery into the next step.\nSmite: +50% damage, +12 MP, long recovery if whiffed or blocked.",
+      18,
+      "#dfe3ff",
+    );
+    add(
+      512,
+      600,
+      300,
+      () => "Start fight",
+      () => this.scene.start("fight"),
+    );
+    makeText(
+      this,
+      512,
+      670,
+      "Click to cycle, or use arrows / WASD and Enter.\nIn fight: A/D move, W jump, J K combos, L sub, U deflect (hold to guard), I dodge, Tab auto-chain.",
+      16,
+      "#bcc4ff",
+    );
 
-  private drawLoadout(): void {
-    this.classLabel = this.add
-      .text(512, 180, "", {
-        fontSize: "28px",
-        color: "#ffffff",
-        fontStyle: "bold",
-      })
-      .setOrigin(0.5);
-
-    this.weaponLabel = this.add
-      .text(512, 330, "", { fontSize: "26px", color: "#e6c879" })
-      .setOrigin(0.5);
-
-    this.modeLabel = this.add
-      .text(512, 385, "", { fontSize: "19px", color: "#77d9b1" })
-      .setOrigin(0.5);
-
-    this.description = this.add
-      .text(512, 430, "", {
-        fontSize: "15px",
-        color: "#aabbd5",
-        align: "center",
-        wordWrap: { width: 650 },
-      })
-      .setOrigin(0.5);
+    this.input.keyboard?.addCapture("TAB,UP,DOWN,LEFT,RIGHT,SPACE");
+    this.input.keyboard?.on("keydown", (e: KeyboardEvent) => {
+      const code = e.code;
+      const n = this.items.length;
+      const k: ControlAction | undefined = KEYS[code];
+      if (k === "jump") this.sel = wrap(this.sel, -1, n);
+      else if (k === "swap") this.sel = wrap(this.sel, 1, n);
+      else if (k === "left" || k === "right") {
+        const item = this.items[this.sel];
+        if (this.sel < n - 1 && item?.change)
+          item.change(k === "left" ? -1 : 1);
+      } else if ((code === "Enter" || code === "Space") && !e.repeat) {
+        if (this.sel === n - 1) {
+          this.scene.start("fight");
+          return;
+        }
+        this.items[this.sel]?.change?.(1);
+      } else return;
+      this.refresh();
+    });
 
     this.refresh();
   }
 
-  private drawControls(): void {
-    this.button("CLASS  ◀", 280, 180, () => {
-      this.classIndex =
-        (this.classIndex - 1 + this.classes.length) % this.classes.length;
-      this.refresh();
-    });
-
-    this.button("CLASS  ▶", 744, 180, () => {
-      this.classIndex = (this.classIndex + 1) % this.classes.length;
-      this.refresh();
-    });
-
-    this.button("SUB-WEAPON  ◀", 280, 330, () => {
-      this.weaponIndex =
-        (this.weaponIndex - 1 + this.weapons.length) % this.weapons.length;
-      this.refresh();
-    });
-
-    this.button("SUB-WEAPON  ▶", 744, 330, () => {
-      this.weaponIndex = (this.weaponIndex + 1) % this.weapons.length;
-      this.refresh();
-    });
-
-    this.button("AVAILABLE SKILLS", 330, 540, () => {
-      const fighterClass = this.classes[this.classIndex];
-      const poison =
-        fighterClass === "Sword" && this.weapons[this.weaponIndex] === "Arrows";
-
-      this.skillsModal.open(fighterClass, poison);
-    });
-
-    this.button("COMBO MANAGER", 694, 540, () => {
-      this.comboManager = new ComboManager(
-        this,
-        this.combos,
-        this.classes[this.classIndex],
-      );
-
-      this.comboManager.open();
-    });
-
-    this.button("START MATCH", 512, 640, () => this.startMatch(), true);
-
-    this.button("BACK", 512, 715, () => {
-      this.scene.start("TitleScene");
-    });
-  }
-
-  private button(
-    label: string,
-    x: number,
-    y: number,
-    callback: () => void,
-    primary = false,
-  ): void {
-    const text = this.add
-      .text(x, y, `[ ${label} ]`, {
-        fontSize: primary ? "24px" : "16px",
-        fontStyle: "bold",
-        color: primary ? "#ffffff" : "#b7c8e3",
-        backgroundColor: primary ? "#315a79" : "#192941",
-        padding: { x: 13, y: 11 },
-      })
-      .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
-
-    text.on("pointerdown", callback);
-    text.on("pointerover", () => text.setAlpha(0.7));
-    text.on("pointerout", () => text.setAlpha(1));
-  }
-
   private refresh(): void {
-    const fighterClass = this.classes[this.classIndex];
-    const subWeapon = this.weapons[this.weaponIndex];
-
-    this.classLabel.setText(`CLASS: ${fighterClass}`);
-
-    this.weaponLabel.setText(`SUB-WEAPON: ${subWeapon}`);
-
-    this.modeLabel.setText(getWeaponMode(fighterClass, subWeapon));
-
-    const compatible = isCompatible(fighterClass, subWeapon);
-
-    this.description.setText(
-      compatible
-        ? `${SUB_WEAPONS[subWeapon].description}\n` +
-            `HP: ${CLASSES[fighterClass].maxHP} | ` +
-            `MP: ${CLASSES[fighterClass].maxMP} | ` +
-            `Damage: ${CLASSES[fighterClass].attackDamage}`
-        : "INVALID: Only the Sword class can equip the Sword sub-weapon.",
-    );
-
-    this.modeLabel.setColor(compatible ? "#77d9b1" : "#ff7070");
-  }
-
-  private startMatch(): void {
-    const fighterClass = this.classes[this.classIndex];
-    const subWeapon = this.weapons[this.weaponIndex];
-
-    if (!isCompatible(fighterClass, subWeapon)) {
-      this.description.setText(
-        "Loadout rejected. Select a compatible class and sub-weapon.",
+    this.items.forEach((it, i) => {
+      it.t.setText(it.label());
+      it.r.setStrokeStyle(
+        i === this.sel ? 4 : 2,
+        i === this.sel ? 0xffc24a : 0x8d9bff,
       );
-      return;
-    }
-
-    if (this.combos.some((combo) => combo.skills.length > 3)) {
-      return;
-    }
-
-    GameState.loadout = {
-      fighterClass,
-      subWeapon,
-      combos: structuredClone(this.combos),
-      autoChain: true,
-    };
-
-    this.scene.start("ArenaScene");
+    });
+    this.info.setText(CLASSES[LOAD.cls].info);
   }
 }

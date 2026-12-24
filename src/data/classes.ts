@@ -1,153 +1,129 @@
-import type { FighterClass, FighterConfig } from "./types";
+import type { ClassId } from "../combat/types";
 
-export const CLASSES: Record<FighterClass, FighterConfig> = {
-  Katana: {
-    id: "Katana",
+export interface ClassDefinition {
+  id: ClassId;
+  name: string;
+  color: number;
+  description: string;
+
+  maxHP: number;
+  maxMP: number;
+
+  autoGuard: boolean;
+  shieldBlock: boolean;
+  dodgeExempt: boolean;
+
+  motionSpeedMultiplier: number;
+
+  // Equipment and future mobility modifiers.
+  guardSkillMultiplier: number;
+  guardMobilityMultiplier: number;
+  guardDamageReductionBonus: number;
+  shieldRecoveryMultiplier: number;
+}
+
+export const CLASSES: Record<ClassId, ClassDefinition> = {
+  katana: {
+    id: "katana",
+    name: "Katana",
+    color: 0xff8a2a,
+    description: "Fast iaido attacks and Zante deflection.",
     maxHP: 1000,
     maxMP: 100,
-    maxShield: 0,
-    maxPosture: 100,
-    movementSpeed: 260,
-    motionSpeedMultiplier: 1,
-    jumpVelocity: -470,
-    attackDamage: 65,
-    attackRange: 95,
     autoGuard: false,
+    shieldBlock: false,
     dodgeExempt: false,
-    blockEnabled: false,
-    guardDamageMultiplier: 1,
+    motionSpeedMultiplier: 1.12,
+    guardSkillMultiplier: 1,
     guardMobilityMultiplier: 1,
-    guardSkillModifiers: {
-      guardDamageMultiplier: 1,
-      guardMobilityMultiplier: 1,
-      blockDrainMultiplier: 1,
-      shieldRegenerationMultiplier: 1,
-    },
-    color: 0xe94d68,
+    guardDamageReductionBonus: 0,
+    shieldRecoveryMultiplier: 1,
   },
 
-  Sword: {
-    id: "Sword",
+  sword: {
+    id: "sword",
+    name: "Sword",
+    color: 0x3fc4ff,
+    description: "Balanced attacks and flexible combinations.",
+    maxHP: 1000,
+    maxMP: 100,
+    autoGuard: true,
+    shieldBlock: false,
+    dodgeExempt: false,
+    motionSpeedMultiplier: 1,
+    guardSkillMultiplier: 1,
+    guardMobilityMultiplier: 1,
+    guardDamageReductionBonus: 0,
+    shieldRecoveryMultiplier: 1,
+  },
+
+  twoHandSword: {
+    id: "twoHandSword",
+    name: "Two-Hand Sword",
+    color: 0xb45cff,
+    description: "Heavy armor, Shield HP and devastating attacks.",
     maxHP: 1150,
     maxMP: 100,
-    maxShield: 0,
-    maxPosture: 115,
-    movementSpeed: 230,
-    motionSpeedMultiplier: 1,
-    jumpVelocity: -440,
-    attackDamage: 78,
-    attackRange: 105,
-    autoGuard: true,
-    dodgeExempt: false,
-    blockEnabled: false,
-    guardDamageMultiplier: 0.8,
-    guardMobilityMultiplier: 0.9,
-    guardSkillModifiers: {
-      guardDamageMultiplier: 1,
-      guardMobilityMultiplier: 1,
-      blockDrainMultiplier: 1,
-      shieldRegenerationMultiplier: 1,
-    },
-    color: 0x55a7ed,
-  },
-
-  "Two-Hand Sword": {
-    id: "Two-Hand Sword",
-    maxHP: 1400,
-    maxMP: 100,
-    maxShield: 350,
-    maxPosture: 150,
-    movementSpeed: 185,
-    motionSpeedMultiplier: 1,
-    jumpVelocity: -400,
-    attackDamage: 120,
-    attackRange: 140,
-    autoGuard: true,
-    dodgeExempt: false,
-    blockEnabled: true,
-    guardDamageMultiplier: 0.7,
-    guardMobilityMultiplier: 0.7,
-    guardSkillModifiers: {
-      guardDamageMultiplier: 1,
-      guardMobilityMultiplier: 1,
-      blockDrainMultiplier: 1,
-      shieldRegenerationMultiplier: 1,
-    },
-    color: 0xd5a44b,
-  },
-
-  Halberd: {
-    id: "Halberd",
-    maxHP: 1200,
-    maxMP: 100,
-    maxShield: 0,
-    maxPosture: 130,
-    movementSpeed: 210,
-    motionSpeedMultiplier: 1,
-    jumpVelocity: -430,
-    attackDamage: 95,
-    attackRange: 160,
     autoGuard: false,
+    shieldBlock: true,
     dodgeExempt: false,
-    blockEnabled: false,
-    guardDamageMultiplier: 1,
+    motionSpeedMultiplier: 0.88,
+    guardSkillMultiplier: 1,
     guardMobilityMultiplier: 1,
-    guardSkillModifiers: {
-      guardDamageMultiplier: 1,
-      guardMobilityMultiplier: 1,
-      blockDrainMultiplier: 1,
-      shieldRegenerationMultiplier: 1,
-    },
-    color: 0x9b78dd,
+    guardDamageReductionBonus: 0,
+    shieldRecoveryMultiplier: 1,
   },
 
-  Mage: {
-    id: "Mage",
-    maxHP: 850,
-    maxMP: 150,
-    maxShield: 0,
-    maxPosture: 75,
-    movementSpeed: 215,
-    motionSpeedMultiplier: 1,
-    jumpVelocity: -440,
-    attackDamage: 75,
-    attackRange: 250,
+  halberd: {
+    id: "halberd",
+    name: "Halberd",
+    color: 0x43d9a0,
+    description: "Long-range weapon and space control.",
+    maxHP: 1000,
+    maxMP: 100,
     autoGuard: false,
+    shieldBlock: false,
     dodgeExempt: false,
-    blockEnabled: false,
-    guardDamageMultiplier: 1,
+    motionSpeedMultiplier: 1,
+    guardSkillMultiplier: 1,
     guardMobilityMultiplier: 1,
-    guardSkillModifiers: {
-      guardDamageMultiplier: 1,
-      guardMobilityMultiplier: 1,
-      blockDrainMultiplier: 1,
-      shieldRegenerationMultiplier: 1,
-    },
-    color: 0x56d5c0,
+    guardDamageReductionBonus: 0,
+    shieldRecoveryMultiplier: 1,
   },
 
-  Marksman: {
-    id: "Marksman",
+  mage: {
+    id: "mage",
+    name: "Mage",
+    color: 0xff5fa8,
+    description: "Ranged magic and powerful zoning.",
     maxHP: 900,
-    maxMP: 110,
-    maxShield: 0,
-    maxPosture: 85,
-    movementSpeed: 240,
-    motionSpeedMultiplier: 1,
-    jumpVelocity: -450,
-    attackDamage: 55,
-    attackRange: 290,
+    maxMP: 120,
     autoGuard: false,
+    shieldBlock: false,
     dodgeExempt: false,
-    blockEnabled: false,
-    guardDamageMultiplier: 1,
+    motionSpeedMultiplier: 0.95,
+    guardSkillMultiplier: 1,
     guardMobilityMultiplier: 1,
-    guardSkillModifiers: {
-      guardDamageMultiplier: 1,
-      guardMobilityMultiplier: 1,
-      blockDrainMultiplier: 1,
-      shieldRegenerationMultiplier: 1,
-    },
-    color: 0x8ec56b,
+    guardDamageReductionBonus: 0,
+    shieldRecoveryMultiplier: 1,
+  },
+
+  marksman: {
+    id: "marksman",
+    name: "Marksman",
+    color: 0xe8d23a,
+    description: "Bow and bowgun ranged combat.",
+    maxHP: 920,
+    maxMP: 110,
+    autoGuard: false,
+    shieldBlock: false,
+    dodgeExempt: false,
+    motionSpeedMultiplier: 1.05,
+    guardSkillMultiplier: 1,
+    guardMobilityMultiplier: 1,
+    guardDamageReductionBonus: 0,
+    shieldRecoveryMultiplier: 1,
   },
 };
+
+export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];

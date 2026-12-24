@@ -1,13 +1,13 @@
 import Phaser from "phaser";
-import { GraphicsFactory } from "../ui/GraphicsFactory";
+import { createProceduralTextures } from "../textures/proceduralTextures";
 
 export class BootScene extends Phaser.Scene {
   constructor() {
-    super("BootScene");
+    super("boot");
   }
 
   create(): void {
-    GraphicsFactory.create(this);
-    this.scene.start("TitleScene");
+    createProceduralTextures(this);
+    this.scene.start("title");
   }
 }
