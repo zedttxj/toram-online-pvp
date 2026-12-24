@@ -1,4 +1,5 @@
 import { makeLoadout } from './loadout';
+import type { ThemeId } from '../textures/backdrops';
 import type { Loadout } from './types';
 
 const KEY = 'arena-fighter-wins';
@@ -23,11 +24,13 @@ export const session: {
   opponent: Loadout;
   wins: [number, number];
   last: MatchSummary | null;
+  theme: ThemeId;
 } = {
   player: makeLoadout('katana', 'knuckles'),
   opponent: makeLoadout('twohand', 'daggers'),
   wins: loadWins(),
   last: null,
+  theme: 'shrine',
 };
 
 export function recordResult(result: MatchSummary): void {

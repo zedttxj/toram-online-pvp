@@ -3,6 +3,11 @@ import { CLASSES, NO_EQUIPMENT } from '../data/classes';
 import type { ClassDef, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef } from './types';
 import type { TagMods } from '../data/tags';
 
+export interface ChainStep {
+  combo: 0 | 1;
+  step: number;
+}
+
 export interface ActiveSkill {
   def: SkillDef;
   mods: TagMods;
@@ -12,6 +17,8 @@ export interface ActiveSkill {
   connected: boolean;
   blocked: boolean;
   punished: boolean;
+  /** Which combo slot is playing, for the HUD. Null for single skills. */
+  chain: ChainStep | null;
 }
 
 export class Fighter {
@@ -36,7 +43,7 @@ export class Fighter {
   chainOn = true;
   recoveryMode = false;
   action: ActiveSkill | null = null;
-  queue: { slot: ComboSlot; index: number }[] = [];
+  queue: { slot: ComboSlot; index: number; combo: 0 | 1 }[] = [];
   buffer: { action: 'combo1' | 'combo2' | 'sub' | 'skill' | 'special' | 'dodge' | 'jump'; ttl: number } | null = null;
   buffs: { speed: number; speedFrames: number; mpOnHit: number; mpFrames: number } = {
     speed: 1, speedFrames: 0, mpOnHit: 0, mpFrames: 0,
