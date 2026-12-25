@@ -43,7 +43,7 @@ export class BattleScene extends Phaser.Scene {
     this.controllers = [human, new AIController()];
     this.views = this.match.fighters.map((f) => new FighterView(this, f));
     this.hud = new Hud(this, this.match);
-    this.effects = new Effects(this);
+    this.effects = new Effects(this, (id) => this.match.fighters[id].x);
     this.shots = this.add.group();
     this.createTouchButtons(human);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
@@ -63,7 +63,10 @@ export class BattleScene extends Phaser.Scene {
     this.frame++;
     const m = this.match;
     m.step([this.controllers[0].read(m, 0), this.controllers[1].read(m, 1)]);
-    m.events.splice(0).forEach((e) => this.effects.play(e));
+    for (const e of m.events.splice(0)) {
+      this.effects.play(e);
+      if (e.type === 'hit' && e.src.cls === 'katana') this.views[e.target].flash();
+    }
     if (m.winner !== null) {
       this.ending = true;
       const [a, b] = m.fighters;
