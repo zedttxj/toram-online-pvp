@@ -4,6 +4,7 @@ import type { ClassId } from '../core/types';
 import { paint } from '../textures/paint';
 import { PALETTES, type Palette } from '../textures/palettes';
 import { readyPose } from './animation';
+import * as dualSword from './dualSword';
 import { type Joints, type Point, type Pose, solve } from './skeleton';
 
 /** Off-hand position behind the main hand, for two-handed weapons. */
@@ -17,13 +18,15 @@ export interface Rig {
   tinted: [Phaser.GameObjects.Image, number, string][];
   cape: Phaser.GameObjects.Image | null;
   weapon: Phaser.GameObjects.Image;
+  /** The off-hand sword, when dual wielding. */
+  offhand: Phaser.GameObjects.Image | null;
   /** `speed` is forward movement per frame, which hair and cloth trail behind. */
   apply(pose: Pose, frame?: number, speed?: number): Joints;
 }
 
 /** Assembles the jointed character. Used in battle and for every portrait. */
 export function buildRig(
-  scene: Phaser.Scene, cls: ClassId, look: Appearance, palette: Palette = PALETTES[cls],
+  scene: Phaser.Scene, cls: ClassId, look: Appearance, palette: Palette = PALETTES[cls], dual = false,
 ): Rig {
   const tinted: Rig['tinted'] = [];
   const order: Phaser.GameObjects.Image[] = [];
@@ -84,13 +87,18 @@ export function buildRig(
   // Headwear goes over hair so every style fits under every hat.
   headPart(`hat-${cls}`, palette.cloth);
   headPart(`hattrim-${cls}`, palette.trim);
+  /** One sword in a given hand. Position and angle only: scenes set the scale. */
+  const sword = (hand: 'hand' | 'handB', angle: 'blade' | 'bladeB') => {
+    const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
+    tinted.push([img, 0xffffff, `wpn-${cls}`]);
+    order.push(img);
+    placers.push((j, p) => img.setPosition(j[hand].x, j[hand].y).setRotation(p[angle]));
+    return img;
+  };
+  const offhand = dual ? sword('handB', 'bladeB') : null;
   limb('forearm', shade(palette.cloth), 'elbowB', 'handB');
   part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
-  const weapon = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
-  tinted.push([weapon, 0xffffff, `wpn-${cls}`]);
-  order.push(weapon);
-  // Position and angle only: scenes set the weapon's scale.
-  placers.push((j, p) => weapon.setPosition(j.hand.x, j.hand.y).setRotation(p.blade));
+  const weapon = sword('hand', 'blade');
   limb('upperArm', palette.cloth, 'shoulder', 'elbow');
   if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
   limb('forearm', palette.cloth, 'elbow', 'hand');
@@ -105,6 +113,7 @@ export function buildRig(
     const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4;
     const joints = solve(pose, look, free ? null : grip);
     for (const place of placers) place(joints, pose);
+    if (offhand) sheathe(pose.stow > 0.5, joints.neck);
     const steps = Math.min(4, Math.max(0, Math.round(frame - drag.frame)));
     const target = Math.max(-0.35, Math.min(0.6, speed * 0.09 + (pose.lean - drag.lean) * 2.5));
     for (let i = 0; i < steps; i++) {
@@ -119,6 +128,19 @@ export function buildRig(
     if (cape) cape.rotation = 0.12 + Math.max(0, pose.lean) + drag.angle * 1.5 + Math.sin(frame / 12) * 0.07;
     return joints;
   };
-  apply(readyPose(cls));
-  return { parts, tinted, cape, weapon, apply };
+  /** Moves both swords between the hands and a crossed carry on the back. */
+  const sheathe = (stowed: boolean, neck: Point) => {
+    const swords = [offhand!, weapon];
+    if (stowed) {
+      offhand!.setPosition(neck.x - 22, neck.y - 9).setRotation(0.95);
+      weapon.setPosition(neck.x + 13, neck.y - 9).setRotation(2.2);
+      // Over the cape and back hair, under the body.
+      swords.forEach((s) => parts.moveTo(s, order.indexOf(hairBack) + 1));
+    } else {
+      // Put them back where the draw order had them.
+      swords.forEach((s) => parts.moveTo(s, order.indexOf(s)));
+    }
+  };
+  apply(dual ? { ...readyPose(cls), ...dualSword.READY } : readyPose(cls));
+  return { parts, tinted, cape, weapon, offhand, apply };
 }

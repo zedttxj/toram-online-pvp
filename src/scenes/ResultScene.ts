@@ -23,7 +23,7 @@ export class ResultScene extends Phaser.Scene {
     const sides = [session.player, session.opponent];
     sides.forEach((side, i) => {
       const x = i === 0 ? 362 : 662;
-      const rig = buildRig(this, side.cls, lookFor(i, side.cls));
+      const rig = buildRig(this, side.cls, lookFor(i, side.cls), undefined, side.sub === 'dualsword');
       rig.parts.setPosition(x, 318).setScale(i === 0 ? 1 : -1, 1);
       // The loser is dimmed.
       if (r.winner !== 'draw' && r.winner !== i) rig.parts.setAlpha(0.4);

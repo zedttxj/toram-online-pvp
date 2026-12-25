@@ -6,6 +6,8 @@ Research for issue #21, and how it was applied.
 uploaders publish. Nobody watched the footage while writing it, so no observation here is
 taken from a video. Treat the video section as a viewing list, and check the poses against it.
 
+Weapon notes checked against Toram frames: [Dual Sword](dual-sword.md).
+
 ## References
 
 ### Videos to watch

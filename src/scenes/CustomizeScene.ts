@@ -51,7 +51,7 @@ export class CustomizeScene extends Phaser.Scene {
     const reaction = this.reactions.update({ stun: Math.ceil(this.demo), busy: false }, dt);
     const idle = this.demo > 0 || reaction !== null;
     const state: AnimState = {
-      cls: session.player.cls, moved: phase === 1 ? 4.5 * dt : 0, grounded: phase !== 3 || t > 60, vy: t < 30 ? -1 : 1,
+      cls: session.player.cls, dual: session.player.sub === 'dualsword', moved: phase === 1 ? 4.5 * dt : 0, grounded: phase !== 3 || t > 60, vy: t < 30 ? -1 : 1,
       attack: phase === 2 && t > 20 && t < 80
         ? { id: 'preview', style: CLASS_FX[session.player.cls].auto, frame: t - 20, startup: 16, active: 24, recovery: 20, hits: 2 }
         : null,
@@ -89,7 +89,7 @@ export class CustomizeScene extends Phaser.Scene {
     panel(this, this.ui, 12, 8, 1000, 56);
     label(this, this.ui, 32, 20, 'Appearance', 26, '#ffd98a');
     panel(this, this.ui, 12, 72, 340, 680);
-    this.rig = buildRig(this, cls, look);
+    this.rig = buildRig(this, cls, look, undefined, session.player.sub === 'dualsword');
     this.rig.parts.setPosition(150, 560).setScale(2.6);
     this.stars = this.add.graphics();
     this.ui.add([this.rig.parts, this.stars]);

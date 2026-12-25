@@ -1,6 +1,7 @@
 /** Turns a fighter's state into a smoothly blended pose. Cosmetic only: no Phaser, no combat rules. */
 import type { ClassId } from '../core/types';
 import type { FxStyle } from '../data/fx';
+import * as dual from './dualSword';
 import { runLegs, STEP } from './gait';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
@@ -18,6 +19,8 @@ export interface AnimState {
   dodging: boolean;
   reaction: Reaction | null;
   dead: boolean;
+  /** Sword with a sword in the off hand. */
+  dual?: boolean;
   /** Body height scale, so longer legs take longer steps. */
   height?: number;
 }
@@ -25,6 +28,7 @@ export interface AnimState {
 const STANCE: Pose = {
   lean: 0.08, head: 0, thighF: 0.38, kneeF: 0.4, thighB: -0.34, kneeB: 0.25,
   shoulder: 0.45, elbow: 0.85, shoulderB: 0.2, elbowB: 0.9, blade: -0.35, dx: 0, pull: 0, sway: 0, twist: 0,
+  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -135,13 +139,15 @@ export class Animator {
   private still = 9;
   private retreating = false;
   private legs: ReturnType<typeof runLegs> | null = null;
+  /** Frames since a dual wielder last did anything, for sheathing. */
+  private calm = 0;
 
   constructor(cls: ClassId) {
     this.current = readyPose(cls);
   }
 
   private target(s: AnimState, dt: number): Target {
-    const ready = readyPose(s.cls);
+    const ready = s.dual ? { ...readyPose(s.cls), ...dual.READY } : readyPose(s.cls);
     const key = (k: Keys, snap = 0.3): Target => ({ pose: { ...ready, ...k }, snap, cutting: false });
     if (s.dead) return key({ lean: -0.35, head: -0.4, shoulder: -0.5, elbow: 0.3, shoulderB: -0.8, blade: 1.4, kneeF: 0.9, kneeB: 0.6 }, 0.15);
     // One animation at a time: knockout, then tumble and stun, then actions, then flinch.
@@ -150,8 +156,9 @@ export class Animator {
       return { pose: { ...ready, ...keys }, tilt, snap, cutting: false };
     };
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
-    if (s.attack) return attackTarget(s.cls, s.attack, ready);
+    if (s.attack) return (s.dual ? dual.attack(s.attack, ready) : null) ?? attackTarget(s.cls, s.attack, ready);
     if (s.reaction && s.attack === null && s.autoSwing === 0 && s.grounded && !s.dodging && !s.blocking && Math.abs(s.moved) <= 0.3 * dt) return react(s.reaction);
+    if (s.autoSwing > 0 && s.dual) return dual.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0) {
       const list = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
       const [windup, strike] = list[this.swingCount % list.length];
@@ -159,6 +166,8 @@ export class Animator {
       const wound = { ...ready, ...windup };
       return { pose: t < 2 ? wound : chain(wound, { ...ready, ...strike }, (t - 1) / 5), snap: 0.75, cutting: t >= 2 && t < 8 };
     }
+    if (s.dodging && s.dual) return key(dual.DODGE, 0.55);
+    if (s.blocking && s.dual) return key(dual.BLOCK, 0.45);
     if (s.dodging) return key({ sway: 6, twist: 0.6, lean: 0.75, head: -0.3, thighF: 1.1, kneeF: 1.4, thighB: -0.9, kneeB: 0.7, shoulder: -0.6, shoulderB: -0.9, blade: 2.6 }, 0.55);
     if (s.blocking) return key({ ...COIL, shoulder: 1.2, elbow: 1.4, blade: -1.45, lean: -0.08 }, 0.45);
     if (!s.grounded) {
@@ -185,6 +194,7 @@ export class Animator {
         ...this.legs,
         shoulderB: 0.7 * sin, elbowB: 1.1,
         ...(trails && !back ? { shoulder: -0.55 - 0.15 * sin, elbow: 0.5, blade: 2.65 } : { shoulder: 0.6 - 0.3 * sin }),
+        ...(s.dual && !back ? dual.run(sin) : {}),
       }, 0.4);
     }
     // Coming out of a run, the weight rocks forward and catches on the front leg.
@@ -194,6 +204,7 @@ export class Animator {
     const breath = Math.sin(this.clock / 22) * style.breath;
     const squat = this.landing / 10;
     const brake = Math.sin((this.braking / 14) * Math.PI);
+    if (s.dual && this.calm > dual.SHEATHE_AFTER) return key(dual.sheathed(breath), 0.14);
     return key({
       lean: ready.lean + breath * 0.025 + squat * 0.2 + brake * 0.14,
       sway: Math.sin(this.clock / 67) * 2.2 * style.shift + brake * 5,
@@ -207,6 +218,8 @@ export class Animator {
   /** `dt` is in 60 Hz frames, so motion is the same on any display. */
   update(s: AnimState, dt: number): Target {
     this.clock += dt;
+    const busy = !!s.attack || s.autoSwing > 0 || s.blocking || s.dodging || !!s.reaction || !s.grounded || s.moved !== 0;
+    this.calm = busy ? 0 : this.calm + dt;
     if (this.airborne && s.grounded) this.landing = 9;
     this.airborne = !s.grounded;
     this.landing = Math.max(0, this.landing - dt);
@@ -215,6 +228,9 @@ export class Animator {
     this.lastAuto = s.autoSwing;
     this.legs = null;
     const target = this.target(s, dt);
+    // A finished spin or somersault is already home: don't unwind it.
+    this.current.turn -= Math.round(this.current.turn - target.pose.turn);
+    this.current.flip -= Math.PI * 2 * Math.round((this.current.flip - target.pose.flip) / (Math.PI * 2));
     this.current = mix(this.current, target.pose, 1 - (1 - target.snap) ** dt);
     // Smoothing would make planted feet lag and skate, so a settled run skips it.
     if (this.legs && this.running > 6) Object.assign(this.current, this.legs);

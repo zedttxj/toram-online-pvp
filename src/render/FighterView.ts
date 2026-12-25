@@ -9,9 +9,12 @@ import { Animator } from './animation';
 import { ReactionTracker } from './reactions';
 import { buildRig, type Rig } from './rig';
 import { drawStars } from './stars';
-import type { Pose } from './skeleton';
+import type { Point, Pose } from './skeleton';
 import { WeaponTrail } from './weaponTrail';
 import { CLASS_FX, skillFx, themeFor } from '../data/fx';
+
+/** Height of the body's middle, which somersaults turn about. */
+const PIVOT = 55;
 
 export class FighterView {
   private readonly root: Phaser.GameObjects.Container;
@@ -24,6 +27,8 @@ export class FighterView {
   private readonly reactions = new ReactionTracker();
   private readonly stars: Phaser.GameObjects.Graphics;
   private readonly ribbon: WeaponTrail | null;
+  private readonly ribbonB: WeaponTrail | null;
+  private readonly dual: boolean;
   private pose!: Pose;
   private lastTime = 0;
   private fall = 0;
@@ -32,6 +37,7 @@ export class FighterView {
   private frame = 0;
   /** Null in Canvas, where filters don't exist. */
   private glow: Phaser.Filters.Glow | null = null;
+  private glowB: Phaser.Filters.Glow | null = null;
   private readonly trail: Phaser.GameObjects.Particles.ParticleEmitter;
 
   constructor(private readonly scene: Phaser.Scene, fighter: Fighter) {
@@ -40,12 +46,14 @@ export class FighterView {
     this.lastX = fighter.x;
     this.shadow = scene.add.image(fighter.x, FLOOR_Y + 2, 'shadow').setDepth(8);
     this.aura = scene.add.graphics();
-    this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette);
+    this.dual = fighter.loadout.sub === 'dualsword';
+    this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette, this.dual);
     this.animator = new Animator(id);
     this.legScale = HEIGHT_SCALES[lookFor(fighter.id, id).height];
     // Bows, staves and fists don't cut, so they get no ribbon.
     const reach = this.rig.weapon.width;
     this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
+    this.ribbonB = this.dual ? new WeaponTrail(scene, reach * 0.3, reach * 0.86) : null;
     this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.rig.parts]).setDepth(10);
     this.stars = scene.add.graphics();
     this.root.add(this.stars);
@@ -55,6 +63,9 @@ export class FighterView {
     // `filters` stays null without WebGL, so the blade just renders plain.
     this.glow = this.rig.weapon.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
     this.glow?.setPaddingOverride(null);
+    this.rig.offhand?.enableFilters();
+    this.glowB = this.rig.offhand?.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
+    this.glowB?.setPaddingOverride(null);
     const glowKey = isWebGL(scene) ? 'fxGlow' : inked(scene, 'fxGlow', theme.edge);
     this.trail = scene.add.particles(0, 0, glowKey, {
       emitting: false, frequency: 28, lifespan: 260, speed: { min: 5, max: 30 },
@@ -76,7 +87,7 @@ export class FighterView {
 
   /** A fading copy of the current pose, left where the fighter stood. */
   private ghost(f: Fighter, x: number, color: number, alpha: number): void {
-    const copy = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id));
+    const copy = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id), undefined, this.dual);
     copy.apply(this.pose, this.frame);
     for (const [img, , key] of copy.tinted) paint(img, key, color, true);
     copy.parts.setPosition(x, f.y).setScale(f.facing, 1).setAlpha(alpha).setDepth(9);
@@ -97,10 +108,16 @@ export class FighterView {
       this.glow.outerStrength = f.deflecting ? 7 : a ? Math.max(charge, 3) : f.autoSwing > 0 ? 3 : idle;
       // Skip the filter pass entirely when there's nothing to draw.
       this.glow.setActive(this.glow.outerStrength > 0);
+      if (this.glowB) {
+        this.glowB.color = theme.edge;
+        this.glowB.outerStrength = this.glow.outerStrength;
+        this.glowB.setActive(this.glow.active);
+      }
     }
     // Heavy and Smite windups pulse the blade and ribbon.
     if (windup && heavy && frame % 8 < 4) {
       paint(this.rig.weapon, `wpn-${f.def.id}`, theme.edge);
+      if (this.rig.offhand) paint(this.rig.offhand, `wpn-${f.def.id}`, theme.edge);
       if (this.rig.cape) paint(this.rig.cape, 'cape', theme.edge);
     }
 
@@ -120,6 +137,24 @@ export class FighterView {
       this.lastGhost = frame;
       this.ghost(f, lunging ? f.x - f.facing * 24 : f.x, theme.edge, 0.45);
     }
+  }
+
+  /** Width multiplier for a turn about the vertical axis; never quite edge-on. */
+  private spin(pose: Pose): number {
+    const c = Math.cos(pose.turn * Math.PI * 2);
+    return Math.abs(c) < 0.4 ? (c < 0 ? -0.4 : 0.4) : c;
+  }
+
+  /** A point rotated by the somersault, about the body's middle, and raised. */
+  private tumbled(p: Point, pose: Pose): Point {
+    const [cos, sin, dx, dy] = [Math.cos(pose.flip), Math.sin(pose.flip), p.x - pose.dx, p.y + PIVOT];
+    return { x: pose.dx + dx * cos - dy * sin, y: -PIVOT + dx * sin + dy * cos - pose.lift };
+  }
+
+  /** Applies spin, somersault and lift to the drawn body only. */
+  private place(pose: Pose): void {
+    const origin = this.tumbled({ x: 0, y: 0 }, pose);
+    this.rig.parts.setPosition(origin.x * this.spin(pose), origin.y).setRotation(pose.flip).setScale(this.spin(pose), 1);
   }
 
   sync(f: Fighter, frame: number): void {
@@ -157,6 +192,7 @@ export class FighterView {
       reaction,
       dead: f.hp <= 0,
       height: this.legScale,
+      dual: this.dual,
     }, dt);
     this.pose = pose;
     const { rig } = this;
@@ -165,10 +201,17 @@ export class FighterView {
     const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
     const slicing = cutting && (!a || a.def.damage > 0);
-    this.ribbon?.update(
-      slicing ? { x: f.x + joints.hand.x * f.facing, y: f.y + joints.hand.y, angle: f.facing > 0 ? pose.blade : Math.PI - pose.blade } : null,
-      now, themeFor(f.def.id, f.id, a?.def.id ?? null).edge,
-    );
+    // Ribbons follow each hand through the same spin and somersault the body is drawn with.
+    const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;
+    const facing = f.facing * this.spin(pose);
+    const tip = (hand: Point, angle: number) => {
+      const at = this.tumbled(hand, pose);
+      const turned = angle + pose.flip;
+      return { x: f.x + at.x * facing, y: f.y + at.y, angle: facing > 0 ? turned : Math.PI - turned };
+    };
+    this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
+    this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
+    this.place(pose);
 
     const wash = f.stun > 0 ? 0xff8888 : f.poison ? 0x99ff88 : null;
     const flashing = frame < this.flashUntil;
