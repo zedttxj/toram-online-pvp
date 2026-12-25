@@ -171,7 +171,11 @@ export function createTextures(scene: Phaser.Scene): void {
   });
   bake('hand', 12, 12, () => g.fillStyle(INK).fillCircle(6, 6, 5.5).fillStyle(0xffffff).fillCircle(6, 6, 4.2));
   bake('pauldron', 22, 18, () => g.fillStyle(INK).fillEllipse(11, 9, 20, 16).fillStyle(0xffffff).fillEllipse(11, 9, 17, 13));
-  bake('scabbard', 40, 8, () => g.fillStyle(INK).fillRect(0, 1, 40, 6).fillStyle(0x4a2630).fillRect(1, 2, 38, 3));
+  bake('scabbard', 66, 8, () => g.fillStyle(INK).fillRect(0, 1, 66, 6).fillStyle(0x4a2630).fillRect(1, 2, 64, 3));
+  bake('hilt-katana', 22, 16, () => {
+    g.fillStyle(INK).fillRect(0, 4, 22, 8).fillStyle(0x3b2030).fillRect(1, 5, 20, 6);
+    g.fillStyle(0xd9a441).fillEllipse(2, 8, 4, 14);
+  });
   bake('cape', 40, 70, () => poly(g, 0xffffff, [26, 0, 40, 0, 34, 70, 22, 58, 10, 68, 0, 52]));
   bake('shadow', 90, 20, () => {
     for (let i = 4; i > 0; i--) g.fillStyle(0x000000, 0.14).fillEllipse(45, 10, i * 22, i * 5);

@@ -1,5 +1,5 @@
 import { activeCombo, hotbar } from '../core/loadout';
-import type { Match } from '../core/Match';
+import { DIVINE_STACKS, type Match } from '../core/Match';
 import { SKILLS } from '../data/skills';
 import type { Action, InputFrame } from '../core/types';
 import type { Controller } from './Controller';
@@ -13,6 +13,10 @@ export class AIController implements Controller {
   read(match: Match, self: 0 | 1): InputFrame {
     const me = match.fighters[self];
     const foe = match.fighters[1 - self];
+    // Finish Shadowless Slash with Divine Slash when the stacks are there.
+    const divine = me.action?.def.id === 'shadowless' && !me.action.follow && me.stacks >= DIVINE_STACKS;
+    const garyou = hotbar(me.loadout.cls, me.loadout.sub).indexOf('garyou');
+    if (divine && garyou >= 0) return { ...this.plan, pressed: [`slot${garyou}`] };
     if (this.think-- > 0) return { ...this.plan, pressed: [] };
     this.think = 10 + Math.floor(this.rng() * 10);
 
@@ -41,7 +45,8 @@ export class AIController implements Controller {
     } else if (roll < 0.55) {
       // Hotbar skills that attack, or that open an enabled combo.
       const options: Action[] = hotbar(me.loadout.cls, me.loadout.sub).flatMap((id, i) =>
-        id && (SKILLS[id].damage > 0 || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
+        // Don't throw away Garyou Tensei on too few stacks.
+        id && (id !== 'garyou' || me.stacks >= 3) && (SKILLS[id].damage > 0 || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;

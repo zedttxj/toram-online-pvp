@@ -10,6 +10,9 @@ import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, Proje
 
 const DODGE_FRAMES = 22;
 const REACH_Y = 90;
+export const MAX_STACKS = 5;
+export const DIVINE_STACKS = 4;
+const RANSEI_FRAMES = 600;
 
 export interface Projectile {
   x: number;
@@ -106,9 +109,11 @@ export class Match {
     if (f.stun === 0) this.consumeBuffer(f, input);
 
     let move = 0;
-    if (!f.action && f.stun === 0 && f.dodge === 0) {
+    const a = f.action;
+    const sheathing = !!a?.def.moveInRecovery && a.frame >= a.def.startup + a.def.active;
+    if ((!a || sheathing) && f.stun === 0 && f.dodge === 0) {
       move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-      const factor = f.blocking ? f.equipment.guard.blockMoveMultiplier : 1;
+      const factor = f.blocking ? f.equipment.guard.blockMoveMultiplier : sheathing ? 0.7 : 1;
       f.x += move * f.moveSpeed * factor;
     }
     // A long auto-attack animation stops as soon as the fighter does anything else.
@@ -135,6 +140,7 @@ export class Match {
     if (f.autoSwing > 0) f.autoSwing--;
     if (f.guardFlash > 0) f.guardFlash--;
     if (f.buffer && --f.buffer.ttl <= 0) f.buffer = null;
+    if (f.ransei.frames > 0 && --f.ransei.frames === 0) f.ransei.stacks = 0;
     if (f.buffs.speedFrames > 0 && --f.buffs.speedFrames === 0) f.buffs.speed = 1;
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
     f.posture = Math.max(0, f.posture - 0.12);
@@ -166,6 +172,13 @@ export class Match {
       }
       return;
     }
+    // Garyou Tensei pressed during Shadowless Slash becomes Divine Slash.
+    const current = f.action;
+    if (current?.def.id === 'shadowless' && !current.follow && f.stacks >= DIVINE_STACKS && this.pressedSkill(f, b.action) === 'garyou') {
+      current.follow = true;
+      f.buffer = null;
+      return;
+    }
     if (f.action || f.dodge > 0 || f.blocking) return;
     f.buffer = null;
     const { cls, sub } = f.loadout;
@@ -195,6 +208,13 @@ export class Match {
     }
   }
 
+  private pressedSkill(f: Fighter, action: Action): string | null {
+    if (action === 'skill') return f.def.skillU;
+    if (action === 'special') return specialSkill(f.loadout.cls, f.loadout.sub);
+    if (action === 'sub') return SUBS[f.loadout.sub].skill;
+    return action.startsWith('slot') ? this.slotSkill(f, action) : null;
+  }
+
   private slotSkill(f: Fighter, action: Action): string | null {
     return hotbar(f.loadout.cls, f.loadout.sub)[Number(action.slice(4))] ?? null;
   }
@@ -222,13 +242,15 @@ export class Match {
     const def = SKILLS[slot.skill];
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
     const mods = tag.mods(index);
-    const cost = Math.round(def.mp * mods.mp);
+    const recast = def.id === 'tenryu' && f.ransei.frames > 0;
+    const cost = Math.round((recast ? 10 : def.mp) * mods.mp);
     if (f.mp < cost) {
       this.tag(f, 'NO MP', '#8899aa');
       return false;
     }
     f.mp -= cost;
-    f.action = { def, mods, frame: 0, hitsDone: 0, shotsFired: 0, connected: false, blocked: false, punished: false, chain };
+    const plan = this.plan(f, def);
+    f.action = { def, mods, plan, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     const feel = feelFor(f.def.id);
     if (tag.id === 'smite' || skillFx(def.id).heavy) this.hitstop = Math.max(this.hitstop, feel.windup);
@@ -236,6 +258,31 @@ export class Match {
       this.events.push({ type: 'flash' }, { type: 'shake', power: 0.006 });
     }
     return true;
+  }
+
+  /** Works out this use's hits, and spends or builds the Katana's stacks and buff. */
+  private plan(f: Fighter, def: SkillDef): { at: number; damage: number }[] {
+    let damage = def.damage;
+    if (def.id === 'tenryu') {
+      // A recast adds power but never refreshes the timer.
+      if (f.ransei.frames > 0) f.ransei.stacks = Math.min(4, f.ransei.stacks + 1);
+      else f.ransei = { frames: RANSEI_FRAMES, stacks: 0 };
+      damage *= 1 + 0.25 * f.ransei.stacks;
+    }
+    if (def.perStack !== undefined) {
+      damage += def.perStack * f.stacks;
+      f.stacks = 0;
+    }
+    const plan = Array.from({ length: def.hits }, (_, i) => ({
+      at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits), damage,
+    }));
+    if (def.id === 'kasumisetsu' && f.ransei.frames > 0) {
+      plan.push({ at: 26, damage: 40 + 15 * f.ransei.stacks });
+      f.ransei = { frames: RANSEI_FRAMES + 180 * f.ransei.stacks, stacks: 0 };
+      this.tag(f, "ZAN'I", '#ffd0e0');
+    }
+    f.stacks = Math.min(MAX_STACKS, f.stacks + (def.stacks ?? 0));
+    return plan;
   }
 
   private updateAction(f: Fighter, foe: Fighter): void {
@@ -273,13 +320,15 @@ export class Match {
             def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
           });
         }
-      } else if (a.hitsDone < d.hits && t >= Math.floor((a.hitsDone * d.active) / d.hits)) {
+      } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
+        const bonus = foe.armorBroken > 0 ? (d.breakBonus ?? 0) : 0;
+        const damage = a.plan[a.hitsDone].damage + bonus;
         a.hitsDone++;
         const src = this.source(f, d.id, a.mods.punishFrames > 0);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
         if (this.inReach(f, foe, d.range)) {
           const outcome = this.resolve(f, foe, {
-            damage: d.damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
+            damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
             pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: d.dot, src,
           });
           if (outcome === 'hit') a.connected = true;
@@ -291,6 +340,16 @@ export class Match {
     // A deflect counter or posture break may have cancelled us.
     if (f.action !== a) return;
     a.frame++;
+    if (a.follow && a.hitsDone >= a.plan.length) {
+      a.follow = false;
+      // Without the MP, Shadowless simply finishes.
+      const queue = f.queue;
+      if (this.startSkill(f, { skill: 'divine_slash', tag: 'none' }, 0, a.chain)) {
+        f.queue = queue;
+        this.tag(f, 'DIVINE SLASH', '#e8d4ff');
+        return;
+      }
+    }
     const end = d.startup + d.active + d.recovery;
     if (a.frame >= end) {
       const isAttack = d.damage > 0 && !d.projectile;
@@ -343,10 +402,19 @@ export class Match {
       this.hitstop = feelFor(target.def.id).deflect;
       this.events.push({ type: 'shake', power: 0.004 });
       this.events.push({ type: 'deflect', x: target.x, y: target.y - 60, src: this.source(target, target.action!.def.id, false) });
+      const parry = target.action!;
+      const { counter: followUp, counterDamage } = parry.def.deflect!;
+      // Zantei nullifies a single hit.
+      if (followUp) parry.parried = true;
       // An Invincible attacker is negated but cannot be countered.
-      if (!projectile && !attacker.invulnerable) {
-        const counter = target.action!.def.deflect!.counterDamage;
-        this.damage(target, attacker, counter);
+      if (!projectile && !attacker.invulnerable && followUp) {
+        attacker.interrupt();
+        attacker.stun = 36;
+        const queue = target.queue;
+        this.startSkill(target, { skill: followUp, tag: 'none' }, 0, parry.chain);
+        target.queue = queue;
+      } else if (!projectile && !attacker.invulnerable) {
+        this.damage(target, attacker, counterDamage);
         attacker.interrupt();
         attacker.stun = 36;
         attacker.vx = target.facing * 10;
@@ -378,7 +446,8 @@ export class Match {
       return 'block';
     }
 
-    let damage = atk.damage;
+    const armor = target.superArmor;
+    let damage = atk.damage * (1 - armor);
     let guarded = false;
     const guard = target.def.autoGuard;
     if (guard && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
@@ -404,7 +473,7 @@ export class Match {
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return 'hit';
     target.posture += atk.posture * (guarded ? 0.5 : 1);
-    if (!guarded && !(atk.light && target.action)) {
+    if (!guarded && !armor && !(atk.light && target.action)) {
       target.interrupt();
       target.stun = Math.max(target.stun, atk.stun);
       target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;

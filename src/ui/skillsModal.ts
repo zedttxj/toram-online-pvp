@@ -30,7 +30,7 @@ export function openSkillsModal(scene: Phaser.Scene, loadout: Loadout, onClose: 
     line('Dual Sword: Sword class + Sub Sword only.' + (loadout.sub === 'dualsword' ? '  (ACTIVE)' : ''));
     line('Poison Death Reception: Sword + Arrows replaces Arcane Cross on I.' +
       (hasPoisonSynergy(loadout.cls, loadout.sub) ? '  (ACTIVE)' : ''));
-    line('Zante: Katana only, 0.5s parry window. No other button on it deflects.');
+    line('Zantei Settetsu: Katana only, nullifies one hit in its first 0.5s and counters with Armor Break.');
     line(`Block: ${cls.shield ? 'B spends Shield HP (90% negate, MP refund).' : 'this class has no shield.'}  Auto-Guard: ${
       cls.autoGuard ? `${cls.autoGuard.chance * 100}% chance, -${cls.autoGuard.reduction * 100}%` : 'none'}.`);
   }, onClose);

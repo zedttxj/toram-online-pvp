@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { FPS, WIDTH } from '../config';
 import type { Fighter } from '../core/Fighter';
-import type { Match } from '../core/Match';
+import { type Match, MAX_STACKS } from '../core/Match';
 import { session } from '../core/session';
 import { SKILLS } from '../data/skills';
 import { TAGS } from '../data/tags';
@@ -74,6 +74,10 @@ export class Hud {
     const guard = f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
     this.stats[i].setText(`HP ${Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
     const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', f.recoveryMode ? 'Recovery' : '', f.armorBroken ? 'Armor Break' : ''];
+    if (f.def.id === 'katana') {
+      flags.push(`Garyou ${f.stacks}/${MAX_STACKS}`);
+      if (f.ransei.frames) flags.push(`Ransei x${f.ransei.stacks} ${Math.ceil(f.ransei.frames / FPS)}s`);
+    }
     this.state[i].setText(`${flags.filter(Boolean).join(' · ')}   Dmg ${Math.round(f.damageDealt)}  Def ${f.deflects}  Wins ${session.wins[i]}`);
     this.drawCombo(f, i);
   }

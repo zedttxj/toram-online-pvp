@@ -46,7 +46,10 @@ export class ClassFx {
       this.kit.arc(e.x, e.y, e.facing, theme.edge, size, 0.6, 160);
       this.kit.arc(e.x, e.y, e.facing, theme.core, size * 0.92, 0.75, 110);
       if (big) this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.25, 0.25, 260, 60);
-      if (e.src.skill === 'iai') this.kit.streak(e.x + e.facing * e.range * 0.5, e.y, e.facing, theme.core, e.range / 50, 1.4);
+      // Extra lines are drawing only: damage comes from the match, one event per hit.
+      const mid = e.x + e.facing * e.range * 0.6;
+      if (e.src.skill === 'shadowless') this.kit.streak(mid, e.y + [-20, 14, -6, 22, 0][e.hit % 5], e.facing, theme.core, 2.4, 0.9, [28, -34, 8, -16, 44][e.hit % 5], 200);
+      if (e.src.skill === 'divine_slash') for (const angle of [-52, -18, 14, 48]) this.kit.streak(mid, e.y, e.facing, theme.core, e.range / 45, 1.6, angle, 340);
     },
     blade: ({ e, theme, big }) => {
       const x = e.x + e.facing * e.range * 0.55;

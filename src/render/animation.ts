@@ -3,6 +3,7 @@ import type { ClassId } from '../core/types';
 import type { FxStyle } from '../data/fx';
 import * as dual from './dualSword';
 import { runLegs, STEP } from './gait';
+import * as katana from './katana';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
 import { type Keys, MOVE_STYLES, type Swing, swings } from './styles';
@@ -13,7 +14,7 @@ export interface AnimState {
   moved: number;
   grounded: boolean;
   vy: number;
-  attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number } | null;
+  attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number; at?: number[] } | null;
   autoSwing: number;
   /** Frames the whole auto-attack animation lasts. */
   autoLength?: number;
@@ -37,7 +38,7 @@ const STANCE: Pose = {
 
 /** How each class stands when doing nothing. */
 const READY: Record<ClassId, Keys> = {
-  katana: { blade: -0.25 },
+  katana: katana.READY,
   sword: { blade: -0.6 },
   twohand: { blade: -1.0, lean: 0.14, thighF: 0.5, thighB: -0.45 },
   halberd: { blade: -0.3, shoulder: 0.25 },
@@ -97,17 +98,7 @@ export interface Target {
 function attackTarget(cls: ClassId, a: NonNullable<AnimState['attack']>, ready: Pose): Target {
   const key = (k: Keys): Pose => ({ ...ready, ...k });
   const style = MOVE_STYLES[cls];
-  if (a.id === 'zante') {
-    const guard = key({ ...COIL, sway: -3, shoulder: 1.2, elbow: 1.3, blade: -1.4, lean: -0.05 });
-    return { pose: a.frame < a.startup + a.active ? guard : ready, snap: 0.45, cutting: false };
-  }
   let list: Swing[] = swings(a.style, cls);
-  if (a.id === 'iai') {
-    list = [[
-      { sway: -7, twist: -1, thighF: 1.2, kneeF: 1.7, thighB: -0.6, kneeB: 1.3, shoulder: -0.7, elbow: 0.5, blade: 2.75, lean: 0.35, dx: -6 },
-      { sway: 9, twist: 1, thighF: 1.25, kneeF: 1.2, thighB: -0.9, kneeB: 0.1, shoulder: 1.9, elbow: 0, blade: -0.55, lean: 0.34, dx: 22 },
-    ]];
-  }
   const t = a.frame - a.startup;
   if (t < 0) {
     return { pose: mix(ready, key(list[0][0]), easeInOut(a.frame / (a.startup * style.coil))), snap: 0.55, cutting: false };
@@ -159,6 +150,11 @@ export class Animator {
 
   constructor(cls: ClassId) {
     this.current = readyPose(cls);
+    // The Katana starts the match sheathed.
+    if (cls === 'katana') {
+      this.calm = katana.SHEATHE_AFTER + 1;
+      this.current = { ...this.current, ...katana.sheathed(0) };
+    }
   }
 
   private target(s: AnimState, dt: number): Target {
@@ -172,7 +168,8 @@ export class Animator {
     };
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
     if (s.attack) {
-      const target = (s.dual ? dual.attack(s.attack, ready) : null) ?? attackTarget(s.cls, s.attack, ready);
+      const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready) : null;
+      const target = own ?? attackTarget(s.cls, s.attack, ready);
       return s.drawsSub ? drawSub(s.attack, target) : target;
     }
     if (s.reaction && s.attack === null && s.autoSwing === 0 && s.grounded && !s.dodging && !s.blocking && Math.abs(s.moved) <= 0.3 * dt) return react(s.reaction);
@@ -180,6 +177,7 @@ export class Animator {
       const length = s.autoLength ?? 12;
       return dual.autoAttack(length - s.autoSwing, length, this.swingCount, ready);
     }
+    if (s.autoSwing > 0 && s.cls === 'katana') return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0) {
       const list = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
       const [windup, strike] = list[this.swingCount % list.length];
@@ -208,6 +206,8 @@ export class Animator {
       this.running += dt;
       const sin = Math.sin(this.stride * Math.PI * 2);
       const trails = s.cls !== 'mage' && s.cls !== 'marksman';
+      // A sheathed Katana stays sheathed on the move.
+      const stowed = s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER;
       return key({
         // Lean further while getting up to speed; shoulders turn against the hips.
         // Stay upright and guarded when giving ground.
@@ -216,6 +216,7 @@ export class Animator {
         shoulderB: 0.7 * sin, elbowB: 1.1,
         ...(trails && !back ? { shoulder: -0.55 - 0.15 * sin, elbow: 0.5, blade: 2.65 } : { shoulder: 0.6 - 0.3 * sin }),
         ...(s.dual && !back ? dual.run(sin) : {}),
+        ...(stowed ? { shoulder: -0.05, elbow: 1.0, blade: -0.25, stow: 1 } : {}),
       }, 0.4);
     }
     // Coming out of a run, the weight rocks forward and catches on the front leg.
@@ -226,6 +227,7 @@ export class Animator {
     const squat = this.landing / 10;
     const brake = Math.sin((this.braking / 14) * Math.PI);
     if (s.dual && this.calm > dual.SHEATHE_AFTER) return key(dual.sheathed(breath), 0.14);
+    if (s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER) return key(katana.sheathed(breath), 0.14);
     return key({
       lean: ready.lean + breath * 0.025 + squat * 0.2 + brake * 0.14,
       sway: Math.sin(this.clock / 67) * 2.2 * style.shift + brake * 5,
@@ -240,7 +242,9 @@ export class Animator {
   update(s: AnimState, dt: number): Target {
     this.clock += dt;
     const busy = !!s.attack || s.autoSwing > 0 || s.blocking || s.dodging || !!s.reaction || !s.grounded || s.moved !== 0;
-    this.calm = busy ? 0 : this.calm + dt;
+    // Walking doesn't draw a Katana; fighting does.
+    const walking = s.cls === 'katana' && s.moved !== 0 && !s.attack && s.autoSwing === 0 && !s.blocking && !s.dodging && !s.reaction;
+    this.calm = busy && !walking ? 0 : this.calm + dt;
     if (this.airborne && s.grounded) this.landing = 9;
     this.airborne = !s.grounded;
     this.landing = Math.max(0, this.landing - dt);
@@ -249,6 +253,12 @@ export class Animator {
     this.lastAuto = s.autoSwing;
     this.legs = null;
     const target = this.target(s, dt);
+    // Walking during a resheathe moves the legs under the attack pose.
+    const a = s.attack;
+    if (a && s.moved !== 0 && s.cls === 'katana' && a.frame >= a.startup + a.active) {
+      this.stride += s.moved / (2 * STEP * (s.height ?? 1));
+      Object.assign(target.pose, runLegs(this.stride));
+    }
     // A finished spin or somersault is already home: don't unwind it.
     this.current.turn -= Math.round(this.current.turn - target.pose.turn);
     this.current.flip -= Math.PI * 2 * Math.round((this.current.flip - target.pose.flip) / (Math.PI * 2));
