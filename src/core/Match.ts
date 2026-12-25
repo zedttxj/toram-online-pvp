@@ -7,7 +7,7 @@ import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { type ChainStep, Fighter } from './Fighter';
 import { activeCombo, hotbar, sanitize, specialSkill, usableSlots } from './loadout';
-import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, ProjectileDef, SkillDef } from './types';
+import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
 const REACH_Y = 90;
@@ -54,9 +54,10 @@ export class Match {
   winner: 0 | 1 | 'draw' | null = null;
   private seed: number;
 
-  constructor(a: Loadout, b: Loadout, seed = 12345) {
+  constructor(a: Loadout, b: Loadout, seed = 12345, readonly rules: MatchRules = { competitive: true }) {
     this.fighters = [new Fighter(0, sanitize(a)), new Fighter(1, sanitize(b))];
     this.seed = seed >>> 0 || 1;
+    this.fighters[1].dummy = rules.dummy ?? null;
   }
 
   private random(): number {
@@ -129,7 +130,7 @@ export class Match {
     f.x = Math.max(WALL_L, Math.min(WALL_R, f.x));
 
     if (f.action) this.updateAction(f, foe);
-    else if (AUTO.automatic && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
+    else if (AUTO.automatic && !f.dummy && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
       this.autoAttack(f, foe);
     }
   }
@@ -153,10 +154,8 @@ export class Match {
     if (f.poison) {
       f.poison.frames--;
       if (f.poison.frames % f.poison.interval === 0) {
-        const dealt = Math.min(f.hp, f.poison.damage);
-        f.hp -= dealt;
-        this.fighters[1 - f.id].damageDealt += dealt;
-        this.tag(f, 'POISON', '#8cff6a');
+        const dealt = this.damage(this.fighters[1 - f.id], f, f.poison.damage);
+        this.tag(f, 'POISON', '#8cff6a', dealt);
       }
       if (f.poison.frames <= 0) f.poison = null;
     }
@@ -449,12 +448,12 @@ export class Match {
         this.startSkill(target, { skill: followUp, tag: 'none' }, 0, parry.chain);
         target.queue = queue;
       } else if (!projectile && !attacker.invulnerable) {
-        this.damage(target, attacker, counterDamage);
+        const countered = this.damage(target, attacker, counterDamage);
         attacker.interrupt();
         attacker.stun = 36;
         attacker.vx = target.facing * 10;
         this.events.push({
-          type: 'hit', x: attacker.x, y: attacker.y - 55, heavy: true, target: attacker.id, dir: target.facing,
+          type: 'hit', x: attacker.x, y: attacker.y - 55, amount: countered, heavy: true, target: attacker.id, dir: target.facing,
           src: this.source(target, target.action?.def.id ?? null, false),
         });
       }
@@ -485,7 +484,7 @@ export class Match {
     let damage = atk.damage * (1 - armor);
     let guarded = false;
     const guard = target.def.autoGuard;
-    if (guard && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
+    if (guard && !target.dummy && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
       if (this.random() < guard.chance + target.equipment.guard.autoGuardChanceBonus) {
         damage *= 1 - guard.reduction;
         guarded = true;
@@ -500,7 +499,7 @@ export class Match {
     const feel = feelFor(atk.src.cls);
     this.hitstop = heavy ? feel.heavyHit : feel.hit;
     this.events.push({
-      type: 'hit', x: target.x, y: target.y - 55, heavy, src: atk.src, target: target.id,
+      type: 'hit', x: target.x, y: target.y - 55, amount: dealt, heavy, src: atk.src, target: target.id,
       dir: target.x >= sourceX ? 1 : -1,
     });
     if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
@@ -544,8 +543,9 @@ export class Match {
   }
 
   private damage(source: Fighter, target: Fighter, amount: number): number {
-    const dealt = Math.min(target.hp, Math.round(amount));
-    target.hp -= dealt;
+    const endless = !!target.dummy?.infiniteHealth;
+    const dealt = endless ? Math.round(amount) : Math.min(target.hp, Math.round(amount));
+    if (!endless) target.hp -= dealt;
     source.damageDealt += dealt;
     return dealt;
   }
@@ -586,6 +586,11 @@ export class Match {
   }
 
   private checkEnd(): void {
+    // Practice never ends. The clock still cycles, as it decides who acts first.
+    if (!this.rules.competitive) {
+      if (this.timeLeft <= 0) this.timeLeft = ROUND_FRAMES;
+      return;
+    }
     const [a, b] = this.fighters;
     if (a.hp > 0 && b.hp > 0 && this.timeLeft > 0) return;
     const ra = a.hp / a.def.hp;
@@ -593,7 +598,7 @@ export class Match {
     this.winner = ra === rb ? 'draw' : ra > rb ? 0 : 1;
   }
 
-  private tag(f: Fighter, text: string, color: string): void {
-    this.events.push({ type: 'tag', x: f.x, y: f.y - 130, text, color });
+  private tag(f: Fighter, text: string, color: string, amount?: number): void {
+    this.events.push({ type: 'tag', x: f.x, y: f.y - 130, text, color, amount });
   }
 }

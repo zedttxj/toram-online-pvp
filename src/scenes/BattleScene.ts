@@ -10,6 +10,7 @@ import { bindingsFor, type Control, keyLabel } from '../core/keybindings';
 import { Effects } from '../render/effects';
 import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
+import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
 import { ClassFx } from '../render/fx/ClassFx';
 import { ProjectileViews } from '../render/ProjectileViews';
@@ -23,9 +24,9 @@ const BUTTONS: [string, Control, number, number][] = [
 ];
 
 export class BattleScene extends Phaser.Scene {
-  private match!: Match;
+  protected match!: Match;
   private controllers!: [Controller, Controller];
-  private views!: FighterView[];
+  protected views!: FighterView[];
   private hud!: Hud;
   private effects!: Effects;
   private shots!: ProjectileViews;
@@ -33,8 +34,16 @@ export class BattleScene extends Phaser.Scene {
   private frame = 0;
   private ending = false;
 
-  constructor() {
-    super('Battle');
+  constructor(key = 'Battle') {
+    super(key);
+  }
+
+  protected createMatch(): Match {
+    return new Match(session.player, session.opponent, Date.now());
+  }
+
+  protected createOpponent(): Controller {
+    return new AIController();
   }
 
   create(): void {
@@ -43,9 +52,9 @@ export class BattleScene extends Phaser.Scene {
     this.frame = 0;
     this.ending = false;
     addArena(this, session.theme);
-    this.match = new Match(session.player, session.opponent, Date.now());
+    this.match = this.createMatch();
     const human = new HumanController(this, bindingsFor(session.hotbarKeys));
-    this.controllers = [human, new AIController()];
+    this.controllers = [human, this.createOpponent()];
     this.views = this.match.fighters.map((f) => new FighterView(this, f));
     this.hud = new Hud(this, this.match);
     const fx = new ClassFx(this);
@@ -64,13 +73,14 @@ export class BattleScene extends Phaser.Scene {
     this.render();
   }
 
-  private tick(): void {
+  protected tick(): void {
     if (this.ending) return;
     this.frame++;
     const m = this.match;
     m.step([this.controllers[0].read(m, 0), this.controllers[1].read(m, 1)]);
     for (const e of m.events.splice(0)) {
       this.effects.play(e);
+      this.onEvent(e);
       if (e.type === 'hit') this.views[e.target].react('hit');
       if (e.type === 'break' && e.kind === 'posture') this.views[e.target].react('knockDown');
       // Every Katana hit flashes; other classes only on heavy ones.
@@ -83,6 +93,9 @@ export class BattleScene extends Phaser.Scene {
       this.time.delayedCall(1200, () => this.scene.start('Result'));
     }
   }
+
+  /** For modes that show more than the normal effects. */
+  protected onEvent(_e: GameEvent): void {}
 
   private render(): void {
     this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame));

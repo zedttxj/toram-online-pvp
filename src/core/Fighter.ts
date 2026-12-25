@@ -1,6 +1,6 @@
 import { FLOOR_Y } from '../config';
 import { CLASSES, NO_EQUIPMENT } from '../data/classes';
-import type { Action, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef } from './types';
+import type { Action, DummyConfig, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef } from './types';
 import type { TagMods } from '../data/tags';
 
 export interface ChainStep {
@@ -59,6 +59,8 @@ export class Fighter {
   poison: { frames: number; interval: number; damage: number } | null = null;
   damageDealt = 0;
   deflects = 0;
+  /** Set on a training dummy. */
+  dummy: DummyConfig | null = null;
   stacks = 0;
   /** Tenryu Ransei's buff. */
   ransei = { frames: 0, stacks: 0 };
