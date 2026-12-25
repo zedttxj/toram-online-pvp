@@ -1,6 +1,14 @@
 import { defineConfig } from "vite";
 
-export default defineConfig({
-  server: { port: 5173 },
-  build: { chunkSizeWarningLimit: 2000 },
-});
+export default defineConfig(({ command }) => ({
+  // Local dev uses "/"; production uses the GitHub Pages subpath.
+  base: command === "serve" ? "/" : "/toram-online-pvp/",
+
+  server: {
+    port: 5173,
+  },
+
+  build: {
+    chunkSizeWarningLimit: 2000,
+  },
+}));
