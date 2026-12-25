@@ -3,7 +3,7 @@ export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'none';
 export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
 /** A press of hotbar slot 0-9. */
 export type SlotAction = `slot${number}`;
-export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | 'auto' | SlotAction;
+export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | SlotAction;
 
 /** Equipment data hooks (stubbed: nothing equips these yet). */
 export interface GuardModifiers {

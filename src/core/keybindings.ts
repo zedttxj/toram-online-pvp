@@ -12,7 +12,7 @@ export type HotbarKeys = readonly string[];
 
 export const FIXED_BINDINGS: Readonly<Bindings> = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump',
-  KeyL: 'sub', KeyU: 'skill', KeyI: 'special', KeyB: 'block', KeyV: 'auto',
+  KeyL: 'sub', KeyU: 'skill', KeyI: 'special', KeyB: 'block',
   ShiftLeft: 'dodge', ShiftRight: 'dodge', Tab: 'toggleChain',
 };
 
@@ -43,7 +43,7 @@ const isAssignable = (code: unknown): code is string =>
 
 const CONTROL_NAMES: Partial<Record<Control, string>> = {
   left: 'Move left', right: 'Move right', jump: 'Jump', sub: 'Sub-weapon', skill: 'Skill (U)',
-  special: 'Special (I)', block: 'Block', dodge: 'Dodge', toggleChain: 'Chain ON/OFF', auto: 'Auto attack',
+  special: 'Special (I)', block: 'Block', dodge: 'Dodge', toggleChain: 'Chain ON/OFF',
 };
 
 /** Why `code` can't go on `slot`, or null if it can. */

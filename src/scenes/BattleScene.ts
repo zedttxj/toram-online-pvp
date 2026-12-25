@@ -19,7 +19,7 @@ import { bevel, FONT } from '../ui/widgets';
 
 const BUTTONS: [string, Control, number, number][] = [
   ['<', 'left', 60, 670], ['>', 'right', 150, 670], ['JUMP\nW', 'jump', 105, 596], ['DODGE\nShift', 'dodge', 245, 670],
-  ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670], ['ATTACK\nV', 'auto', 560, 670],
+  ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670],
 ];
 
 export class BattleScene extends Phaser.Scene {

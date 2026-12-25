@@ -107,7 +107,7 @@ export class Match {
     f.blocking = free && f.grounded && input.block && !!f.shieldDef && f.shield > 0;
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
-    if (f.stun === 0) this.consumeBuffer(f, foe, input);
+    if (f.stun === 0) this.consumeBuffer(f, input);
 
     let move = 0;
     const a = f.action;
@@ -129,7 +129,7 @@ export class Match {
     f.x = Math.max(WALL_L, Math.min(WALL_R, f.x));
 
     if (f.action) this.updateAction(f, foe);
-    else if (AUTO.automatic && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
+    else if (f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
       this.autoAttack(f, foe);
     }
   }
@@ -162,7 +162,7 @@ export class Match {
     }
   }
 
-  private consumeBuffer(f: Fighter, foe: Fighter, input: InputFrame): void {
+  private consumeBuffer(f: Fighter, input: InputFrame): void {
     const b = f.buffer;
     if (!b) return;
     if (b.action === 'dodge') {
@@ -186,14 +186,9 @@ export class Match {
       return;
     }
     if (f.action || f.dodge > 0 || f.blocking) return;
-    // An early press waits out the cooldown for as long as the buffer lasts.
-    if (b.action === 'auto' && f.autoCooldown > 0) return;
     f.buffer = null;
     const { cls, sub } = f.loadout;
     switch (b.action) {
-      case 'auto':
-        this.autoAttack(f, foe);
-        break;
       case 'jump':
         if (f.grounded) f.vy = JUMP_VY;
         break;
@@ -385,7 +380,7 @@ export class Match {
     }
   }
 
-  /** One auto attack: a single swing, or a flurry in Knife Combat. Out of reach, it whiffs. */
+  /** One auto attack: a single swing, or a flurry in Knife Combat. The caller checks reach. */
   private autoAttack(f: Fighter, foe: Fighter): void {
     const sub = SUBS[f.loadout.sub];
     if (f.autoCooldown > 0 || foe.hp <= 0) return;
@@ -401,7 +396,6 @@ export class Match {
     f.autoSwing = sub.autoSwingFrames ?? AUTO_SWING_FRAMES;
     const src = this.source(f, null, false);
     this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff, src, hit: 0 });
-    if (!this.inReach(f, foe, f.def.autoRange)) return;
     for (let i = 0; i < sub.autoHits; i++) {
       const outcome = this.resolve(f, foe, {
         damage: f.def.autoDamage * sub.autoDamageMultiplier, posture: 6, stun: 8, knockback: 2,
