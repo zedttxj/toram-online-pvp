@@ -124,10 +124,20 @@ export interface InputFrame {
   pressed: Action[];
 }
 
+/** Cosmetic only: tells the renderer who caused an effect. */
+export interface FxSource {
+  id: 0 | 1;
+  cls: ClassId;
+  /** Null for auto attacks. */
+  skill: string | null;
+  smite: boolean;
+}
+
 export type GameEvent =
   | { type: 'tag'; x: number; y: number; text: string; color: string }
-  | { type: 'slash'; x: number; y: number; facing: number; range: number; color: number }
-  | { type: 'hit'; x: number; y: number; heavy: boolean }
+  | { type: 'slash'; x: number; y: number; facing: number; range: number; color: number; src: FxSource; hit: number }
+  | { type: 'hit'; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1 }
+  | { type: 'deflect'; x: number; y: number; src: FxSource }
   | { type: 'shake'; power: number }
   | { type: 'flash' }
   | { type: 'blink'; x: number; y: number };

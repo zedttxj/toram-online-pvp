@@ -125,5 +125,22 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xe9d5ff).fillCircle(16, 16, 8);
   });
   bake('spark', 12, 12, () => g.fillStyle(0xffffff).fillCircle(6, 6, 6));
+  // Katana effects, all white so themes can tint them.
+  bake('katanaArc', 200, 200, () => {
+    const pts: number[] = [];
+    const steps = 24;
+    const at = (i: number) => -1.35 + (2.5 * i) / steps;
+    for (let i = 0; i <= steps; i++) pts.push(100 + Math.cos(at(i)) * 98, 100 + Math.sin(at(i)) * 98);
+    // The inner edge tapers to a point at both ends.
+    for (let i = steps; i >= 0; i--) {
+      const r = 98 - Math.sin((Math.PI * i) / steps) * 26;
+      pts.push(100 + Math.cos(at(i)) * r, 100 + Math.sin(at(i)) * r);
+    }
+    poly(g, 0xffffff, pts);
+  });
+  bake('katanaStreak', 64, 8, () => poly(g, 0xffffff, [0, 4, 44, 1, 64, 4, 44, 7]));
+  bake('katanaGlow', 64, 64, () => {
+    for (let r = 32; r > 0; r -= 4) g.fillStyle(0xffffff, 0.12).fillCircle(32, 32, r);
+  });
   g.destroy();
 }

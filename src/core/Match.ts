@@ -1,10 +1,11 @@
 import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
+import { feelFor } from '../data/feel';
 import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { type ChainStep, Fighter } from './Fighter';
 import { specialSkill, sanitize } from './loadout';
-import type { Action, ComboSlot, GameEvent, InputFrame, Loadout, ProjectileDef, SkillDef } from './types';
+import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
 const REACH_Y = 90;
@@ -20,6 +21,7 @@ export interface Projectile {
   lifesteal: number;
   punishFrames: number;
   hit: boolean;
+  smite: boolean;
 }
 
 interface Attack {
@@ -33,6 +35,7 @@ interface Attack {
   dot?: SkillDef['dot'];
   /** Auto attacks: never interrupt a skill in progress. */
   light?: boolean;
+  src: FxSource;
 }
 
 type Outcome = 'miss' | 'deflect' | 'block' | 'hit';
@@ -202,6 +205,8 @@ export class Match {
     f.mp -= cost;
     f.action = { def, mods, frame: 0, hitsDone: 0, shotsFired: 0, connected: false, blocked: false, punished: false, chain };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
+    const feel = feelFor(f.def.id);
+    if (tag.id === 'smite' || feel.heavySkills.includes(def.id)) this.hitstop = Math.max(this.hitstop, feel.windup);
     if (tag.id === 'smite') {
       this.events.push({ type: 'flash' }, { type: 'shake', power: 0.006 });
     }
@@ -235,16 +240,17 @@ export class Match {
           a.shotsFired++;
           this.projectiles.push({
             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
-            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false,
+            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
           });
         }
       } else if (a.hitsDone < d.hits && t >= Math.floor((a.hitsDone * d.active) / d.hits)) {
         a.hitsDone++;
-        this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color });
+        const src = this.source(f, d.id, a.mods.punishFrames > 0);
+        this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
         if (this.inReach(f, foe, d.range)) {
           const outcome = this.resolve(f, foe, {
             damage: d.damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
-            pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: d.dot,
+            pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: d.dot, src,
           });
           if (outcome === 'hit') a.connected = true;
           if (outcome === 'block') a.blocked = true;
@@ -274,11 +280,12 @@ export class Match {
     if (f.autoCooldown > 0 || foe.hp <= 0 || !this.inReach(f, foe, f.def.autoRange)) return;
     f.autoCooldown = 48;
     f.autoSwing = 12;
-    this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff });
+    const src = this.source(f, null, false);
+    this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff, src, hit: 0 });
     for (let i = 0; i < sub.autoHits; i++) {
       const outcome = this.resolve(f, foe, {
         damage: f.def.autoDamage * sub.autoDamageMultiplier, posture: 6, stun: 8, knockback: 2,
-        pierce: false, armorBreak: 0, lifesteal: 0, light: true,
+        pierce: false, armorBreak: 0, lifesteal: 0, light: true, src,
       });
       if (outcome !== 'hit') break;
       // Recovery mode and Focus restore MP once per swing.
@@ -303,8 +310,9 @@ export class Match {
     if (target.deflecting && inFront) {
       target.deflects++;
       this.tag(target, 'DEFLECT!', '#ffffff');
-      this.hitstop = 6;
+      this.hitstop = feelFor(target.def.id).deflect;
       this.events.push({ type: 'shake', power: 0.004 });
+      this.events.push({ type: 'deflect', x: target.x, y: target.y - 60, src: this.source(target, target.action!.def.id, false) });
       // An Invincible attacker is negated but cannot be countered.
       if (!projectile && !attacker.invulnerable) {
         const counter = target.action!.def.deflect!.counterDamage;
@@ -312,7 +320,10 @@ export class Match {
         attacker.interrupt();
         attacker.stun = 36;
         attacker.vx = target.facing * 10;
-        this.events.push({ type: 'hit', x: attacker.x, y: attacker.y - 55, heavy: true });
+        this.events.push({
+          type: 'hit', x: attacker.x, y: attacker.y - 55, heavy: true, target: attacker.id,
+          src: this.source(target, target.action?.def.id ?? null, false),
+        });
       }
       return 'deflect';
     }
@@ -349,8 +360,9 @@ export class Match {
     const dealt = this.damage(attacker, target, damage);
     this.heal(attacker, dealt * atk.lifesteal);
     const heavy = dealt >= 90;
-    this.hitstop = heavy ? 6 : 3;
-    this.events.push({ type: 'hit', x: target.x, y: target.y - 55, heavy });
+    const feel = feelFor(atk.src.cls);
+    this.hitstop = heavy ? feel.heavyHit : feel.hit;
+    this.events.push({ type: 'hit', x: target.x, y: target.y - 55, heavy, src: atk.src, target: target.id });
     if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
     // A 0% SAVE hit is pure chaining: no stun or posture.
@@ -373,6 +385,10 @@ export class Match {
   private breakArmor(f: Fighter, frames: number): void {
     if (f.armorBroken === 0) this.tag(f, 'ARMOR BREAK', '#ff7b54');
     f.armorBroken = frames;
+  }
+
+  private source(f: Fighter, skill: string | null, smite: boolean): FxSource {
+    return { id: f.id, cls: f.def.id, skill, smite };
   }
 
   private heal(f: Fighter, amount: number): void {
@@ -398,6 +414,7 @@ export class Match {
       const outcome = this.resolve(this.fighters[p.owner], target, {
         damage: p.damage, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
         pierce: p.proj.pierce, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
+        src: this.source(this.fighters[p.owner], p.def.id, p.smite),
       }, p);
       if (outcome === 'miss') return true;
       if (outcome === 'deflect') {
