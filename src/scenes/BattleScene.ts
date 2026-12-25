@@ -19,7 +19,7 @@ import { bevel, FONT } from '../ui/widgets';
 
 const BUTTONS: [string, Control, number, number][] = [
   ['<', 'left', 60, 670], ['>', 'right', 150, 670], ['JUMP\nW', 'jump', 105, 596], ['DODGE\nShift', 'dodge', 245, 670],
-  ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670],
+  ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670], ['ATTACK\nV', 'auto', 560, 670],
 ];
 
 export class BattleScene extends Phaser.Scene {
@@ -94,8 +94,8 @@ export class BattleScene extends Phaser.Scene {
     this.input.addPointer(3);
     const { cls, sub } = this.match.fighters[0].loadout;
     const buttons = BUTTONS.map(([text, control, x, y]) => ({ text, control, x, y, w: 82, h: 68 }));
-    // Daggers have no sub skill: L toggles MP Recovery instead.
-    if (SUBS[sub].mpRecovery) buttons.push({ text: 'RECOVERY\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
+    // Daggers have no sub skill: L enters Knife Combat instead.
+    if (SUBS[sub].knifeCombat) buttons.push({ text: 'KNIFE\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
     hotbar(cls, sub).forEach((skill, i) => buttons.push({
       text: `${keyLabel(session.hotbarKeys[i])}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
       control: `slot${i}`, x: 53 + i * 102, y: 736, w: 98, h: 56,

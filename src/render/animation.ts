@@ -4,6 +4,8 @@ import type { FxStyle } from '../data/fx';
 import * as dual from './dualSword';
 import { runLegs, STEP } from './gait';
 import * as katana from './katana';
+import { flurry } from './knife';
+import { KNIFE_FLURRY } from '../data/ampr';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
 import { type Keys, MOVE_STYLES, type Swing, swings } from './styles';
@@ -167,6 +169,7 @@ export class Animator {
       return { pose: { ...ready, ...keys }, tilt, snap, cutting: false };
     };
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
+    if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready) : null;
       const target = own ?? attackTarget(s.cls, s.attack, ready);

@@ -17,7 +17,9 @@ export class AIController implements Controller {
     const divine = me.action?.def.id === 'shadowless' && !me.action.follow && me.stacks >= DIVINE_STACKS;
     const garyou = hotbar(me.loadout.cls, me.loadout.sub).indexOf('garyou');
     if (divine && garyou >= 0) return { ...this.plan, pressed: [`slot${garyou}`] };
-    if (this.think-- > 0) return { ...this.plan, pressed: [] };
+    const ready = me.autoCooldown === 0 && !me.action && me.stun === 0 && foe.hp > 0;
+    const auto: Action[] = ready && Math.abs(foe.x - me.x) <= me.def.autoRange ? ['auto'] : [];
+    if (this.think-- > 0) return { ...this.plan, pressed: auto };
     this.think = 10 + Math.floor(this.rng() * 10);
 
     const dx = foe.x - me.x;
@@ -30,7 +32,8 @@ export class AIController implements Controller {
     const threatened = (!!foe.action && foe.action.def.damage > 0 && dist < 220) || match.projectiles.some((p) => p.owner !== self);
     const roll = this.rng();
 
-    if (me.loadout.sub === 'daggers' && me.recoveryMode !== me.mp < me.def.mp * 0.45) press('sub');
+    if (me.loadout.sub === 'daggers' && !me.knife && me.mp < me.def.mp * 0.45) press('sub');
+    plan.pressed.push(...auto);
 
     if (threatened && roll < 0.5) {
       if (me.shieldDef && me.shield > 60) plan.block = true;

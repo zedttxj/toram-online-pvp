@@ -409,6 +409,32 @@ const LIST: SkillDef[] = [
     recovery: 12,
     buff: { frames: 480, mpOnAutoHit: 14 },
   }),
+  // Daggers
+  skill({
+    id: "knife_combat",
+    name: "Knife Combat",
+    comboOpener: "disallowed",
+    desc: "Auto attacks become dagger flurries with fast MP recovery. Any other skill ends it.",
+    startup: 6,
+    active: 1,
+    recovery: 8,
+  }),
+  // The auto attack while in Knife Combat. Not on any hotbar. Damage comes from data/ampr.ts.
+  skill({
+    id: "knife_flurry",
+    name: "Knife Flurry",
+    comboOpener: "disallowed",
+    desc: "Dodge cancels it.",
+    startup: 8,
+    active: 54,
+    recovery: 14,
+    damage: 1,
+    hits: 5,
+    hitAt: [2, 12, 24, 36, 50],
+    posture: 2,
+    knockback: 1,
+    stun: 4,
+  }),
 ];
 
 export const SKILLS: Record<string, SkillDef> = Object.fromEntries(

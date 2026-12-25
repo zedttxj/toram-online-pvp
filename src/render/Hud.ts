@@ -73,7 +73,7 @@ export class Hud {
 
     const guard = f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
     this.stats[i].setText(`HP ${Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
-    const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', f.recoveryMode ? 'Recovery' : '', f.armorBroken ? 'Armor Break' : ''];
+    const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', f.knife ? 'Knife Combat' : '', f.armorBroken ? 'Armor Break' : ''];
     if (f.def.id === 'katana') {
       flags.push(`Garyou ${f.stacks}/${MAX_STACKS}`);
       if (f.ransei.frames) flags.push(`Ransei x${f.ransei.stacks} ${Math.ceil(f.ransei.frames / FPS)}s`);

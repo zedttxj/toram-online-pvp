@@ -84,6 +84,8 @@ export const SKILL_FX: Record<string, SkillFx> = {
   knuckle_rush: { style: 'fist', theme: t(0xffb347, 0xffffff) },
   arrow_shot: { style: 'bow' },
   twin_blades: { style: 'flurry' },
+  knife_combat: { theme: t(0x7de0ff, 0xe8fbff) },
+  knife_flurry: { style: 'flurry', theme: t(0x7de0ff, 0xffffff) },
 
   shadow_step: { theme: t(0x8a6bd1, 0xd9ccff) },
   haste: { theme: t(0x66ffcc, 0xe0fff4) },

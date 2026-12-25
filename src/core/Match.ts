@@ -1,4 +1,5 @@
 import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
+import { AMPR, AUTO, KNIFE, KNIFE_COMBAT, KNIFE_FLURRY } from '../data/ampr';
 import { feelFor } from '../data/feel';
 import { skillFx } from '../data/fx';
 import { SKILLS } from '../data/skills';
@@ -95,7 +96,7 @@ export class Match {
   private hasEffect(f: Fighter, action: Action): boolean {
     if (action.startsWith('slot')) return !!this.slotSkill(f, action);
     const sub = SUBS[f.loadout.sub];
-    return action !== 'sub' || !!sub.skill || !!sub.mpRecovery;
+    return action !== 'sub' || !!sub.skill || !!sub.knifeCombat;
   }
 
   private updateFighter(f: Fighter, foe: Fighter, input: InputFrame): void {
@@ -106,7 +107,7 @@ export class Match {
     f.blocking = free && f.grounded && input.block && !!f.shieldDef && f.shield > 0;
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
-    if (f.stun === 0) this.consumeBuffer(f, input);
+    if (f.stun === 0) this.consumeBuffer(f, foe, input);
 
     let move = 0;
     const a = f.action;
@@ -128,7 +129,9 @@ export class Match {
     f.x = Math.max(WALL_L, Math.min(WALL_R, f.x));
 
     if (f.action) this.updateAction(f, foe);
-    else if (f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0) this.autoAttack(f, foe);
+    else if (AUTO.automatic && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
+      this.autoAttack(f, foe);
+    }
   }
 
   private tickTimers(f: Fighter): void {
@@ -144,7 +147,7 @@ export class Match {
     if (f.buffs.speedFrames > 0 && --f.buffs.speedFrames === 0) f.buffs.speed = 1;
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
     f.posture = Math.max(0, f.posture - 0.12);
-    if (!f.recoveryMode) f.gainMp(0.08);
+    f.gainMp(0.08);
     const shield = f.shieldDef;
     if (shield && !f.blocking) f.shield = Math.min(f.shieldMax, f.shield + shield.regenPerFrame);
     if (f.poison) {
@@ -159,11 +162,14 @@ export class Match {
     }
   }
 
-  private consumeBuffer(f: Fighter, input: InputFrame): void {
+  private consumeBuffer(f: Fighter, foe: Fighter, input: InputFrame): void {
     const b = f.buffer;
     if (!b) return;
     if (b.action === 'dodge') {
-      if (!f.def.dodgeExempt && !f.action && f.dodgeCooldown === 0 && f.dodge === 0) {
+      // A dodge is the one thing that cuts a Knife Combat flurry short.
+      const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY;
+      if (!f.def.dodgeExempt && cancellable && f.dodgeCooldown === 0 && f.dodge === 0) {
+        f.action = null;
         f.dodge = DODGE_FRAMES;
         f.dodgeCooldown = 40;
         // Dash the held direction; backstep if none.
@@ -180,19 +186,21 @@ export class Match {
       return;
     }
     if (f.action || f.dodge > 0 || f.blocking) return;
+    // An early press waits out the cooldown for as long as the buffer lasts.
+    if (b.action === 'auto' && f.autoCooldown > 0) return;
     f.buffer = null;
     const { cls, sub } = f.loadout;
     switch (b.action) {
+      case 'auto':
+        this.autoAttack(f, foe);
+        break;
       case 'jump':
         if (f.grounded) f.vy = JUMP_VY;
         break;
       case 'sub': {
         const id = SUBS[sub].skill;
         if (id) this.useSkill(f, id);
-        else if (SUBS[sub].mpRecovery) {
-          f.recoveryMode = !f.recoveryMode;
-          this.tag(f, f.recoveryMode ? 'MP RECOVERY ON' : 'MP RECOVERY OFF', '#7de0ff');
-        }
+        else if (SUBS[sub].knifeCombat) this.useSkill(f, KNIFE_COMBAT);
         break;
       }
       case 'skill':
@@ -249,6 +257,11 @@ export class Match {
       return false;
     }
     f.mp -= cost;
+    // Knife Combat lasts until a different skill is used. Using it again changes nothing.
+    if (def.id === KNIFE_COMBAT) {
+      if (!f.knife) this.tag(f, 'KNIFE COMBAT', '#7de0ff');
+      f.knife = true;
+    } else if (def.id !== KNIFE_FLURRY) f.knife = false;
     const plan = this.plan(f, def);
     f.action = { def, mods, plan, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
@@ -274,7 +287,8 @@ export class Match {
       f.stacks = 0;
     }
     const plan = Array.from({ length: def.hits }, (_, i) => ({
-      at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits), damage,
+      at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits),
+      damage: def.id === KNIFE_FLURRY ? f.def.autoDamage * KNIFE.damagePerHit : damage,
     }));
     if (def.id === 'kasumisetsu' && f.ransei.frames > 0) {
       plan.push({ at: 26, damage: 40 + 15 * f.ransei.stacks });
@@ -326,11 +340,18 @@ export class Match {
         a.hitsDone++;
         const src = this.source(f, d.id, a.mods.punishFrames > 0);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
-        if (this.inReach(f, foe, d.range)) {
+        const flurry = d.id === KNIFE_FLURRY;
+        if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range)) {
           const outcome = this.resolve(f, foe, {
             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
             pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: d.dot, src,
+            // Like other auto attacks, a flurry never interrupts a skill.
+            light: flurry,
           });
+          if (flurry && outcome === 'hit') {
+            // The Focus bonus is per auto attack, so it pays on the first strike only.
+            this.recoverMp(f, KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit));
+          }
           if (outcome === 'hit') a.connected = true;
           if (outcome === 'block') a.blocked = true;
           if (outcome === 'deflect') return;
@@ -364,22 +385,36 @@ export class Match {
     }
   }
 
+  /** One auto attack: a single swing, or a flurry in Knife Combat. Out of reach, it whiffs. */
   private autoAttack(f: Fighter, foe: Fighter): void {
     const sub = SUBS[f.loadout.sub];
-    if (f.autoCooldown > 0 || foe.hp <= 0 || !this.inReach(f, foe, f.def.autoRange)) return;
-    f.autoCooldown = 48;
+    if (f.autoCooldown > 0 || foe.hp <= 0) return;
+    if (f.knife) {
+      f.queue = [];
+      this.startSkill(f, { skill: KNIFE_FLURRY, tag: 'none' }, 0);
+      // Cancelling doesn't shorten the wait for the next one.
+      const { startup, active, recovery } = SKILLS[KNIFE_FLURRY];
+      f.autoCooldown = Math.max(AUTO.cooldown, startup + active + recovery);
+      return;
+    }
+    f.autoCooldown = AUTO.cooldown;
     f.autoSwing = sub.autoSwingFrames ?? AUTO_SWING_FRAMES;
     const src = this.source(f, null, false);
     this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff, src, hit: 0 });
+    if (!this.inReach(f, foe, f.def.autoRange)) return;
     for (let i = 0; i < sub.autoHits; i++) {
       const outcome = this.resolve(f, foe, {
         damage: f.def.autoDamage * sub.autoDamageMultiplier, posture: 6, stun: 8, knockback: 2,
         pierce: false, armorBreak: 0, lifesteal: 0, light: true, src,
       });
       if (outcome !== 'hit') break;
-      // Recovery mode and Focus restore MP once per swing.
-      if (i === 0) f.gainMp(((f.recoveryMode ? 18 : 0) + f.buffs.mpOnHit) * (sub.amprMultiplier ?? 1));
+      // MP is restored once per swing, however many strikes it has.
+      if (i === 0) this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit);
     }
+  }
+
+  private recoverMp(f: Fighter, amount: number): void {
+    f.gainMp(amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1));
   }
 
   private inReach(f: Fighter, foe: Fighter, range: number): boolean {
