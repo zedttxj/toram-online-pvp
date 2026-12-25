@@ -54,6 +54,13 @@ export interface Joints {
   /** Angles after solving, used to rotate the art. */
   forearmB: number; upperB: number;
   width: number; height: number;
+  /** Cosine and sine of the body's turn. 1 and 0 when side on. */
+  cos: number; sin: number;
+  /** Weapon angle and foreshortening as seen on screen. */
+  blade: number; bladeB: number; reach: number; reachB: number;
+  /** Negative while the main weapon is on the far side of the body. */
+  bladeDepth: number;
+  torso: number;
 }
 
 const along = (from: Point, angle: number, length: number): Point =>
@@ -105,14 +112,50 @@ export function solve(p: Pose, look: Appearance, grip: number | null): Joints {
   const front = leg(3, p.thighF, p.kneeF);
   const back = leg(-4, p.thighB, p.kneeB);
   const shift = (q: Point) => ({ x: q.x + p.sway, y: q.y });
-  return {
+  return turned(p, width, grip !== null, {
     hip: shift(hip), neck: shift(onTorso(0, BONES.torso)),
     shoulder: shift(shoulder), elbow: shift(elbow), hand: shift(hand),
     shoulderB: shift(shoulderB), elbowB: shift(elbowB), handB: shift(along(elbowB, forearmB, forearm)),
     hipF: front.from, knee: front.knee, ankle: front.ankle,
     hipB: back.from, kneeB: back.knee, ankleB: back.ankle,
     upperB, forearmB, width, height,
+    cos: 1, sin: 0, blade: p.blade, bladeB: p.bladeB, reach: 1, reachB: 1, bladeDepth: 1, torso: p.lean,
+  });
+}
+
+/** How far each joint sits to the near (+) or far (-) side of the spine. */
+const SIDE = {
+  shoulder: 6, elbow: 6, hand: 6, shoulderB: -6, elbowB: -6, handB: -6,
+  hipF: 4, knee: 5, ankle: 6, hipB: -4, kneeB: -5, ankleB: -6, neck: 0, hip: 0,
+} as const;
+
+/**
+ * Turns the whole figure about its own spine. Every joint swings round the axis with its
+ * own depth, so shoulders, hips, feet and weapon travel separately instead of the
+ * finished drawing being squashed like a card.
+ */
+function turned(p: Pose, width: number, gripped: boolean, j: Joints): Joints {
+  const yaw = p.turn * Math.PI * 2;
+  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+  if (Math.abs(sin) < 1e-4 && cos > 0) return j;
+  const axis = j.hip.x;
+  const forward = j.hand.x - axis;
+  for (const key of Object.keys(SIDE) as (keyof typeof SIDE)[]) {
+    // Two hands on one hilt stay together.
+    const side = (gripped && (key === 'hand' || key === 'handB') ? Math.sign(SIDE[key]) : SIDE[key]) * width;
+    j[key] = { x: axis + (j[key].x - axis) * cos - side * sin, y: j[key].y };
+  }
+  const project = (angle: number) => {
+    const [x, y] = [Math.cos(angle) * cos, Math.sin(angle)];
+    return [Math.atan2(y, x), Math.max(0.35, Math.hypot(x, y))];
   };
+  [j.blade, j.reach] = project(p.blade);
+  [j.bladeB, j.reachB] = project(p.bladeB);
+  j.bladeDepth = (forward + Math.cos(p.blade) * 40) * sin + 6 * cos;
+  j.torso = Math.atan2(Math.sin(p.lean) * cos, Math.cos(p.lean));
+  j.cos = cos;
+  j.sin = sin;
+  return j;
 }
 
 /** Thigh and knee angles that put the ankle at (x, y) from the hip, before body scaling. */

@@ -17,7 +17,7 @@ const resolveSub = (cls: ClassId, sub: SubId): SubId => (canEquip(cls, sub) ? su
 
 export const hasPoisonSynergy = (cls: ClassId, sub: SubId): boolean => cls === 'sword' && sub === 'arrows';
 
-const KATANA_EXTRA = ['triple_thrust', 'tenryu', 'kasumisetsu', 'garyou'];
+const KATANA_EXTRA = ['triple_thrust', 'tenryu', 'kasumisetsu', 'garyou', 'hasso', 'pulse'];
 
 /** The I skill, after synergies. */
 export const specialSkill = (cls: ClassId, sub: SubId): string =>

@@ -66,6 +66,8 @@ export class Fighter {
   /** Set on a training dummy. */
   dummy: DummyConfig | null = null;
   stacks = 0;
+  /** The last skill started, for skills that change after another. */
+  lastSkill = '';
   /** Tenryu Ransei's buff. */
   ransei = { frames: 0, stacks: 0 };
 

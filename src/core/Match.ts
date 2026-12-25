@@ -27,6 +27,7 @@ export interface Projectile {
   punishFrames: number;
   hit: boolean;
   smite: boolean;
+  traveled: number;
 }
 
 interface Attack {
@@ -246,7 +247,8 @@ export class Match {
   }
 
   private startSkill(f: Fighter, slot: ComboSlot, index: number, chain: ChainStep | null = null): boolean {
-    const def = SKILLS[slot.skill];
+    const asked = SKILLS[slot.skill];
+    const def = asked.becomes && f.lastSkill === asked.becomes.after ? SKILLS[asked.becomes.into] : asked;
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
     const mods = tag.mods(index);
     const recast = def.id === 'tenryu' && f.ransei.frames > 0;
@@ -258,6 +260,7 @@ export class Match {
     // Arcane Strike takes everything, unless a tag makes it free.
     const spent = def.spendsAll && cost > 0 ? f.mp : cost;
     f.mp -= spent;
+    if (def.id !== KNIFE_FLURRY) f.lastSkill = def.id;
     if (def.id !== KNIFE_FLURRY) f.arcaneBonus = def.spendsAll ? spent * def.spendsAll : 0;
     // Knife Combat lasts until a different skill is used. Using it again changes nothing.
     if (def.id === KNIFE_COMBAT) {
@@ -295,7 +298,7 @@ export class Match {
       damage: def.id === KNIFE_FLURRY ? f.def.autoDamage * KNIFE.damagePerHit : damage,
     }));
     if (def.id === 'kasumisetsu' && f.ransei.frames > 0) {
-      plan.push({ at: 26, damage: 40 + 15 * f.ransei.stacks });
+      plan.push({ at: 40, damage: 40 + 15 * f.ransei.stacks });
       f.ransei = { frames: RANSEI_FRAMES + 180 * f.ransei.stacks, stacks: 0 };
       this.tag(f, "ZAN'I", '#ffd0e0');
     }
@@ -338,6 +341,13 @@ export class Match {
       this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
       this.tag(f, d.name.toUpperCase(), '#a0ffcf');
     }
+    const step = d.advance;
+    if (step && a.frame >= step.from && a.frame < step.to) {
+      // Never walks through the foe, and only walks toward them.
+      const gap = (foe.x - f.x) * f.facing - 60;
+      const pace = step.distance / (step.to - step.from);
+      if (gap > 0) f.x = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * Math.min(pace, gap)));
+    }
     const t = a.frame - d.startup;
     if (d.damage > 0 && t >= 0 && t < d.active) {
       if (d.projectile) {
@@ -349,7 +359,7 @@ export class Match {
           });
           this.projectiles.push({
             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
-            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
+            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0, traveled: 0,
           });
         }
       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
@@ -360,7 +370,7 @@ export class Match {
         const src = this.source(f, d.id, a.mods.punishFrames > 0);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
         const flurry = d.id === KNIFE_FLURRY;
-        if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range)) {
+        if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range, d.around)) {
           const outcome = this.resolve(f, foe, {
             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
             pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
@@ -371,7 +381,10 @@ export class Match {
             // The Focus bonus is per auto attack, so it pays on the first strike only.
             this.recoverMp(f, KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit));
           }
-          if (outcome === 'hit') a.connected = true;
+          if (outcome === 'hit') {
+            a.connected = true;
+            if (d.mpPerHit) this.recoverMp(f, d.mpPerHit);
+          }
           if (outcome === 'block') a.blocked = true;
           if (outcome === 'deflect') return;
         }
@@ -436,8 +449,8 @@ export class Match {
     f.gainMp(amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1));
   }
 
-  private inReach(f: Fighter, foe: Fighter, range: number): boolean {
-    const dx = (foe.x - f.x) * f.facing;
+  private inReach(f: Fighter, foe: Fighter, range: number, around = false): boolean {
+    const dx = around ? Math.abs(foe.x - f.x) : (foe.x - f.x) * f.facing;
     return dx > -30 && dx <= range && Math.abs(foe.y - f.y) < REACH_Y;
   }
 
@@ -573,14 +586,17 @@ export class Match {
   private updateProjectiles(): void {
     this.projectiles = this.projectiles.filter((p) => {
       p.x += p.vx;
+      p.traveled += Math.abs(p.vx);
       if (p.x < 0 || p.x > WALL_R + 60) {
         if (!p.hit) this.punish(p);
         return false;
       }
       const target = this.fighters[1 - p.owner];
       if (p.hit || Math.abs(p.x - target.x) > 30 || Math.abs(p.y - (target.y - 55)) > 60) return true;
+      const fade = p.proj.falloff;
+      const faded = fade ? Math.max(fade.floor, 1 - (p.traveled / fade.over) * (1 - fade.floor)) : 1;
       const outcome = this.resolve(this.fighters[p.owner], target, {
-        damage: p.damage, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
+        damage: p.damage * faded, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
         pierce: p.proj.pierce, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
         src: this.source(this.fighters[p.owner], p.def.id, p.smite),
       }, p);

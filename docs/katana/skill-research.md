@@ -135,3 +135,16 @@ All are Katana skills. Elements and requirements not listed were not verified. L
 | Magadachi | One-hit damage-reduction parry [L] |
 | Issen | 2-hit fast draw [L]. Nearest to our `iai` |
 | Hasso Happa | Area draw around the user [L] |
+
+## Candidates checked in the second pass
+Source [G], Japanese community wiki: https://gamerch.com/toramonline/338282
+
+| Skill | What it does in Toram [G] | Decision |
+|---|---|---|
+| Hasso Happa / Sakura Ranman | Area draw; becomes Sakura Ranman right after Kasumisetsu | Added |
+| Pulse Blade | Ranged vacuum blade, weaker with distance, walk while sheathing | Added |
+| Issen | Very fast 2-hit cut, second hit very likely to crit | Later. Close to Triple Thrust in role; we have no crits |
+| Meikyo Shisui | Crit rate up, defenses down, ends on next skill | Later. Needs a crit system or an agreed substitute |
+| Shukuchi | Passive: normal attacks close the distance | Later. Would change normal attacks |
+| Gust | Dual-wield katana stance with its own attacks | Much larger feature |
+| Magadachi | Single parry with damage reduction | Skip. Zantei already covers it |

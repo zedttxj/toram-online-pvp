@@ -215,7 +215,9 @@ export class Animator {
       return key({
         // Lean further while getting up to speed; shoulders turn against the hips.
         // Stay upright and guarded when giving ground.
-        lean: back ? 0.04 : 0.32 + Math.max(0, 0.18 - this.running * 0.012), head: back ? 0 : -0.15, twist: -0.55 * sin,
+        // The back dips on each footfall and the hips turn with the stride, so the whole body runs.
+        lean: (back ? 0.04 : 0.32 + Math.max(0, 0.18 - this.running * 0.012)) + 0.04 * Math.cos(this.stride * Math.PI * 4),
+        head: back ? 0 : -0.15, twist: -0.55 * sin, turn: 0.035 * sin,
         ...this.legs,
         shoulderB: 0.7 * sin, elbowB: 1.1,
         ...(trails && !back ? { shoulder: -0.55 - 0.15 * sin, elbow: 0.5, blade: 2.65 } : { shoulder: 0.6 - 0.3 * sin }),

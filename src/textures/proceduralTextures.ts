@@ -254,6 +254,8 @@ export function createTextures(scene: Phaser.Scene): void {
     }
     poly(g, 0xffffff, pts);
   });
+  // Pulse Blade's crescent, pointing right.
+  bake('wave', 30, 76, () => poly(g, 0xffffff, [2, 0, 18, 14, 28, 38, 18, 62, 2, 76, 11, 56, 16, 38, 11, 20]));
   bake('fxStreak', 64, 8, () => poly(g, 0xffffff, [0, 4, 44, 1, 64, 4, 44, 7]));
   bake('fxGlow', 64, 64, () => {
     for (let r = 32; r > 0; r -= 4) g.fillStyle(0xffffff, 0.12).fillCircle(32, 32, r);

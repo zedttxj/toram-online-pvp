@@ -91,7 +91,9 @@ export interface ProjectileDef {
   /** Frames between shots. */
   spacing: number;
   pierce: boolean;
-  texture: 'arrow' | 'bolt' | 'sub-dagger';
+  texture: 'arrow' | 'bolt' | 'sub-dagger' | 'wave';
+  /** Damage fades with distance, reaching `floor` of full after `over` pixels. */
+  falloff?: { over: number; floor: number };
 }
 /** Whether a skill may be slot 1 of a combo. It can always be a follow-up or used alone. */
 export type OpenerRule = 'allowed' | 'disallowed';
@@ -144,6 +146,14 @@ export interface SkillDef {
   dashThrough?: { from: number; to: number; reach: number; past: number; miss: number };
   /** Against a poisoned foe: adds `bonus` damage and replaces the poison with `dot`. */
   consumesPoison?: { bonus: number; dot: DotDef };
+  /** Steps toward the foe between these frames, up to `distance`, stopping short of them. */
+  advance?: { from: number; to: number; distance: number };
+  /** Also hits a foe behind. */
+  around?: boolean;
+  /** Turns into `into` when it is the next skill used after `after`. */
+  becomes?: { after: string; into: string };
+  /** MP restored by each hit that lands. */
+  mpPerHit?: number;
   /** May walk during recovery. */
   moveInRecovery?: boolean;
 }

@@ -153,22 +153,16 @@ export class FighterView {
     }
   }
 
-  /** Width multiplier for a turn about the vertical axis; never quite edge-on. */
-  private spin(pose: Pose): number {
-    const c = Math.cos(pose.turn * Math.PI * 2);
-    return Math.abs(c) < 0.4 ? (c < 0 ? -0.4 : 0.4) : c;
-  }
-
   /** A point rotated by the somersault, about the body's middle, and raised. */
   private tumbled(p: Point, pose: Pose): Point {
     const [cos, sin, dx, dy] = [Math.cos(pose.flip), Math.sin(pose.flip), p.x - pose.dx, p.y + PIVOT];
     return { x: pose.dx + dx * cos - dy * sin, y: -PIVOT + dx * sin + dy * cos - pose.lift };
   }
 
-  /** Applies spin, somersault and lift to the drawn body only. */
+  /** Applies somersault and lift to the drawn body. Turning is solved in the skeleton. */
   private place(pose: Pose): void {
     const origin = this.tumbled({ x: 0, y: 0 }, pose);
-    this.rig.parts.setPosition(origin.x * this.spin(pose), origin.y).setRotation(pose.flip).setScale(this.spin(pose), 1);
+    this.rig.parts.setPosition(origin.x, origin.y).setRotation(pose.flip);
   }
 
   sync(f: Fighter, frame: number): void {
@@ -218,16 +212,16 @@ export class FighterView {
     const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
     const slicing = cutting && pose.draw < 0.5 && (!a || a.def.damage > 0);
-    // Ribbons follow each hand through the same spin and somersault the body is drawn with.
+    // Ribbons follow each hand through the same somersault the body is drawn with.
     const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;
-    const facing = f.facing * this.spin(pose);
+    const facing = f.facing;
     const tip = (hand: Point, angle: number) => {
       const at = this.tumbled(hand, pose);
       const turned = angle + pose.flip;
       return { x: f.x + at.x * facing, y: f.y + at.y, angle: facing > 0 ? turned : Math.PI - turned };
     };
-    this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
-    this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
+    this.ribbon?.update(slicing ? tip(joints.hand, joints.blade) : null, now, color);
+    this.ribbonB?.update(slicing ? tip(joints.handB, joints.bladeB) : null, now, color);
     // The daggers lie along the forearms, not at the main weapon's angle.
     const stabbing = cutting && (a?.def.id === KNIFE_FLURRY || a?.def.id === 'flincher_knife' || a?.def.id === 'arcane_strike');
     const along = (hand: Point, elbow: Point) => tip(hand, Math.atan2(hand.y - elbow.y, hand.x - elbow.x));

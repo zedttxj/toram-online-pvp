@@ -88,3 +88,21 @@ Trails and effects already come from events and poses, so extra visual arcs add 
 | Divine Slash | A press during Shadowless is remembered and fires after the fifth cut, so those hits are not lost |
 | Hotbar order | Zantei, Shadowless, Triple Thrust, Tenryu, Kasumisetsu, Garyou, then sub and support skills |
 | AI | Uses the new skills; holds Garyou below 3 stacks |
+
+## Second pass: more skills and whole-body motion
+| Item | Built |
+|---|---|
+| Hasso Happa | 18 / 4 / 30, 75 damage, hits in front and behind, walk while sheathing |
+| Sakura Ranman | Hasso Happa as the next skill after Kasumisetsu: 3 x 45, hits all around, 6 MP back per hit, brief i-frames after the last hit |
+| Pulse Blade | 16 / 2 / 24, 65 damage wave that fades to 45% over 600 px |
+| Kasumisetsu | Hits spread from f0/5/10/15 to f0/10/20/30 (active 30 to 44, recovery 22 to 20) so each swing reads; carries up to 130 px forward |
+| Tenryu | Carries up to 45 px forward |
+
+Forward movement never passes the foe. Damage, MP and frames are untested for balance.
+
+**Turning.** `skeleton.ts` now turns the joints about the spine instead of squashing the finished drawing.
+`rig.ts` swaps the near and far limbs, shows the back and passes the weapon behind the body.
+This also changes Dual Sword and dagger spins.
+
+**Whole-body poses.** `render/katana.ts` describes hips, depth, feet, chest and turn. Leg joints are solved from those,
+and each change travels from the feet up to the blade. The choreography is ours; effects hide most of it in the footage.

@@ -59,6 +59,9 @@ export const CLASS_FX: Record<ClassId, ClassFxDef> = {
 export const SKILL_FX: Record<string, SkillFx> = {
   zantei: { style: 'katana', theme: t(0x5ce1e6, 0xffffff) },
   zantei_counter: { style: 'katana', theme: t(0x5ce1e6, 0xffffff), heavy: true, lunge: true },
+  hasso: { style: 'katana', theme: t(0xffb02e, 0xfff6d0) },
+  sakura: { style: 'katana', theme: t(0xff7fb6, 0xffffff), heavy: true },
+  pulse: { style: 'katana', theme: t(0x9fe8ff, 0xffffff) },
   triple_thrust: { style: 'thrust', theme: t(0xff3f62, 0xffe3e8) },
   tenryu: { style: 'katana', theme: t(0xffd25a, 0xfffbe8) },
   kasumisetsu: { style: 'katana', theme: t(0xff8fc0, 0xffeef6) },

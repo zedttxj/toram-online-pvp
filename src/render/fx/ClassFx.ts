@@ -42,6 +42,11 @@ export class ClassFx {
     katana: ({ e, theme, big }) => {
       // Keep the arc's edge at about the skill's real reach.
       const size = e.range / 120;
+      // Cuts that circle the body leave a ring behind as well as in front.
+      if (e.src.skill === 'hasso' || e.src.skill === 'sakura') {
+        this.kit.arc(e.x, e.y, -e.facing, theme.edge, size, 0.55, 220);
+        this.kit.ring(e.x, e.y, theme.core, e.range / 45, 30, 3);
+      }
       this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.1, 0.2, 210);
       this.kit.arc(e.x, e.y, e.facing, theme.edge, size, 0.6, 160);
       this.kit.arc(e.x, e.y, e.facing, theme.core, size * 0.92, 0.75, 110);
