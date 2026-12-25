@@ -77,7 +77,8 @@ export function buildRig(
   limb('thigh', 0x3d3b55, 'hipF', 'knee');
   limb('shin', 0x4a4866, 'knee', 'ankle');
   boot('ankle', 'knee', 0xffffff);
-  if (cls === 'katana') part('scabbard', 0xffffff, 0.8, 0.5, (j) => [j.hip, -0.25]);
+  // Long enough to hold the blade, with its mouth just ahead of the hip.
+  if (cls === 'katana') part('scabbard', 0xffffff, 0.88, 0.5, (j) => [j.hip, -0.25]);
   part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
   part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
   // The skirt hangs from the hips and sways with the legs.
@@ -113,6 +114,8 @@ export function buildRig(
   part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
   const weapon = sword('hand', 'blade');
   const weaponHome = order.length - 1;
+  // Grip and guard showing at the scabbard's mouth while sheathed.
+  const hilt = cls === 'katana' ? part('hilt-katana', 0xffffff, 0, 0.5, (j) => [{ x: j.hip.x + 8, y: j.hip.y - 2 }, -0.25]) : null;
   limb('upperArm', palette.cloth, 'shoulder', 'elbow');
   if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
   limb('forearm', palette.cloth, 'elbow', 'hand');
@@ -129,6 +132,10 @@ export function buildRig(
     const joints = solve(pose, look, free ? null : grip);
     for (const place of placers) place(joints, pose);
     if (offhand) sheathe(pose.stow > 0.5, joints.neck);
+    if (hilt) {
+      hilt.setVisible(pose.stow > 0.5);
+      weapon.setVisible(pose.stow <= 0.5);
+    }
     if (carried) carry(pose, joints);
     const steps = Math.min(4, Math.max(0, Math.round(frame - drag.frame)));
     const target = Math.max(-0.35, Math.min(0.6, speed * 0.09 + (pose.lean - drag.lean) * 2.5));

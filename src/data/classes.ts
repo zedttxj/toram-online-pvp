@@ -4,7 +4,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   katana: {
     id: 'katana', name: 'Katana', blurb: 'Parry specialist and blink striker.', color: 0xe8566c,
     hp: 950, mp: 100, speed: 5.2, motionSpeedMultiplier: 1, dodgeExempt: false,
-    autoGuard: null, shield: null, autoDamage: 26, autoRange: 100, skillU: 'zante', skillI: 'iai',
+    autoGuard: null, shield: null, autoDamage: 26, autoRange: 100, skillU: 'zantei', skillI: 'shadowless',
   },
   sword: {
     id: 'sword', name: 'Sword', blurb: 'Balanced. Only class that can Dual Sword.', color: 0x4aa8ff,

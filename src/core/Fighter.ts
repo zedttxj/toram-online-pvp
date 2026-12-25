@@ -14,6 +14,12 @@ export interface ActiveSkill {
   mods: TagMods;
   frame: number;
   hitsDone: number;
+  /** Every melee hit of this use: frame after startup and damage. */
+  plan: { at: number; damage: number }[];
+  /** The one-hit parry has been used. */
+  parried: boolean;
+  /** Divine Slash has been requested during Shadowless. */
+  follow: boolean;
   shotsFired: number;
   connected: boolean;
   blocked: boolean;
@@ -52,6 +58,9 @@ export class Fighter {
   poison: { frames: number; interval: number; damage: number } | null = null;
   damageDealt = 0;
   deflects = 0;
+  stacks = 0;
+  /** Tenryu Ransei's buff. */
+  ransei = { frames: 0, stacks: 0 };
 
   constructor(
     readonly id: 0 | 1,
@@ -79,14 +88,21 @@ export class Fighter {
   }
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
-    return dodging || (this.action?.mods.invincible ?? false);
+    const a = this.action;
+    const skill = a?.def.invulnerableFrom !== undefined && a.frame >= a.def.invulnerableFrom;
+    return dodging || skill || (a?.mods.invincible ?? false);
   }
   get moveSpeed(): number {
     return this.def.speed * this.def.motionSpeedMultiplier * this.equipment.motionSpeedMultiplier * this.buffs.speed;
   }
   get deflecting(): boolean {
     const a = this.action;
-    return !!a?.def.deflect && a.frame >= a.def.deflect.from && a.frame < a.def.deflect.to;
+    return !!a?.def.deflect && !a.parried && a.frame >= a.def.deflect.from && a.frame < a.def.deflect.to;
+  }
+  /** Damage resisted while a super-armored skill is still attacking. */
+  get superArmor(): number {
+    const a = this.action;
+    return a?.def.superArmor && a.frame < a.def.startup + a.def.active ? a.def.superArmor : 0;
   }
   gainMp(amount: number): void {
     this.mp = Math.min(this.def.mp, this.mp + amount);

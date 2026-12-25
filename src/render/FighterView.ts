@@ -190,6 +190,7 @@ export class FighterView {
       vy: f.vy,
       attack: a && {
         ...a.def,
+        at: a.plan.map((hit) => hit.at),
         frame: a.frame,
         style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
       },

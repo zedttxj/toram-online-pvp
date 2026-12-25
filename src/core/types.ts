@@ -69,6 +69,8 @@ export interface DeflectWindow {
   from: number;
   to: number;
   counterDamage: number;
+  /** Skill the parry flows into, instead of dealing counterDamage at once. One hit only. */
+  counter?: string;
 }
 export interface BuffDef {
   frames: number;
@@ -114,6 +116,20 @@ export interface SkillDef {
   buff?: BuffDef;
   dot?: DotDef;
   projectile?: ProjectileDef;
+  /** Frames after startup on which each hit lands. Default: spread over `active`. */
+  hitAt?: number[];
+  /** Garyou stacks gained by using this skill. */
+  stacks?: number;
+  /** Spends every stack; each adds this much damage. */
+  perStack?: number;
+  /** Extra damage if the foe is armor broken. */
+  breakBonus?: number;
+  /** Takes less damage and is not interrupted until the active frames end. */
+  superArmor?: number;
+  /** Invulnerable from this frame to the end. */
+  invulnerableFrom?: number;
+  /** May walk during recovery. */
+  moveInRecovery?: boolean;
 }
 
 export interface ComboSlot {

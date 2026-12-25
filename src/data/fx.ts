@@ -56,9 +56,14 @@ export const CLASS_FX: Record<ClassId, ClassFxDef> = {
 };
 
 export const SKILL_FX: Record<string, SkillFx> = {
-  zante: { style: 'katana', theme: t(0x5ce1e6, 0xffffff) },
+  zantei: { style: 'katana', theme: t(0x5ce1e6, 0xffffff) },
+  zantei_counter: { style: 'katana', theme: t(0x5ce1e6, 0xffffff), heavy: true, lunge: true },
   triple_thrust: { style: 'thrust', theme: t(0xff3f62, 0xffe3e8) },
-  iai: { style: 'katana', theme: t(0xa855f7, 0xf3e4ff), heavy: true, lunge: true },
+  tenryu: { style: 'katana', theme: t(0xffd25a, 0xfffbe8) },
+  kasumisetsu: { style: 'katana', theme: t(0xff8fc0, 0xffeef6) },
+  shadowless: { style: 'katana', theme: t(0xa855f7, 0xf3e4ff), heavy: true },
+  garyou: { style: 'katana', theme: t(0xff7a1a, 0xfff0d0), heavy: true },
+  divine_slash: { style: 'katana', theme: t(0xc9a2ff, 0xffffff), heavy: true, lunge: true },
 
   riposte: { style: 'blade', theme: t(0xc8dcff, 0xffffff) },
   arcane_cross: { style: 'cross', theme: t(0x7a6bff, 0xe6e0ff) },

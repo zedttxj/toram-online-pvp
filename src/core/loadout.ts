@@ -16,14 +16,20 @@ const resolveSub = (cls: ClassId, sub: SubId): SubId => (canEquip(cls, sub) ? su
 
 export const hasPoisonSynergy = (cls: ClassId, sub: SubId): boolean => cls === 'sword' && sub === 'arrows';
 
+const KATANA_EXTRA = ['triple_thrust', 'tenryu', 'kasumisetsu', 'garyou'];
+
 /** The I skill, after synergies. */
 export const specialSkill = (cls: ClassId, sub: SubId): string =>
   hasPoisonSynergy(cls, sub) ? 'poison_reception' : CLASSES[cls].skillI;
 
 export function skillPool(cls: ClassId, sub: SubId): string[] {
   const subSkill = SUBS[sub].skill;
-  const ids = [CLASSES[cls].skillU, specialSkill(cls, sub), ...(subSkill ? [subSkill] : []), ...SUPPORT_SKILLS];
-  if (cls === 'katana') ids.splice(1, 0, 'triple_thrust');
+  const katana = cls === 'katana';
+  const ids = [
+    CLASSES[cls].skillU, specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []),
+    // Triple Thrust already repositions, and the Katana needs the hotbar slot.
+    ...SUPPORT_SKILLS.filter((id) => !katana || id !== 'shadow_step'),
+  ];
   return ids.filter((id) => id in SKILLS);
 }
 
@@ -37,13 +43,14 @@ export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
   const u = CLASSES[cls].skillU;
   const special = specialSkill(cls, sub);
   const subSkill = SUBS[sub].skill;
+  const fallback = cls === 'katana' ? 'tenryu' : 'shadow_step';
   return [
     {
       id: 1,
       enabled: true,
       slots: [{ skill: u, tag: 'none' }, { skill: special, tag: 'consecutive' }, { skill: subSkill ?? u, tag: 'smite' }],
     },
-    { id: 2, enabled: true, slots: [{ skill: subSkill ?? 'shadow_step', tag: 'none' }, { skill: u, tag: 'blood' }] },
+    { id: 2, enabled: true, slots: [{ skill: subSkill ?? fallback, tag: 'none' }, { skill: u, tag: 'blood' }] },
   ];
 }
 
