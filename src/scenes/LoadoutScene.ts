@@ -75,9 +75,16 @@ export class LoadoutScene extends Phaser.Scene {
   }
 
   private subRow(current: Loadout, y: number, who: 'player' | 'opponent'): void {
+    const height = who === 'player' ? 48 : 38;
+    if (current.sub === 'none') {
+      button(this, this.ui, 512, y, 974, height, `No sub-weapon: ${CLASSES[current.cls].name} uses both hands`,
+        () => {}, { disabled: true, fontSize: 14 });
+      return;
+    }
     SUB_IDS.forEach((id, i) => {
       const ok = canEquip(current.cls, id);
-      button(this, this.ui, 143 + i * 246, y, 236, who === 'player' ? 48 : 38, ok ? SUBS[id].name : 'Dual Sword (Sword only)',
+      const text = ok ? SUBS[id].name : id === 'dualsword' ? 'Dual Sword (Sword only)' : `${SUBS[id].name} (can't equip)`;
+      button(this, this.ui, 143 + i * 246, y, 236, height, text,
         () => this.change(who, { sub: id }), { selected: current.sub === id, disabled: !ok, fontSize: 14 });
     });
   }

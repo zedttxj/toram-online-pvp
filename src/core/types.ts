@@ -1,5 +1,5 @@
 export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman';
-export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers';
+export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'none';
 export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
 /** A press of hotbar slot 0-9. */
 export type SlotAction = `slot${number}`;
@@ -53,11 +53,12 @@ export interface SubDef {
   id: SubId;
   name: string;
   blurb: string;
-  allowed: ClassId[] | 'any';
-  /** Skill on L. Daggers have none: L toggles MP Recovery. */
+  /** Skill on L, if any. */
   skill: string | null;
   autoDamageMultiplier: number;
   autoHits: number;
+  /** L toggles MP Recovery. */
+  mpRecovery?: boolean;
 }
 
 export interface DeflectWindow {

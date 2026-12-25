@@ -94,7 +94,7 @@ export class BattleScene extends Phaser.Scene {
     const { cls, sub } = this.match.fighters[0].loadout;
     const buttons = BUTTONS.map(([text, control, x, y]) => ({ text, control, x, y, w: 82, h: 68 }));
     // Daggers have no sub skill: L toggles MP Recovery instead.
-    if (!SUBS[sub].skill) buttons.push({ text: 'RECOVERY\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
+    if (SUBS[sub].mpRecovery) buttons.push({ text: 'RECOVERY\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
     hotbar(cls, sub).forEach((skill, i) => buttons.push({
       text: `${(i + 1) % 10}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
       control: `slot${i}`, x: 53 + i * 102, y: 736, w: 98, h: 56,

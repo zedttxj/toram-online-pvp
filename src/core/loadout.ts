@@ -1,15 +1,18 @@
 import { CLASSES } from '../data/classes';
+import { COMPATIBLE_SUBS } from '../data/compatibility';
 import { SKILLS, SUPPORT_SKILLS } from '../data/skills';
-import { SUBS, SUB_IDS } from '../data/subweapons';
+import { SUBS } from '../data/subweapons';
 import type { ClassId, Combo, ComboConfig, Loadout, SubId } from './types';
 
 export const HOTBAR_SIZE = 10;
 export const MAX_COMBOS = 6;
 
-export const canEquip = (cls: ClassId, sub: SubId): boolean => {
-  const allowed = SUBS[sub].allowed;
-  return allowed === 'any' || allowed.includes(cls);
-};
+/** 'none' is valid only for a class that can't equip anything. */
+export const canEquip = (cls: ClassId, sub: SubId): boolean =>
+  sub === 'none' ? COMPATIBLE_SUBS[cls].length === 0 : COMPATIBLE_SUBS[cls].includes(sub);
+
+/** `sub` if the class can use it, otherwise the class's fallback. */
+const resolveSub = (cls: ClassId, sub: SubId): SubId => (canEquip(cls, sub) ? sub : COMPATIBLE_SUBS[cls][0] ?? 'none');
 
 export const hasPoisonSynergy = (cls: ClassId, sub: SubId): boolean => cls === 'sword' && sub === 'arrows';
 
@@ -109,7 +112,7 @@ export const removeCombo = (loadout: Loadout, id: number): Loadout =>
 /** Enforces every loadout rule. Run on each edit and again at match start. */
 export function sanitize(input: Loadout): Loadout {
   const cls = input.cls;
-  const sub = canEquip(cls, input.sub) ? input.sub : SUB_IDS.find((s) => canEquip(cls, s))!;
+  const sub = resolveSub(cls, input.sub);
   const combos = input.combos
     .filter((c) => c.slots.length > 0 && c.slots[0].skill in SKILLS)
     .slice(0, MAX_COMBOS)
@@ -136,6 +139,8 @@ export function sanitize(input: Loadout): Loadout {
  * untouched defaults are swapped, in place, for the new kit's defaults.
  */
 export function changeKit(loadout: Loadout, patch: Partial<Pick<Loadout, 'cls' | 'sub'>>): Loadout {
+  // Picking an incompatible sub-weapon keeps the current equipment.
+  if (patch.sub && !canEquip(patch.cls ?? loadout.cls, patch.sub)) return loadout;
   const next = sanitize({ ...loadout, ...patch });
   if (next.cls === loadout.cls && next.sub === loadout.sub) return next;
   const oldDefaults = defaultCombos(loadout.cls, loadout.sub);
@@ -153,4 +158,4 @@ export function changeKit(loadout: Loadout, patch: Partial<Pick<Loadout, 'cls' |
 }
 
 export const makeLoadout = (cls: ClassId, sub: SubId): Loadout =>
-  sanitize({ cls, sub, combos: defaultCombos(cls, canEquip(cls, sub) ? sub : 'knuckles') });
+  sanitize({ cls, sub, combos: defaultCombos(cls, resolveSub(cls, sub)) });
