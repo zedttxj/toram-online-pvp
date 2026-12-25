@@ -1,25 +1,14 @@
 import * as Phaser from 'phaser';
+import { type Bindings, bindingsFor, type Control, DEFAULT_HOTBAR_KEYS } from '../core/keybindings';
 import type { Action, InputFrame } from '../core/types';
 import type { Controller } from './Controller';
-
-export type Control = Action | 'left' | 'right' | 'block';
-export type Bindings = Record<string, Control>;
-
-/** KeyboardEvent.code values. Escape is deliberately never bound. */
-export const P1_BINDINGS: Bindings = {
-  KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump',
-  Digit1: 'slot0', Digit2: 'slot1', Digit3: 'slot2', Digit4: 'slot3', Digit5: 'slot4',
-  Digit6: 'slot5', Digit7: 'slot6', Digit8: 'slot7', Digit9: 'slot8', Digit0: 'slot9',
-  KeyL: 'sub', KeyU: 'skill', KeyI: 'special', KeyB: 'block',
-  ShiftLeft: 'dodge', ShiftRight: 'dodge', Tab: 'toggleChain',
-};
 
 export class HumanController implements Controller {
   private held = new Map<string, Control>();
   private pressed: Action[] = [];
   private readonly scene: Phaser.Scene;
 
-  constructor(scene: Phaser.Scene, private readonly bindings: Bindings = P1_BINDINGS) {
+  constructor(scene: Phaser.Scene, private readonly bindings: Bindings = bindingsFor(DEFAULT_HOTBAR_KEYS)) {
     this.scene = scene;
     const kb = scene.input.keyboard!;
     kb.addCapture('TAB,SPACE,UP,DOWN,LEFT,RIGHT');
@@ -54,7 +43,10 @@ export class HumanController implements Controller {
 
   private onDown(e: KeyboardEvent): void {
     const control = this.bindings[e.code];
-    if (control && !e.repeat) this.press(e.code, control);
+    if (!control) return;
+    // Keys such as / and ' would otherwise open the browser's find bar.
+    if (control.startsWith('slot')) e.preventDefault();
+    if (!e.repeat) this.press(e.code, control);
   }
   private onUp(e: KeyboardEvent): void {
     this.release(e.code);

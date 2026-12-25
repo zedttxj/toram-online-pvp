@@ -9,6 +9,7 @@ import { TAGS } from '../data/tags';
 import { buildRig } from '../render/rig';
 import { addArena, THEME_IDS, THEMES } from '../textures/backdrops';
 import { openComboModal } from '../ui/comboModal';
+import { openKeysModal } from '../ui/keysModal';
 import { openSkillsModal } from '../ui/skillsModal';
 import { button, label, panel } from '../ui/widgets';
 
@@ -35,6 +36,10 @@ export class LoadoutScene extends Phaser.Scene {
     const { player, opponent } = session;
     panel(this, this.ui, 12, 8, 1000, 56);
     label(this, this.ui, 32, 20, 'Prepare for Battle', 26, '#ffd98a');
+    button(this, this.ui, 440, 36, 180, 38, 'Key Bindings', () => {
+      this.modalOpen = true;
+      openKeysModal(this, this.closeModal);
+    });
     button(this, this.ui, 640, 36, 180, 38, 'Appearance', () => this.scene.start('Customize'));
     button(this, this.ui, 872, 36, 260, 38, `Arena: ${THEMES[session.theme].name}  ▸`, () => {
       session.theme = THEME_IDS[(THEME_IDS.indexOf(session.theme) + 1) % THEME_IDS.length];

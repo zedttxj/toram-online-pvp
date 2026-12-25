@@ -1,10 +1,21 @@
 import { type Appearance, CLASS_LOOKS, sanitizeAppearance } from './appearance';
+import { type HotbarKeys, sanitizeHotbarKeys } from './keybindings';
 import { makeLoadout } from './loadout';
 import type { ThemeId } from '../textures/backdrops';
 import type { ClassId, Loadout } from './types';
 
 const KEY = 'arena-fighter-wins';
 const LOOK_KEY = 'arena-fighter-look';
+const KEYS_KEY = 'arena-fighter-keys';
+
+/** Saved as { hotbars: [keys] } so more hotbars can be added later. */
+function loadHotbarKeys(): HotbarKeys {
+  try {
+    return sanitizeHotbarKeys(JSON.parse(localStorage.getItem(KEYS_KEY) ?? 'null')?.hotbars?.[0]);
+  } catch {
+    return sanitizeHotbarKeys(null);
+  }
+}
 
 function loadLook(): Appearance | null {
   try {
@@ -38,6 +49,7 @@ export const session: {
   theme: ThemeId;
   /** Null until customized, so each class keeps its own default look. */
   look: Appearance | null;
+  hotbarKeys: HotbarKeys;
 } = {
   player: makeLoadout('katana', 'daggers'),
   opponent: makeLoadout('twohand', 'none'),
@@ -45,6 +57,7 @@ export const session: {
   last: null,
   theme: 'shrine',
   look: loadLook(),
+  hotbarKeys: loadHotbarKeys(),
 };
 
 export function recordResult(result: MatchSummary): void {
@@ -68,5 +81,14 @@ export function saveLook(look: Appearance | null): void {
     else localStorage.removeItem(LOOK_KEY);
   } catch {
     /* storage unavailable: the look lasts for this tab only */
+  }
+}
+
+export function saveHotbarKeys(keys: HotbarKeys): void {
+  session.hotbarKeys = sanitizeHotbarKeys(keys);
+  try {
+    localStorage.setItem(KEYS_KEY, JSON.stringify({ hotbars: [session.hotbarKeys] }));
+  } catch {
+    /* storage unavailable: the keys last for this tab only */
   }
 }
