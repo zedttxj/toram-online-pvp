@@ -27,6 +27,16 @@ export interface Pose {
   sway: number;
   /** Shoulder rotation: -1 wound back, 1 driven through. */
   twist: number;
+  /** Off-hand weapon rotation, same convention as `blade`. Dual wielding only. */
+  bladeB: number;
+  /** Turn about the vertical axis, in whole turns. */
+  turn: number;
+  /** Somersault in radians, positive = forward. */
+  flip: number;
+  /** How far the body is drawn above the ground. Hitboxes don't move. */
+  lift: number;
+  /** 0 weapons in hand, 1 sheathed on the back. */
+  stow: number;
 }
 
 export interface Point { x: number; y: number }
