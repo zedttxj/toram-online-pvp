@@ -1,5 +1,6 @@
 import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
 import { feelFor } from '../data/feel';
+import { skillFx } from '../data/fx';
 import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
@@ -206,7 +207,7 @@ export class Match {
     f.action = { def, mods, frame: 0, hitsDone: 0, shotsFired: 0, connected: false, blocked: false, punished: false, chain };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     const feel = feelFor(f.def.id);
-    if (tag.id === 'smite' || feel.heavySkills.includes(def.id)) this.hitstop = Math.max(this.hitstop, feel.windup);
+    if (tag.id === 'smite' || skillFx(def.id).heavy) this.hitstop = Math.max(this.hitstop, feel.windup);
     if (tag.id === 'smite') {
       this.events.push({ type: 'flash' }, { type: 'shake', power: 0.006 });
     }
@@ -217,10 +218,10 @@ export class Match {
     const a = f.action!;
     const d = a.def;
     if (d.teleportAt === a.frame) {
-      this.events.push({ type: 'blink', x: f.x, y: f.y });
+      this.events.push({ type: 'blink', x: f.x, y: f.y, src: this.source(f, d.id, false) });
       f.x = Math.max(WALL_L, Math.min(WALL_R, foe.x - foe.facing * 70));
       f.facing = foe.x >= f.x ? 1 : -1;
-      this.events.push({ type: 'blink', x: f.x, y: f.y });
+      this.events.push({ type: 'blink', x: f.x, y: f.y, src: this.source(f, d.id, false) });
     }
     if (d.buff && a.frame === d.startup) {
       if (d.buff.speedMultiplier) {
@@ -231,6 +232,7 @@ export class Match {
         f.buffs.mpOnHit = d.buff.mpOnAutoHit;
         f.buffs.mpFrames = d.buff.frames;
       }
+      this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
       this.tag(f, d.name.toUpperCase(), '#a0ffcf');
     }
     const t = a.frame - d.startup;
@@ -238,6 +240,10 @@ export class Match {
       if (d.projectile) {
         if (a.shotsFired < d.projectile.count && t >= a.shotsFired * d.projectile.spacing) {
           a.shotsFired++;
+          this.events.push({
+            type: 'cast', x: f.x + f.facing * 46, y: f.y - 60, dir: f.facing,
+            src: this.source(f, d.id, a.mods.punishFrames > 0),
+          });
           this.projectiles.push({
             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
             def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
@@ -321,7 +327,7 @@ export class Match {
         attacker.stun = 36;
         attacker.vx = target.facing * 10;
         this.events.push({
-          type: 'hit', x: attacker.x, y: attacker.y - 55, heavy: true, target: attacker.id,
+          type: 'hit', x: attacker.x, y: attacker.y - 55, heavy: true, target: attacker.id, dir: target.facing,
           src: this.source(target, target.action?.def.id ?? null, false),
         });
       }
@@ -337,11 +343,13 @@ export class Match {
       if (atk.damage > 0) target.gainMp(shield.mpRefund);
       if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
       this.tag(target, 'BLOCKED', '#8fc7ff');
+      this.events.push({ type: 'block', x: target.x, y: target.y - 58, target: target.id, dir: target.x >= sourceX ? 1 : -1 });
       this.hitstop = 3;
       if (target.shield <= 0) {
         target.blocking = false;
         target.stun = 70;
         this.tag(target, 'SHIELD BREAK', '#ff9a3c');
+        this.breakEvent(target, 'shield');
       }
       return 'block';
     }
@@ -355,6 +363,7 @@ export class Match {
         guarded = true;
         target.guardFlash = 12;
         this.tag(target, 'GUARD', '#b8f5c8');
+        this.events.push({ type: 'guard', x: target.x, y: target.y - 58, target: target.id });
       }
     }
     const dealt = this.damage(attacker, target, damage);
@@ -362,7 +371,10 @@ export class Match {
     const heavy = dealt >= 90;
     const feel = feelFor(atk.src.cls);
     this.hitstop = heavy ? feel.heavyHit : feel.hit;
-    this.events.push({ type: 'hit', x: target.x, y: target.y - 55, heavy, src: atk.src, target: target.id });
+    this.events.push({
+      type: 'hit', x: target.x, y: target.y - 55, heavy, src: atk.src, target: target.id,
+      dir: target.x >= sourceX ? 1 : -1,
+    });
     if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
     // A 0% SAVE hit is pure chaining: no stun or posture.
@@ -378,17 +390,25 @@ export class Match {
       target.interrupt();
       target.stun = 75;
       this.tag(target, 'POSTURE BREAK', '#ffb347');
+      this.breakEvent(target, 'posture');
     }
     return 'hit';
   }
 
   private breakArmor(f: Fighter, frames: number): void {
-    if (f.armorBroken === 0) this.tag(f, 'ARMOR BREAK', '#ff7b54');
+    if (f.armorBroken === 0) {
+      this.tag(f, 'ARMOR BREAK', '#ff7b54');
+      this.breakEvent(f, 'armor');
+    }
     f.armorBroken = frames;
   }
 
   private source(f: Fighter, skill: string | null, smite: boolean): FxSource {
     return { id: f.id, cls: f.def.id, skill, smite };
+  }
+
+  private breakEvent(f: Fighter, kind: 'shield' | 'armor' | 'posture'): void {
+    this.events.push({ type: 'break', x: f.x, y: f.y - 70, kind });
   }
 
   private heal(f: Fighter, amount: number): void {

@@ -7,6 +7,8 @@ import type { Controller } from '../input/Controller';
 import { type Control, HumanController } from '../input/HumanController';
 import { Effects } from '../render/effects';
 import { FighterView } from '../render/FighterView';
+import { ClassFx } from '../render/fx/ClassFx';
+import { ProjectileViews } from '../render/ProjectileViews';
 import { Hud } from '../render/Hud';
 import { addArena } from '../textures/backdrops';
 import { bevel, FONT } from '../ui/widgets';
@@ -23,7 +25,7 @@ export class BattleScene extends Phaser.Scene {
   private views!: FighterView[];
   private hud!: Hud;
   private effects!: Effects;
-  private shots!: Phaser.GameObjects.Group;
+  private shots!: ProjectileViews;
   private accumulator = 0;
   private frame = 0;
   private ending = false;
@@ -43,8 +45,9 @@ export class BattleScene extends Phaser.Scene {
     this.controllers = [human, new AIController()];
     this.views = this.match.fighters.map((f) => new FighterView(this, f));
     this.hud = new Hud(this, this.match);
-    this.effects = new Effects(this, (id) => this.match.fighters[id].x);
-    this.shots = this.add.group();
+    const fx = new ClassFx(this);
+    this.effects = new Effects(this, fx);
+    this.shots = new ProjectileViews(this, fx);
     this.createTouchButtons(human);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
   }
@@ -65,7 +68,8 @@ export class BattleScene extends Phaser.Scene {
     m.step([this.controllers[0].read(m, 0), this.controllers[1].read(m, 1)]);
     for (const e of m.events.splice(0)) {
       this.effects.play(e);
-      if (e.type === 'hit' && e.src.cls === 'katana') this.views[e.target].flash();
+      // Every Katana hit flashes; other classes only on heavy ones.
+      if (e.type === 'hit' && (e.heavy || e.src.cls === 'katana')) this.views[e.target].flash();
     }
     if (m.winner !== null) {
       this.ending = true;
@@ -77,10 +81,7 @@ export class BattleScene extends Phaser.Scene {
 
   private render(): void {
     this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame));
-    this.shots.clear(true, true);
-    for (const p of this.match.projectiles) {
-      this.shots.add(this.add.image(p.x, p.y, p.proj.texture).setFlipX(p.vx < 0).setDepth(15));
-    }
+    this.shots.sync(this.match, this.frame);
     this.hud.update(this.match);
   }
 
