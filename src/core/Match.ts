@@ -422,7 +422,7 @@ export class Match {
   }
 
   private breakEvent(f: Fighter, kind: 'shield' | 'armor' | 'posture'): void {
-    this.events.push({ type: 'break', x: f.x, y: f.y - 70, kind });
+    this.events.push({ type: 'break', x: f.x, y: f.y - 70, kind, target: f.id });
   }
 
   private heal(f: Fighter, amount: number): void {

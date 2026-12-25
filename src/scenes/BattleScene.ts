@@ -70,6 +70,8 @@ export class BattleScene extends Phaser.Scene {
     m.step([this.controllers[0].read(m, 0), this.controllers[1].read(m, 1)]);
     for (const e of m.events.splice(0)) {
       this.effects.play(e);
+      if (e.type === 'hit') this.views[e.target].react('hit');
+      if (e.type === 'break' && e.kind === 'posture') this.views[e.target].react('knockDown');
       // Every Katana hit flashes; other classes only on heavy ones.
       if (e.type === 'hit' && (e.heavy || e.src.cls === 'katana')) this.views[e.target].flash();
     }
