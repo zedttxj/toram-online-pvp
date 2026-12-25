@@ -1,11 +1,12 @@
 import * as Phaser from 'phaser';
 import type { Appearance } from '../core/appearance';
-import type { ClassId } from '../core/types';
+import type { ClassId, SubId } from '../core/types';
 import { paint } from '../textures/paint';
 import { PALETTES, type Palette } from '../textures/palettes';
 import { readyPose } from './animation';
 import * as dualSword from './dualSword';
 import { type Joints, type Point, type Pose, solve } from './skeleton';
+import { type Mount, subVisual } from './subVisuals';
 
 /** Off-hand position behind the main hand, for two-handed weapons. */
 const GRIP: Partial<Record<ClassId, number>> = { katana: 9, twohand: 11, halberd: 24, mage: 20 };
@@ -26,8 +27,11 @@ export interface Rig {
 
 /** Assembles the jointed character. Used in battle and for every portrait. */
 export function buildRig(
-  scene: Phaser.Scene, cls: ClassId, look: Appearance, palette: Palette = PALETTES[cls], dual = false,
+  scene: Phaser.Scene, cls: ClassId, look: Appearance, palette: Palette = PALETTES[cls], sub: SubId = 'none',
 ): Rig {
+  const visual = subVisual(cls, sub);
+  const dual = visual?.kind === 'dual';
+  const carried = visual?.kind === 'drawn' ? visual : null;
   const tinted: Rig['tinted'] = [];
   const order: Phaser.GameObjects.Image[] = [];
   const placers: ((j: Joints, p: Pose) => void)[] = [];
@@ -96,13 +100,24 @@ export function buildRig(
     return img;
   };
   const offhand = dual ? sword('handB', 'bladeB') : null;
+  /** One piece of a drawn pair; it lies along the forearm once in the hand. */
+  const piece = (texture: string, tint: number) => {
+    const img = scene.add.image(0, 0, texture);
+    paint(img, texture, tint);
+    tinted.push([img, tint, texture]);
+    order.push(img);
+    return img;
+  };
+  const farPiece = carried ? piece(carried.texture, shade(0xffffff)) : null;
   limb('forearm', shade(palette.cloth), 'elbowB', 'handB');
   part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
   const weapon = sword('hand', 'blade');
+  const weaponHome = order.length - 1;
   limb('upperArm', palette.cloth, 'shoulder', 'elbow');
   if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
   limb('forearm', palette.cloth, 'elbow', 'hand');
   part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
+  const nearPiece = carried ? piece(carried.texture, 0xffffff) : null;
 
   const parts = scene.add.container(0, 0, order);
   // A damped spring: loose things lag behind the body, overshoot and settle.
@@ -110,10 +125,11 @@ export function buildRig(
   const apply = (pose: Pose, frame = 0, speed = 0): Joints => {
     const grip = cls === 'marksman' ? (pose.pull > 0.05 ? 4 + pose.pull * 15 : null) : (GRIP[cls] ?? null);
     // Punches need both arms free.
-    const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4;
+    const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4 || pose.draw > 0.5;
     const joints = solve(pose, look, free ? null : grip);
     for (const place of placers) place(joints, pose);
     if (offhand) sheathe(pose.stow > 0.5, joints.neck);
+    if (carried) carry(pose, joints);
     const steps = Math.min(4, Math.max(0, Math.round(frame - drag.frame)));
     const target = Math.max(-0.35, Math.min(0.6, speed * 0.09 + (pose.lean - drag.lean) * 2.5));
     for (let i = 0; i < steps; i++) {
@@ -127,6 +143,37 @@ export function buildRig(
     // The cape streams back as the body leans into a run or lunge.
     if (cape) cape.rotation = 0.12 + Math.max(0, pose.lean) + drag.angle * 1.5 + Math.sin(frame / 12) * 0.07;
     return joints;
+  };
+  const mounted = (m: Mount, neck: Point, lean: number) => ({
+    x: neck.x + m.x * Math.cos(lean) - m.y * Math.sin(lean),
+    y: neck.y + m.x * Math.sin(lean) + m.y * Math.cos(lean),
+    rotation: m.rotation + lean,
+  });
+  /** Slides the pair from the back to the hands, and clears the main weapon out of the way. */
+  const carry = (pose: Pose, j: Joints) => {
+    const { rest, weaponRest } = carried!;
+    const t = Math.min(1, Math.max(0, pose.draw));
+    const behind = order.indexOf(hairBack) + 1;
+    const pieces: [Phaser.GameObjects.Image, Mount, Point, Point][] = [
+      [farPiece!, rest[1], j.handB, j.elbowB],
+      [nearPiece!, rest[0], j.hand, j.elbow],
+    ];
+    for (const [img, mount, hand, elbow] of pieces) {
+      const from = mounted(mount, j.neck, pose.lean);
+      const along = Math.atan2(hand.y - elbow.y, hand.x - elbow.x);
+      const turn = Math.atan2(Math.sin(along - from.rotation), Math.cos(along - from.rotation));
+      img.setPosition(from.x + (hand.x - from.x) * t, from.y + (hand.y - from.y) * t)
+        .setRotation(from.rotation + turn * t);
+      // Behind the body at rest, in front of the hand once drawn.
+      parts.moveTo(img, t > 0.5 ? order.indexOf(img) : behind);
+    }
+    if (t > 0.5) {
+      const at = mounted(weaponRest, j.neck, pose.lean);
+      weapon.setPosition(at.x, at.y).setRotation(at.rotation);
+      parts.moveTo(weapon, behind);
+    } else {
+      parts.moveTo(weapon, weaponHome);
+    }
   };
   /** Moves both swords between the hands and a crossed carry on the back. */
   const sheathe = (stowed: boolean, neck: Point) => {

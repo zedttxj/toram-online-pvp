@@ -15,6 +15,10 @@ export interface AnimState {
   vy: number;
   attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number } | null;
   autoSwing: number;
+  /** Frames the whole auto-attack animation lasts. */
+  autoLength?: number;
+  /** The current skill draws the sub-weapon into the hands. */
+  drawsSub?: boolean;
   blocking: boolean;
   dodging: boolean;
   reaction: Reaction | null;
@@ -28,7 +32,7 @@ export interface AnimState {
 const STANCE: Pose = {
   lean: 0.08, head: 0, thighF: 0.38, kneeF: 0.4, thighB: -0.34, kneeB: 0.25,
   shoulder: 0.45, elbow: 0.85, shoulderB: 0.2, elbowB: 0.9, blade: -0.35, dx: 0, pull: 0, sway: 0, twist: 0,
-  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0,
+  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -126,6 +130,17 @@ function attackTarget(cls: ClassId, a: NonNullable<AnimState['attack']>, ready: 
   return { pose, snap: 0.6, cutting: back < 0.15 };
 }
 
+/** Both hands reach back over the shoulders. */
+const REACH: Keys = { shoulder: 2.9, elbow: 1.6, shoulderB: 2.7, elbowB: 1.6 };
+
+/** Takes the sub-weapon off the back for the strike, then puts it back late in recovery. */
+function drawSub(a: NonNullable<AnimState['attack']>, target: Target): Target {
+  const back = (a.frame - a.startup - a.active) / Math.max(1, a.recovery);
+  const draw = a.frame < a.startup ? clamp(a.frame / (a.startup * 0.7)) : 1 - clamp((back - 0.6) / 0.4);
+  const reaching = a.frame < a.startup * 0.45;
+  return { ...target, pose: { ...target.pose, ...(reaching ? REACH : {}), draw }, cutting: false };
+}
+
 export class Animator {
   private current: Pose;
   private stride = 0;
@@ -156,9 +171,15 @@ export class Animator {
       return { pose: { ...ready, ...keys }, tilt, snap, cutting: false };
     };
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
-    if (s.attack) return (s.dual ? dual.attack(s.attack, ready) : null) ?? attackTarget(s.cls, s.attack, ready);
+    if (s.attack) {
+      const target = (s.dual ? dual.attack(s.attack, ready) : null) ?? attackTarget(s.cls, s.attack, ready);
+      return s.drawsSub ? drawSub(s.attack, target) : target;
+    }
     if (s.reaction && s.attack === null && s.autoSwing === 0 && s.grounded && !s.dodging && !s.blocking && Math.abs(s.moved) <= 0.3 * dt) return react(s.reaction);
-    if (s.autoSwing > 0 && s.dual) return dual.autoAttack(12 - s.autoSwing, this.swingCount, ready);
+    if (s.autoSwing > 0 && s.dual) {
+      const length = s.autoLength ?? 12;
+      return dual.autoAttack(length - s.autoSwing, length, this.swingCount, ready);
+    }
     if (s.autoSwing > 0) {
       const list = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
       const [windup, strike] = list[this.swingCount % list.length];

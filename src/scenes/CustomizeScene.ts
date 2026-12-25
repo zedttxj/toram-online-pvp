@@ -89,7 +89,7 @@ export class CustomizeScene extends Phaser.Scene {
     panel(this, this.ui, 12, 8, 1000, 56);
     label(this, this.ui, 32, 20, 'Appearance', 26, '#ffd98a');
     panel(this, this.ui, 12, 72, 340, 680);
-    this.rig = buildRig(this, cls, look, undefined, session.player.sub === 'dualsword');
+    this.rig = buildRig(this, cls, look, undefined, session.player.sub);
     this.rig.parts.setPosition(150, 560).setScale(2.6);
     this.stars = this.add.graphics();
     this.ui.add([this.rig.parts, this.stars]);

@@ -177,6 +177,14 @@ export function createTextures(scene: Phaser.Scene): void {
     for (let i = 4; i > 0; i--) g.fillStyle(0x000000, 0.14).fillEllipse(45, 10, i * 22, i * 5);
   });
 
+  // Knuckle sub-weapon, pointing right: cuff, plate, then studs over the knuckles.
+  bake('sub-knuckle', 20, 16, () => {
+    g.fillStyle(INK).fillRoundedRect(0, 1, 18, 14, 5).fillCircle(16, 4, 3).fillCircle(17, 8, 3).fillCircle(16, 12, 3);
+    g.fillStyle(0x8a5a2e).fillRect(2, 3, 5, 10);
+    g.fillStyle(0xc3ccda).fillRoundedRect(6, 3, 10, 10, 3);
+    g.fillStyle(0xd9b23a).fillCircle(16, 4, 1.6).fillCircle(17, 8, 1.6).fillCircle(16, 12, 1.6);
+  });
+
   // Weapons point right; the grip is at the left end.
   bake('wpn-katana', 96, 20, () => {
     g.fillStyle(0x3b2030).fillRect(0, 8, 20, 6);
