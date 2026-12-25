@@ -1,10 +1,11 @@
 import * as Phaser from 'phaser';
 import { CLASS_IDS } from '../data/classes';
 import type { ClassId } from '../core/types';
+import { EYE_SHAPES, HAIR_STYLES, MARKINGS } from '../core/appearance';
 
-/** Rig canvas: facing right, feet on the bottom edge, hip-centered. */
-export const RIG_W = 80;
-export const RIG_H = 124;
+/** Head canvas: facing right, neck at (40, 44). */
+const RIG_W = 80;
+const RIG_H = 124;
 const INK = 0x14121c;
 
 type G = Phaser.GameObjects.Graphics;
@@ -14,46 +15,121 @@ const poly = (g: G, color: number, pts: number[], alpha = 1) => {
   g.fillStyle(color, alpha).fillPoints(points, true);
 };
 
-/** Tinted layer: torso, sleeves, hats. Drawn in white and light grey. */
-function cloth(g: G, id: ClassId): void {
-  const heavy = id === 'twohand' || id === 'halberd';
-  const robe = id === 'mage';
-  poly(g, 0xffffff, heavy ? [20, 46, 58, 46, 54, 86, 26, 86] : [27, 48, 53, 48, 50, 84, 30, 84]);
-  if (robe) poly(g, 0xdddddd, [30, 80, 50, 80, 62, 116, 18, 116]);
-  if (id === 'katana') poly(g, 0xdddddd, [29, 80, 51, 80, 58, 102, 22, 102]); // hakama
-  if (id === 'mage') poly(g, 0xffffff, [20, 24, 62, 24, 46, 16, 32, 0, 33, 16]); // pointed hat
-  if (id === 'marksman') poly(g, 0xffffff, [22, 30, 27, 12, 46, 8, 58, 22, 44, 20, 30, 34]); // hood
-  if (id === 'sword') poly(g, 0xdddddd, [29, 82, 51, 82, 54, 94, 26, 94]); // tabard
+type EyeShape = (typeof EYE_SHAPES)[number];
+type Marking = (typeof MARKINGS)[number];
+type HairStyle = (typeof HAIR_STYLES)[number];
+
+/** A filled polygon with an ink edge. Ink stays black under any tint. */
+const inkPoly = (g: G, color: number, pts: number[]) => {
+  poly(g, color, pts);
+  g.lineStyle(2, INK);
+  for (let i = 0; i < pts.length; i += 2) g.lineBetween(pts[i], pts[i + 1], pts[(i + 2) % pts.length], pts[(i + 3) % pts.length]);
+};
+
+/** A tapered limb hanging from (x, 4). */
+const limb = (g: G, x: number, length: number, top: number, bottom: number) => {
+  g.fillStyle(INK).fillCircle(x, 4, top + 1).fillCircle(x, 4 + length, bottom + 1);
+  poly(g, INK, [x - top - 1, 4, x + top + 1, 4, x + bottom + 1, 4 + length, x - bottom - 1, 4 + length]);
+  g.fillStyle(0xffffff).fillCircle(x, 4, top).fillCircle(x, 4 + length, bottom);
+  poly(g, 0xffffff, [x - top, 4, x + top, 4, x + bottom, 4 + length, x - bottom, 4 + length]);
+};
+
+/** Torso on a 44x44 canvas with the hips at (22, 38). Tinted with the cloth dye. */
+function torso(g: G, id: ClassId): void {
+  const w = id === 'twohand' || id === 'halberd' ? 3 : id === 'mage' || id === 'marksman' ? -1 : 0;
+  inkPoly(g, 0xffffff, [11 - w, 9, 18, 5, 27, 5, 34 + w, 9, 29 + w / 2, 27, 30, 41, 14, 41, 15 - w / 2, 27]);
 }
 
-/** Tinted layer: belts, plates, crests. */
-function trim(g: G, id: ClassId): void {
-  g.fillStyle(0xffffff).fillRect(29, 74, 22, 5);
-  if (id === 'katana') { poly(g, 0xffffff, [31, 48, 36, 48, 46, 73, 41, 73]); g.fillRect(28, 20, 24, 4); }
-  if (id === 'sword') { g.fillCircle(52, 52, 8); poly(g, 0xffffff, [37, 82, 43, 82, 40, 93]); }
-  if (id === 'twohand') { g.fillCircle(22, 50, 11).fillCircle(57, 50, 11); poly(g, 0xffffff, [31, 14, 20, 2, 36, 10]); poly(g, 0xffffff, [49, 14, 62, 2, 44, 10]); }
-  if (id === 'halberd') { poly(g, 0xffffff, [30, 16, 40, 0, 44, 2, 38, 16]); g.fillRect(24, 46, 32, 7); }
-  if (id === 'mage') { g.fillRect(27, 20, 28, 4).fillCircle(40, 62, 5); }
-  if (id === 'marksman') { poly(g, 0xffffff, [24, 46, 30, 46, 50, 80, 44, 80]); g.fillRect(16, 40, 7, 30); }
+/** Belts, sashes and plates, tinted with the trim dye. */
+function torsoTrim(g: G, id: ClassId): void {
+  g.fillStyle(0xffffff).fillRect(14, 33, 16, 5);
+  if (id === 'katana') poly(g, 0xffffff, [17, 6, 22, 6, 30, 32, 25, 32]);
+  if (id === 'sword') { g.fillCircle(27, 15, 6); poly(g, 0xffffff, [17, 6, 27, 6, 22, 13]); }
+  if (id === 'twohand') poly(g, 0xffffff, [13, 10, 31, 10, 27, 24, 17, 24]);
+  if (id === 'halberd') { g.fillRect(12, 11, 20, 6); g.fillRect(20, 17, 4, 16); }
+  if (id === 'mage') { g.fillCircle(24, 18, 4); g.fillRect(20, 6, 3, 27); }
+  if (id === 'marksman') poly(g, 0xffffff, [12, 10, 17, 8, 31, 33, 25, 33]);
 }
 
-/** Untinted layer: face, neck, hands, rim light. */
-function base(g: G, id: ClassId): void {
-  g.fillStyle(0xf0c9a0).fillRect(36, 40, 9, 9);
-  g.fillStyle(0xf6d3ab).fillCircle(41, 30, 13);
-  g.fillStyle(INK).fillRect(46, 28, 4, 5);
-  g.lineStyle(2, 0xffffff, 0.55).lineBetween(52, 50, 49, 72);
-  g.fillStyle(0xf0c9a0).fillCircle(52, 70, 5);
-  if (id === 'katana') g.fillStyle(0x2b1c1c).fillRect(18, 74, 22, 4); // scabbard
+/** Hangs from (24, 2). Its length is what tells robes, hakama and tabards apart. */
+function skirt(g: G, id: ClassId): void {
+  if (id === 'mage') inkPoly(g, 0xdddddd, [15, 2, 32, 2, 41, 40, 7, 40]);
+  else if (id === 'katana') inkPoly(g, 0xdddddd, [15, 2, 32, 2, 39, 25, 26, 22, 24, 14, 21, 22, 8, 25]);
+  else if (id === 'sword') inkPoly(g, 0xdddddd, [15, 2, 31, 2, 33, 18, 24, 13, 13, 18]);
+  else inkPoly(g, 0xdddddd, [15, 2, 31, 2, 32, 11, 14, 11]);
 }
 
-/** Tinted layer: hair, drawn white. */
-function hair(g: G, id: ClassId): void {
+/** Head layer, tinted with the cloth dye. */
+function hat(g: G, id: ClassId): void {
+  if (id === 'mage') inkPoly(g, 0xffffff, [20, 24, 62, 24, 46, 16, 32, 0, 33, 16]);
+  if (id === 'marksman') inkPoly(g, 0xffffff, [22, 30, 27, 12, 46, 8, 58, 22, 44, 20, 30, 34]);
+}
+
+/** Head layer, tinted with the trim dye: headbands, horns, crests. */
+function hatTrim(g: G, id: ClassId): void {
   g.fillStyle(0xffffff);
-  if (id === 'mage') { poly(g, 0xffffff, [29, 24, 40, 24, 30, 56, 22, 50]); return; }
-  if (id === 'marksman') { poly(g, 0xffffff, [32, 20, 50, 20, 52, 27, 34, 26]); return; }
-  poly(g, 0xffffff, [27, 34, 29, 18, 40, 14, 52, 18, 55, 27, 42, 23, 34, 28, 33, 40]);
-  if (id === 'katana') poly(g, 0xffffff, [29, 18, 8, 26, 2, 44, 16, 32, 28, 28]); // long tail
+  if (id === 'katana') g.fillRect(28, 20, 25, 3);
+  if (id === 'twohand') { inkPoly(g, 0xffffff, [31, 16, 20, 2, 36, 12]); inkPoly(g, 0xffffff, [49, 16, 62, 2, 44, 12]); }
+  if (id === 'halberd') inkPoly(g, 0xffffff, [30, 16, 40, 0, 44, 2, 38, 16]);
+  if (id === 'mage') g.fillRect(27, 20, 28, 4);
+}
+
+/** Head and neck, drawn near-white so the skin tone is a tint. */
+function face(g: G): void {
+  g.fillStyle(0xe8e8e8).fillRect(37, 38, 8, 9);
+  // A tapered chin rather than a plain circle.
+  inkPoly(g, 0xffffff, [29, 27, 33, 19, 41, 16, 49, 19, 53, 27, 53, 34, 49, 41, 43, 43, 33, 39]);
+}
+
+/** Sclera and lash line per eye shape: [x, y, width, height]. */
+const EYES: Record<EyeShape, [number, number, number, number]> = {
+  round: [44, 27, 7, 8],
+  sharp: [43, 29, 9, 5],
+  narrow: [44, 31, 8, 3],
+  gentle: [44, 28, 7, 7],
+};
+
+function eye(g: G, shape: EyeShape): void {
+  const [x, y, w, h] = EYES[shape];
+  g.fillStyle(0xffffff);
+  if (shape === 'sharp') poly(g, 0xffffff, [x, y + 1, x + w, y - 1, x + w - 2, y + h, x + 2, y + h]);
+  else g.fillRoundedRect(x, y, w, h, shape === 'round' ? 3 : 1);
+  g.lineStyle(2, INK);
+  if (shape === 'sharp') g.lineBetween(x - 1, y + 1, x + w + 1, y - 2);
+  else if (shape === 'gentle') g.lineBetween(x, y, x + w + 1, y + 2);
+  else g.lineBetween(x, y, x + w, y);
+}
+
+function iris(g: G, shape: EyeShape): void {
+  const [x, y, w, h] = EYES[shape];
+  g.fillStyle(0xffffff).fillRect(x + w - 5, y + 1, 4, h - 1);
+  g.fillStyle(INK, 0.6).fillRect(x + w - 3, y + 2, 2, Math.max(1, h - 3));
+}
+
+function marking(g: G, m: Marking): void {
+  if (m === 'slash') g.lineStyle(2, 0xa8323c).lineBetween(52, 21, 43, 40);
+  if (m === 'stripes') g.lineStyle(2, 0x2f4f9e).lineBetween(42, 37, 50, 36).lineBetween(42, 40, 48, 40);
+  if (m === 'fang') poly(g, 0xc4364f, [45, 36, 50, 36, 47, 42]);
+  if (m === 'brow') g.fillStyle(0xd9a441).fillCircle(49, 23, 2.5);
+}
+
+/** Hair over the face, drawn white. Must leave the eye (x 43+, y 26+) clear. */
+function hairFront(g: G, style: HairStyle): void {
+  const shapes: Record<HairStyle, number[]> = {
+    crop: [28, 28, 31, 18, 41, 13, 51, 18, 55, 25, 40, 22],
+    spiky: [27, 34, 20, 20, 30, 20, 28, 6, 39, 13, 47, 2, 48, 15, 61, 13, 54, 25, 46, 22, 44, 28, 38, 22, 33, 38],
+    long: [27, 42, 27, 19, 39, 11, 52, 16, 57, 27, 47, 22, 44, 26, 41, 21, 36, 30, 37, 50, 28, 52],
+    shaggy: [25, 37, 28, 17, 40, 11, 53, 16, 57, 28, 48, 22, 46, 27, 42, 21, 35, 27, 34, 42],
+    ponytail: [27, 34, 29, 17, 40, 12, 53, 17, 56, 27, 45, 21, 38, 24, 34, 37],
+  };
+  inkPoly(g, 0xffffff, shapes[style]);
+}
+
+/** Hair that falls behind the body. */
+function hairBack(g: G, style: HairStyle): void {
+  if (style === 'ponytail') inkPoly(g, 0xdddddd, [31, 18, 14, 20, 2, 46, 16, 36, 12, 58, 30, 30]);
+  if (style === 'long') inkPoly(g, 0xdddddd, [28, 22, 44, 22, 38, 66, 29, 60, 24, 76, 17, 60]);
+  if (style === 'shaggy') inkPoly(g, 0xdddddd, [30, 20, 40, 24, 36, 48, 30, 40, 22, 46]);
 }
 
 /** Every character and effect texture is drawn here; no asset files. */
@@ -66,16 +142,36 @@ export function createTextures(scene: Phaser.Scene): void {
     g.generateTexture(key, w, h);
   };
 
+  const layer = (key: string, draw: () => void) => bake(key, RIG_W, RIG_H, draw);
   for (const id of CLASS_IDS) {
-    bake(`cloth-${id}`, RIG_W, RIG_H, () => cloth(g, id));
-    bake(`trim-${id}`, RIG_W, RIG_H, () => trim(g, id));
-    bake(`base-${id}`, RIG_W, RIG_H, () => base(g, id));
-    bake(`hair-${id}`, RIG_W, RIG_H, () => hair(g, id));
+    bake(`torso-${id}`, 44, 44, () => torso(g, id));
+    bake(`torsotrim-${id}`, 44, 44, () => torsoTrim(g, id));
+    bake(`skirt-${id}`, 48, 44, () => skirt(g, id));
+    layer(`hat-${id}`, () => hat(g, id));
+    layer(`hattrim-${id}`, () => hatTrim(g, id));
   }
-  bake('leg', 16, 42, () => {
-    g.fillStyle(0x2b2a3c).fillRect(3, 0, 10, 34);
-    g.fillStyle(INK).fillRoundedRect(2, 30, 14, 12, 3);
+  layer('face', () => face(g));
+  for (const shape of EYE_SHAPES) {
+    layer(`eye-${shape}`, () => eye(g, shape));
+    layer(`iris-${shape}`, () => iris(g, shape));
+  }
+  for (const m of MARKINGS) layer(`marking-${m}`, () => marking(g, m));
+  for (const style of HAIR_STYLES) {
+    layer(`hair-${style}`, () => hairFront(g, style));
+    layer(`hairback-${style}`, () => hairBack(g, style));
+  }
+  // Limbs pivot at y = 4, which is 0.14 of their height.
+  bake('upperArm', 14, 28, () => limb(g, 7, 15, 5, 4));
+  bake('forearm', 14, 28, () => { limb(g, 7, 12, 4, 4.5); g.fillStyle(INK, 0.5).fillRect(2, 14, 10, 2); });
+  bake('thigh', 16, 30, () => limb(g, 8, 22, 6, 4.5));
+  bake('shin', 16, 30, () => limb(g, 8, 20, 4.5, 3.5));
+  bake('boot', 20, 14, () => {
+    g.fillStyle(INK).fillRoundedRect(0, 0, 18, 12, 4);
+    g.fillStyle(0x5a4636).fillRoundedRect(2, 2, 14, 6, 3);
   });
+  bake('hand', 12, 12, () => g.fillStyle(INK).fillCircle(6, 6, 5.5).fillStyle(0xffffff).fillCircle(6, 6, 4.2));
+  bake('pauldron', 22, 18, () => g.fillStyle(INK).fillEllipse(11, 9, 20, 16).fillStyle(0xffffff).fillEllipse(11, 9, 17, 13));
+  bake('scabbard', 40, 8, () => g.fillStyle(INK).fillRect(0, 1, 40, 6).fillStyle(0x4a2630).fillRect(1, 2, 38, 3));
   bake('cape', 40, 70, () => poly(g, 0xffffff, [26, 0, 40, 0, 34, 70, 22, 58, 10, 68, 0, 52]));
   bake('shadow', 90, 20, () => {
     for (let i = 4; i > 0; i--) g.fillStyle(0x000000, 0.14).fillEllipse(45, 10, i * 22, i * 5);

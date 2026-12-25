@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { HEIGHT, WIDTH } from './config';
 import { BattleScene } from './scenes/BattleScene';
 import { BootScene } from './scenes/BootScene';
+import { CustomizeScene } from './scenes/CustomizeScene';
 import { LoadoutScene } from './scenes/LoadoutScene';
 import { ResultScene } from './scenes/ResultScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -13,5 +14,5 @@ new Phaser.Game({
   height: HEIGHT,
   backgroundColor: '#0d1020',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  scene: [BootScene, TitleScene, LoadoutScene, BattleScene, ResultScene],
+  scene: [BootScene, TitleScene, LoadoutScene, CustomizeScene, BattleScene, ResultScene],
 });

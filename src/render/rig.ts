@@ -1,0 +1,111 @@
+import * as Phaser from 'phaser';
+import type { Appearance } from '../core/appearance';
+import type { ClassId } from '../core/types';
+import { paint } from '../textures/paint';
+import { PALETTES, type Palette } from '../textures/palettes';
+import { readyPose } from './animation';
+import { type Joints, type Point, type Pose, solve } from './skeleton';
+
+/** Off-hand position behind the main hand, for two-handed weapons. */
+const GRIP: Partial<Record<ClassId, number>> = { katana: 9, twohand: 11, halberd: 24, mage: 20 };
+/** The head canvas and the pixel on it where the neck sits. */
+const HEAD = { w: 80, h: 124, x: 40, y: 44, scale: 1.1 };
+
+export interface Rig {
+  parts: Phaser.GameObjects.Container;
+  /** Image, its base color and its untinted texture key. */
+  tinted: [Phaser.GameObjects.Image, number, string][];
+  cape: Phaser.GameObjects.Image | null;
+  weapon: Phaser.GameObjects.Image;
+  apply(pose: Pose, frame?: number): Joints;
+}
+
+/** Assembles the jointed character. Used in battle and for every portrait. */
+export function buildRig(
+  scene: Phaser.Scene, cls: ClassId, look: Appearance, palette: Palette = PALETTES[cls],
+): Rig {
+  const tinted: Rig['tinted'] = [];
+  const order: Phaser.GameObjects.Image[] = [];
+  const placers: ((j: Joints, p: Pose) => void)[] = [];
+  /** Adds a part, back to front, with its joint pivot and how it follows the skeleton. */
+  const part = (
+    key: string, tint: number, ox: number, oy: number,
+    place: (j: Joints, p: Pose) => [at: Point, rotation: number],
+    /** Heads keep their size whatever the body proportions. */
+    scale?: number,
+  ) => {
+    const img = scene.add.image(0, 0, key).setOrigin(ox, oy);
+    // paint() rather than setTint(), because Canvas ignores tints.
+    paint(img, key, tint);
+    tinted.push([img, tint, key]);
+    order.push(img);
+    placers.push((j, p) => {
+      const [at, rotation] = place(j, p);
+      img.setPosition(at.x, at.y).setRotation(rotation).setScale(scale ?? j.width, scale ?? j.height);
+    });
+    return img;
+  };
+  const shade = (color: number) => Phaser.Display.Color.ValueToColor(color).darken(28).color;
+  const headPart = (key: string, tint = 0xffffff) =>
+    part(key, tint, HEAD.x / HEAD.w, HEAD.y / HEAD.h, (j, p) => [j.neck, p.lean * 0.4 + p.head], HEAD.scale);
+  const limb = (key: string, tint: number, from: keyof Joints, to: keyof Joints) =>
+    part(key, tint, 0.5, 0.14, (j) => {
+      const [a, b] = [j[from] as Point, j[to] as Point];
+      return [a, -Math.atan2(b.x - a.x, b.y - a.y)];
+    });
+  const boot = (ankle: 'ankle' | 'ankleB', knee: 'knee' | 'kneeB', tint: number) =>
+    // Boots tip with the shin only partly, so planted feet stay flat.
+    part('boot', tint, 0.3, 0.4, (j) => [j[ankle], -Math.atan2(j[ankle].x - j[knee].x, j[ankle].y - j[knee].y) * 0.35]);
+
+  const hasCape = cls === 'sword' || cls === 'twohand' || cls === 'halberd' || cls === 'katana';
+  const cape = !hasCape ? null : part('cape', cls === 'halberd' ? palette.cloth : palette.trim, 0.8, 0,
+    (j) => [j.neck, 0], cls === 'katana' ? 0.6 : 0.95);
+  headPart(`hairback-${look.hairStyle}`, look.hairColor);
+  // Far limbs are shaded so the two sides read apart.
+  limb('upperArm', shade(palette.cloth), 'shoulderB', 'elbowB');
+  limb('thigh', 0x2b2a3c, 'hipB', 'kneeB');
+  limb('shin', 0x353449, 'kneeB', 'ankleB');
+  boot('ankleB', 'kneeB', 0x8f8f9c);
+  limb('thigh', 0x3d3b55, 'hipF', 'knee');
+  limb('shin', 0x4a4866, 'knee', 'ankle');
+  boot('ankle', 'knee', 0xffffff);
+  if (cls === 'katana') part('scabbard', 0xffffff, 0.8, 0.5, (j) => [j.hip, -0.25]);
+  part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
+  part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
+  // The skirt hangs from the hips and sways with the legs.
+  part(`skirt-${cls}`, cls === 'twohand' || cls === 'halberd' ? palette.trim : palette.cloth, 0.5, 0.05,
+    (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25]);
+  headPart('face', look.skin);
+  headPart(`marking-${look.marking}`);
+  headPart(`eye-${look.eyeShape}`);
+  headPart(`iris-${look.eyeShape}`, look.eyeColor);
+  headPart(`hair-${look.hairStyle}`, look.hairColor);
+  // Headwear goes over hair so every style fits under every hat.
+  headPart(`hat-${cls}`, palette.cloth);
+  headPart(`hattrim-${cls}`, palette.trim);
+  limb('forearm', shade(palette.cloth), 'elbowB', 'handB');
+  part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
+  const weapon = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
+  tinted.push([weapon, 0xffffff, `wpn-${cls}`]);
+  order.push(weapon);
+  // Position and angle only: scenes set the weapon's scale.
+  placers.push((j, p) => weapon.setPosition(j.hand.x, j.hand.y).setRotation(p.blade));
+  limb('upperArm', palette.cloth, 'shoulder', 'elbow');
+  if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
+  limb('forearm', palette.cloth, 'elbow', 'hand');
+  part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
+
+  const parts = scene.add.container(0, 0, order);
+  const apply = (pose: Pose, frame = 0): Joints => {
+    const grip = cls === 'marksman' ? (pose.pull > 0.05 ? 4 + pose.pull * 15 : null) : (GRIP[cls] ?? null);
+    // Punches need both arms free.
+    const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4;
+    const joints = solve(pose, look, free ? null : grip);
+    for (const place of placers) place(joints, pose);
+    // The cape streams back as the body leans into a run or lunge.
+    if (cape) cape.rotation = 0.12 + Math.max(0, pose.lean) * 1.6 + Math.sin(frame / 12) * 0.07;
+    return joints;
+  };
+  apply(readyPose(cls));
+  return { parts, tinted, cape, weapon, apply };
+}

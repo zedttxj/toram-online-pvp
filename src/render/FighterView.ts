@@ -1,46 +1,14 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
 import type { Fighter } from '../core/Fighter';
-import type { ClassId } from '../core/types';
+import { lookFor } from '../core/session';
 import { inked, isWebGL, paint } from '../textures/paint';
 import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
-import { RIG_H, RIG_W } from '../textures/proceduralTextures';
-import { katanaPose } from './katanaPose';
+import { Animator } from './animation';
+import { buildRig, type Rig } from './rig';
+import type { Pose } from './skeleton';
+import { WeaponTrail } from './weaponTrail';
 import { CLASS_FX, skillFx, themeFor } from '../data/fx';
-
-interface Rig {
-  parts: Phaser.GameObjects.Container;
-  /** Image, its base color and its untinted texture key. */
-  tinted: [Phaser.GameObjects.Image, number, string][];
-  legs: Phaser.GameObjects.Image[];
-  cape: Phaser.GameObjects.Image | null;
-  weapon: Phaser.GameObjects.Image;
-}
-
-/** Assembles the layered character. Also used for menu portraits. */
-export function buildRig(scene: Phaser.Scene, cls: ClassId, palette: Palette = PALETTES[cls]): Rig {
-  const tinted: Rig['tinted'] = [];
-  const layer = (key: string, tint: number) => {
-    const img = scene.add.image(0, 0, key).setOrigin(0.5, 1).setDisplaySize(RIG_W, RIG_H);
-    tinted.push([img, tint, key]);
-    return paint(img, key, tint);
-  };
-  const legs = [-7, 7].map((x) => scene.add.image(x, -40, 'leg').setOrigin(0.5, 0));
-  legs.forEach((l) => tinted.push([l, 0xffffff, 'leg']));
-  const capeColor: Partial<Record<ClassId, number>> = { sword: palette.trim, twohand: palette.trim, halberd: palette.cloth, katana: palette.trim };
-  const color = capeColor[cls];
-  const cape = color === undefined ? null : paint(scene.add.image(-2, -74, 'cape').setOrigin(0.8, 0), 'cape', color);
-  if (cape && color !== undefined) {
-    // The katana wears a short ribbon rather than a full cape.
-    if (cls === 'katana') cape.setScale(0.8, 0.5);
-    tinted.push([cape, color, 'cape']);
-  }
-  const body = [layer(`cloth-${cls}`, palette.cloth), layer(`base-${cls}`, 0xffffff), layer(`trim-${cls}`, palette.trim), layer(`hair-${cls}`, palette.hair)];
-  const weapon = scene.add.image(12, -54, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
-  tinted.push([weapon, 0xffffff, `wpn-${cls}`]);
-  const parts = scene.add.container(0, 0, [...(cape ? [cape] : []), ...legs, ...body, weapon]);
-  return { parts, tinted, legs, cape, weapon };
-}
 
 export class FighterView {
   private readonly root: Phaser.GameObjects.Container;
@@ -48,6 +16,11 @@ export class FighterView {
   private readonly aura: Phaser.GameObjects.Graphics;
   private readonly rig: Rig;
   private lastX: number;
+  private readonly animator: Animator;
+  private readonly ribbon: WeaponTrail | null;
+  private pose!: Pose;
+  private lastTime = 0;
+  private fall = 0;
   private lastGhost = -1;
   private flashUntil = -1;
   private frame = 0;
@@ -61,7 +34,11 @@ export class FighterView {
     this.lastX = fighter.x;
     this.shadow = scene.add.image(fighter.x, FLOOR_Y + 2, 'shadow').setDepth(8);
     this.aura = scene.add.graphics();
-    this.rig = buildRig(scene, id, palette);
+    this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette);
+    this.animator = new Animator(id);
+    // Bows, staves and fists don't cut, so they get no ribbon.
+    const reach = this.rig.weapon.width;
+    this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
     this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.rig.parts]).setDepth(10);
 
     const theme = themeFor(id, fighter.id);
@@ -85,11 +62,10 @@ export class FighterView {
 
   /** A fading copy of the current pose, left where the fighter stood. */
   private ghost(f: Fighter, x: number, color: number, alpha: number): void {
-    const copy = buildRig(this.scene, f.def.id);
-    copy.weapon.rotation = this.rig.weapon.rotation;
-    copy.legs.forEach((leg, i) => (leg.rotation = this.rig.legs[i].rotation));
+    const copy = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id));
+    copy.apply(this.pose, this.frame);
     for (const [img, , key] of copy.tinted) paint(img, key, color, true);
-    copy.parts.setPosition(x + this.rig.parts.x * f.facing, f.y + this.rig.parts.y).setScale(f.facing, 1).setAlpha(alpha).setDepth(9);
+    copy.parts.setPosition(x, f.y).setScale(f.facing, 1).setAlpha(alpha).setDepth(9);
     this.scene.tweens.add({ targets: copy.parts, alpha: 0, duration: 230, onComplete: () => copy.parts.destroy(true) });
   }
 
@@ -134,7 +110,6 @@ export class FighterView {
 
   sync(f: Fighter, frame: number): void {
     const previousX = this.lastX;
-    const moving = Math.abs(f.x - previousX) > 0.6 && f.grounded;
     this.lastX = f.x;
     this.frame = frame;
     this.root.setPosition(f.x, f.y);
@@ -142,32 +117,45 @@ export class FighterView {
     const air = Phaser.Math.Clamp((FLOOR_Y - f.y) / 150, 0, 1);
     this.shadow.setPosition(f.x, FLOOR_Y + 2).setScale(1 - air * 0.5).setAlpha(1 - air * 0.5);
 
-    let angle = -0.55;
-    let lean = 0;
+    // Wall-clock frames, so the knockout still plays after the match stops ticking.
+    const now = (this.scene.time.now * 60) / 1000;
+    const dt = this.lastTime ? Math.min(4, now - this.lastTime) : 1;
+    this.lastTime = now;
     const a = f.action;
-    if (a) {
-      // Wind up, swing through, then settle.
-      if (a.frame < a.def.startup) { angle = -2.1; lean = -5; }
-      else if (a.frame < a.def.startup + a.def.active) { angle = 0.15; lean = 8; }
-      else { angle = 0.8; lean = 3; }
-    } else if (f.autoSwing > 0) { angle = 0.2; lean = 5; }
-    else if (f.blocking) angle = -1.57;
+    const { pose, cutting } = this.animator.update({
+      cls: f.def.id,
+      moved: f.x - previousX,
+      grounded: f.grounded,
+      vy: f.vy,
+      attack: a && {
+        ...a.def,
+        frame: a.frame,
+        style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
+      },
+      autoSwing: f.autoSwing,
+      blocking: f.blocking,
+      dodging: f.dodge > 0,
+      stunned: f.stun > 0,
+      dead: f.hp <= 0,
+    }, dt);
+    this.pose = pose;
     const { rig } = this;
-    const katana = f.def.id === 'katana' ? katanaPose(f) : null;
-    rig.weapon.rotation = katana?.blade ?? angle;
-    rig.parts.x = katana?.lean ?? lean;
-    rig.parts.y = (katana?.drop ?? 0) + (!moving && !a ? Math.sin(frame / 22 + f.id) * 1.5 : 0);
-    const step = moving ? Math.sin(frame / 4) * 0.55 : 0;
-    rig.legs[0].rotation = step;
-    rig.legs[1].rotation = -step;
-    if (rig.cape) rig.cape.rotation = (moving || f.dodge > 0 ? 0.55 : 0.08) + Math.sin(frame / 14) * 0.07;
+    const joints = rig.apply(pose, now);
+    // Support skills deal no damage and shouldn't leave a ribbon.
+    const slicing = cutting && (!a || a.def.damage > 0);
+    this.ribbon?.update(
+      slicing ? { x: f.x + joints.hand.x * f.facing, y: f.y + joints.hand.y, angle: f.facing > 0 ? pose.blade : Math.PI - pose.blade } : null,
+      now, themeFor(f.def.id, f.id, a?.def.id ?? null).edge,
+    );
 
     const wash = f.stun > 0 ? 0xff8888 : f.poison ? 0x99ff88 : null;
     const flashing = frame < this.flashUntil;
     for (const [img, tint, key] of rig.tinted) paint(img, key, flashing ? 0xffffff : (wash ?? tint), flashing);
     this.attackFx(f, frame, previousX);
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
-    this.root.angle = f.hp <= 0 ? -85 * f.facing : 0;
+    // Topple over instead of snapping flat.
+    this.fall = f.hp <= 0 ? Math.min(1, this.fall + dt / 28) : 0;
+    this.root.angle = -85 * f.facing * this.fall * this.fall;
 
     const g = this.aura.clear();
     if (f.deflecting) g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, -58, 64);

@@ -2,7 +2,8 @@ import * as Phaser from 'phaser';
 import { FLOOR_Y, WIDTH } from '../config';
 import { session } from '../core/session';
 import { CLASS_IDS } from '../data/classes';
-import { buildRig } from '../render/FighterView';
+import { CLASS_LOOKS } from '../core/appearance';
+import { buildRig } from '../render/rig';
 import { addArena } from '../textures/backdrops';
 import { bevel, FONT } from '../ui/widgets';
 
@@ -21,8 +22,8 @@ export class TitleScene extends Phaser.Scene {
     CLASS_IDS.forEach((id, i) => {
       const x = 102 + i * 162;
       this.add.image(x, FLOOR_Y + 2, 'shadow');
-      const rig = buildRig(this, id);
-      rig.weapon.setRotation(-0.5).setScale(0.85);
+      const rig = buildRig(this, id, CLASS_LOOKS[id]);
+      rig.weapon.setScale(0.85);
       rig.parts.setPosition(x, FLOOR_Y);
     });
     bevel(g, WIDTH / 2 - 170, 620, 340, 58, 0x9a5a22, 0.95, 0xffe3a0, 1, 18);
