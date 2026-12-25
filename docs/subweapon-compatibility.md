@@ -20,7 +20,7 @@ Rules live in `src/data/compatibility.ts`. They follow the table in issue #15.
 
 The project has only knuckles, arrows, daggers and Dual Sword. Toram's other sub
 equipment (shields and so on) is not modelled. A class with no compatible
-sub-weapon gets `none`: no sub skill, no MP Recovery toggle, unmodified autos.
+sub-weapon gets `none`: no sub skill, no Knife Combat, unmodified autos.
 
 ## Verification status
 

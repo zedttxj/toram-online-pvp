@@ -3,7 +3,7 @@ export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'none';
 export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
 /** A press of hotbar slot 0-9. */
 export type SlotAction = `slot${number}`;
-export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | SlotAction;
+export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | 'auto' | SlotAction;
 
 /** Equipment data hooks (stubbed: nothing equips these yet). */
 export interface GuardModifiers {
@@ -61,8 +61,8 @@ export interface SubDef {
   autoSwingFrames?: number;
   /** Scales MP recovered by an auto attack that lands. */
   amprMultiplier?: number;
-  /** L toggles MP Recovery. */
-  mpRecovery?: boolean;
+  /** L enters Knife Combat, which changes the auto attack. */
+  knifeCombat?: boolean;
 }
 
 export interface DeflectWindow {

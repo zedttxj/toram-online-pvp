@@ -1,3 +1,4 @@
+import { KNIFE_COMBAT } from '../data/ampr';
 import { CLASSES } from '../data/classes';
 import { COMPATIBLE_SUBS } from '../data/compatibility';
 import { SKILLS, SUPPORT_SKILLS } from '../data/skills';
@@ -35,7 +36,8 @@ export function skillPool(cls: ClassId, sub: SubId): string[] {
 
 /** The combat hotbar: skills only, padded with empty slots. */
 export function hotbar(cls: ClassId, sub: SubId): (string | null)[] {
-  const pool = skillPool(cls, sub);
+  // Knife Combat is a mode, so it sits on the hotbar but never in a combo.
+  const pool = [...skillPool(cls, sub), ...(SUBS[sub].knifeCombat ? [KNIFE_COMBAT] : [])];
   return Array.from({ length: HOTBAR_SIZE }, (_, i) => pool[i] ?? null);
 }
 

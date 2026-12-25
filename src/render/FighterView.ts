@@ -13,6 +13,7 @@ import { drawStars } from './stars';
 import type { Point, Pose } from './skeleton';
 import { WeaponTrail } from './weaponTrail';
 import { CLASS_FX, skillFx, themeFor } from '../data/fx';
+import { KNIFE_FLURRY } from '../data/ampr';
 import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import type { SubId } from '../core/types';
 
@@ -31,6 +32,8 @@ export class FighterView {
   private readonly stars: Phaser.GameObjects.Graphics;
   private readonly ribbon: WeaponTrail | null;
   private readonly ribbonB: WeaponTrail | null;
+  /** Short trails for the daggers in each hand. */
+  private readonly knives: [WeaponTrail, WeaponTrail] | null;
   private readonly dual: boolean;
   private readonly sub: SubId;
   private readonly visual: SubVisual | null;
@@ -61,6 +64,7 @@ export class FighterView {
     const reach = this.rig.weapon.width;
     this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
     this.ribbonB = this.dual ? new WeaponTrail(scene, reach * 0.3, reach * 0.86) : null;
+    this.knives = SUBS[this.sub].knifeCombat ? [new WeaponTrail(scene, 6, 26), new WeaponTrail(scene, 6, 26)] : null;
     this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.rig.parts]).setDepth(10);
     this.stars = scene.add.graphics();
     this.root.add(this.stars);
@@ -221,6 +225,11 @@ export class FighterView {
     };
     this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
     this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
+    // The daggers lie along the forearms, not at the main weapon's angle.
+    const stabbing = cutting && a?.def.id === KNIFE_FLURRY;
+    const along = (hand: Point, elbow: Point) => tip(hand, Math.atan2(hand.y - elbow.y, hand.x - elbow.x));
+    this.knives?.[0].update(stabbing ? along(joints.hand, joints.elbow) : null, now, color);
+    this.knives?.[1].update(stabbing ? along(joints.handB, joints.elbowB) : null, now, color);
     this.place(pose);
 
     const wash = f.stun > 0 ? 0xff8888 : f.poison ? 0x99ff88 : null;
@@ -244,6 +253,6 @@ export class FighterView {
     if (f.action?.mods.invincible) g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
     if (f.buffs.speedFrames > 0) g.fillStyle(0x66ffcc, 0.35).fillEllipse(0, 0, 70, 14);
     if (f.buffs.mpFrames > 0) g.lineStyle(2, 0x4aa8ff, 0.5 + Math.sin(frame / 8) * 0.3).strokeCircle(0, -112, 9);
-    if (f.recoveryMode) g.lineStyle(2, 0x7de0ff, 0.7).strokeEllipse(0, 0, 80, 18);
+    if (f.knife) g.lineStyle(2, 0x7de0ff, 0.7).strokeEllipse(0, 0, 80, 18);
   }
 }

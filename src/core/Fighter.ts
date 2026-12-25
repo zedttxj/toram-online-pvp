@@ -48,7 +48,8 @@ export class Fighter {
   guardFlash = 0;
   blocking = false;
   chainOn = true;
-  recoveryMode = false;
+  /** Knife Combat: auto attacks are flurries until another skill is used. */
+  knife = false;
   action: ActiveSkill | null = null;
   queue: { slot: ComboSlot; index: number; combo: Combo }[] = [];
   buffer: { action: Exclude<Action, 'toggleChain'>; ttl: number } | null = null;
@@ -73,7 +74,6 @@ export class Fighter {
     this.hp = this.def.hp;
     this.mp = this.def.mp;
     this.shield = this.shieldMax;
-    this.recoveryMode = loadout.sub === 'daggers';
   }
 
   get shieldDef(): ShieldDef | null {

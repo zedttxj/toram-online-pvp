@@ -23,6 +23,13 @@ export type SubVisual =
   };
 
 const VISUALS: Partial<Record<SubId, SubVisual>> = {
+  daggers: {
+    kind: 'drawn',
+    texture: 'sub-dagger',
+    drawFor: ['knife_flurry'],
+    rest: [{ x: -4, y: 27, rotation: 1.75 }, { x: -12, y: 25, rotation: 2.0 }],
+    weaponRest: { x: 13, y: -9, rotation: 2.2 },
+  },
   dualsword: { kind: 'dual' },
   knuckles: {
     kind: 'drawn',

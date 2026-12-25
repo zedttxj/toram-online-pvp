@@ -189,6 +189,14 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xd9b23a).fillCircle(16, 4, 1.6).fillCircle(17, 8, 1.6).fillCircle(16, 12, 1.6);
   });
 
+  // Dagger, pointing right, with the grip at the middle so it sits in the fist.
+  bake('sub-dagger', 40, 10, () => {
+    g.fillStyle(INK).fillRect(11, 2, 12, 6).fillRect(21, 0, 5, 10).fillTriangle(25, 1, 40, 5, 25, 9);
+    g.fillStyle(0x6a4428).fillRect(13, 3, 9, 4);
+    g.fillStyle(0xd9b23a).fillRect(22, 1, 3, 8);
+    g.fillStyle(0xdfe7f2).fillTriangle(26, 3, 37, 5, 26, 7);
+  });
+
   // Weapons point right; the grip is at the left end.
   bake('wpn-katana', 96, 20, () => {
     g.fillStyle(0x3b2030).fillRect(0, 8, 20, 6);
