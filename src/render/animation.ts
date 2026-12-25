@@ -1,6 +1,7 @@
 /** Turns a fighter's state into a smoothly blended pose. Cosmetic only: no Phaser, no combat rules. */
 import type { ClassId } from '../core/types';
 import type { FxStyle } from '../data/fx';
+import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
 
 export interface AnimState {
@@ -13,7 +14,7 @@ export interface AnimState {
   autoSwing: number;
   blocking: boolean;
   dodging: boolean;
-  stunned: boolean;
+  reaction: Reaction | null;
   dead: boolean;
 }
 
@@ -102,6 +103,8 @@ export interface Target {
   snap: number;
   /** True while the weapon should leave a trail. */
   cutting: boolean;
+  /** 0 standing, 1 flat on the back. */
+  tilt?: number;
 }
 
 function attackTarget(cls: ClassId, a: NonNullable<AnimState['attack']>, ready: Pose): Target {
@@ -152,11 +155,14 @@ export class Animator {
     const ready = readyPose(s.cls);
     const key = (k: Keys, snap = 0.3): Target => ({ pose: { ...ready, ...k }, snap, cutting: false });
     if (s.dead) return key({ lean: -0.35, head: -0.4, shoulder: -0.5, elbow: 0.3, shoulderB: -0.8, blade: 1.4, kneeF: 0.9, kneeB: 0.6 }, 0.15);
-    if (s.stunned) {
-      const sway = Math.sin(this.clock / 9) * 0.1;
-      return key({ lean: -0.2 + sway, head: -0.3 + sway, shoulder: 0.1, elbow: 0.2, shoulderB: -0.2, elbowB: 0.3, blade: 1.2 });
-    }
+    // One animation at a time: knockout, then tumble and stun, then actions, then flinch.
+    const react = (r: Reaction): Target => {
+      const { keys, tilt, snap } = reactionFrame(r, s.cls, ready);
+      return { pose: { ...ready, ...keys }, tilt, snap, cutting: false };
+    };
+    if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
     if (s.attack) return attackTarget(s.cls, s.attack, ready);
+    if (s.reaction && s.attack === null && s.autoSwing === 0 && s.grounded && !s.dodging && !s.blocking && Math.abs(s.moved) <= 0.3 * dt) return react(s.reaction);
     if (s.autoSwing > 0) {
       const [windup, strike] = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'katana', s.cls)[
         this.swingCount % (s.cls === 'marksman' || s.cls === 'mage' ? 1 : 2)];

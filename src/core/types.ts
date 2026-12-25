@@ -150,7 +150,7 @@ export type GameEvent =
   | { type: 'buff'; x: number; y: number; src: FxSource }
   | { type: 'block'; x: number; y: number; target: 0 | 1; dir: 1 | -1 }
   | { type: 'guard'; x: number; y: number; target: 0 | 1 }
-  | { type: 'break'; x: number; y: number; kind: 'shield' | 'armor' | 'posture' }
+  | { type: 'break'; x: number; y: number; kind: 'shield' | 'armor' | 'posture'; target: 0 | 1 }
   | { type: 'deflect'; x: number; y: number; src: FxSource }
   | { type: 'shake'; power: number }
   | { type: 'flash' }

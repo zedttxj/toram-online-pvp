@@ -6,7 +6,9 @@ import {
 import { lookFor, saveLook, session } from '../core/session';
 import { CLASS_FX } from '../data/fx';
 import { Animator, type AnimState } from '../render/animation';
+import { ReactionTracker, TIMING } from '../render/reactions';
 import { buildRig, type Rig } from '../render/rig';
+import { drawStars } from '../render/stars';
 import { addArena } from '../textures/backdrops';
 import { button, label, panel } from '../ui/widgets';
 
@@ -17,6 +19,10 @@ export class CustomizeScene extends Phaser.Scene {
   private rig!: Rig;
   private animator!: Animator;
   private frame = 0;
+  private stars!: Phaser.GameObjects.Graphics;
+  private reactions = new ReactionTracker();
+  /** Frames left of the reaction being previewed. */
+  private demo = 0;
 
   constructor() {
     super('Customize');
@@ -24,6 +30,8 @@ export class CustomizeScene extends Phaser.Scene {
 
   create(): void {
     this.frame = 0;
+    this.demo = 0;
+    this.reactions = new ReactionTracker();
     this.animator = new Animator(session.player.cls);
     addArena(this, session.theme);
     this.ui = this.add.container(0, 0).setDepth(60);
@@ -39,14 +47,34 @@ export class CustomizeScene extends Phaser.Scene {
     this.frame += dt;
     const phase = Math.floor(this.frame / 110) % 4;
     const t = this.frame % 110;
+    this.demo = Math.max(0, this.demo - dt);
+    const reaction = this.reactions.update({ stun: Math.ceil(this.demo), busy: false }, dt);
+    const idle = this.demo > 0 || reaction !== null;
     const state: AnimState = {
       cls: session.player.cls, moved: phase === 1 ? 4.5 * dt : 0, grounded: phase !== 3 || t > 60, vy: t < 30 ? -1 : 1,
       attack: phase === 2 && t > 20 && t < 80
         ? { id: 'preview', style: CLASS_FX[session.player.cls].auto, frame: t - 20, startup: 16, active: 24, recovery: 20, hits: 2 }
         : null,
-      autoSwing: 0, blocking: false, dodging: false, stunned: false, dead: false,
+      autoSwing: 0, blocking: false, dodging: false, dead: false, reaction,
     };
-    this.rig.apply(this.animator.update(state, dt).pose, this.frame);
+    if (idle) Object.assign(state, { moved: 0, grounded: true, attack: null });
+    const { pose, tilt = 0 } = this.animator.update(state, dt);
+    const joints = this.rig.apply(pose, this.frame);
+    // Shrink and recentre while lying down, so the body stays inside its panel.
+    const scale = 2.6 - tilt;
+    for (const layer of [this.rig.parts, this.stars]) {
+      layer.setPosition(150 + 135 * tilt, 560).setScale(scale).setAngle(-85 * tilt);
+    }
+    this.stars.clear();
+    if (reaction?.kind === 'stun') drawStars(this.stars, joints.neck, this.frame);
+  }
+
+  /** Plays a reaction at the lengths the animation issue asks for. */
+  private preview(kind: 'flinch' | 'stun' | 'tumble'): void {
+    this.reactions = new ReactionTracker();
+    this.demo = { flinch: 0, stun: 300, tumble: TIMING.fall + 180 + TIMING.rise }[kind];
+    if (kind === 'flinch') this.reactions.hit();
+    if (kind === 'tumble') this.reactions.knockDown();
   }
 
   private draw(): void {
@@ -63,7 +91,10 @@ export class CustomizeScene extends Phaser.Scene {
     panel(this, this.ui, 12, 72, 340, 680);
     this.rig = buildRig(this, cls, look);
     this.rig.parts.setPosition(150, 560).setScale(2.6);
-    this.ui.add(this.rig.parts);
+    this.stars = this.add.graphics();
+    this.ui.add([this.rig.parts, this.stars]);
+    (['flinch', 'stun', 'tumble'] as const).forEach((kind, i) =>
+      button(this, this.ui, 72 + i * 110, 718, 100, 46, title(kind), () => this.preview(kind)));
 
     panel(this, this.ui, 364, 72, 648, 680);
     const row = (i: number, name: string) => {

@@ -5,7 +5,9 @@ import { lookFor } from '../core/session';
 import { inked, isWebGL, paint } from '../textures/paint';
 import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
 import { Animator } from './animation';
+import { ReactionTracker } from './reactions';
 import { buildRig, type Rig } from './rig';
+import { drawStars } from './stars';
 import type { Pose } from './skeleton';
 import { WeaponTrail } from './weaponTrail';
 import { CLASS_FX, skillFx, themeFor } from '../data/fx';
@@ -17,6 +19,8 @@ export class FighterView {
   private readonly rig: Rig;
   private lastX: number;
   private readonly animator: Animator;
+  private readonly reactions = new ReactionTracker();
+  private readonly stars: Phaser.GameObjects.Graphics;
   private readonly ribbon: WeaponTrail | null;
   private pose!: Pose;
   private lastTime = 0;
@@ -40,6 +44,8 @@ export class FighterView {
     const reach = this.rig.weapon.width;
     this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
     this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.rig.parts]).setDepth(10);
+    this.stars = scene.add.graphics();
+    this.root.add(this.stars);
 
     const theme = themeFor(id, fighter.id);
     this.rig.weapon.enableFilters();
@@ -53,6 +59,11 @@ export class FighterView {
       tint: isWebGL(scene) ? theme.edge : 0xffffff,
     }).setDepth(9);
     this.trail.startFollow(this.root, 0, -14);
+  }
+
+  /** Combat events that start a reaction animation. */
+  react(event: 'hit' | 'knockDown'): void {
+    this.reactions[event]();
   }
 
   /** Brief white silhouette on a strong hit. */
@@ -122,9 +133,14 @@ export class FighterView {
     const dt = this.lastTime ? Math.min(4, now - this.lastTime) : 1;
     this.lastTime = now;
     const a = f.action;
-    const { pose, cutting } = this.animator.update({
+    const moved = f.x - previousX;
+    const reaction = this.reactions.update({
+      stun: f.stun,
+      busy: !!a || f.autoSwing > 0 || f.dodge > 0 || f.blocking || !f.grounded || Math.abs(moved) > 0.3 * dt,
+    }, dt);
+    const { pose, cutting, tilt = 0 } = this.animator.update({
       cls: f.def.id,
-      moved: f.x - previousX,
+      moved: f.stun > 0 ? 0 : moved,
       grounded: f.grounded,
       vy: f.vy,
       attack: a && {
@@ -132,10 +148,10 @@ export class FighterView {
         frame: a.frame,
         style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
       },
-      autoSwing: f.autoSwing,
+      autoSwing: f.stun > 0 ? 0 : f.autoSwing,
       blocking: f.blocking,
       dodging: f.dodge > 0,
-      stunned: f.stun > 0,
+      reaction,
       dead: f.hp <= 0,
     }, dt);
     this.pose = pose;
@@ -155,7 +171,12 @@ export class FighterView {
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     // Topple over instead of snapping flat.
     this.fall = f.hp <= 0 ? Math.min(1, this.fall + dt / 28) : 0;
-    this.root.angle = -85 * f.facing * this.fall * this.fall;
+    const lying = f.hp <= 0 ? this.fall * this.fall : tilt;
+    this.root.angle = -85 * f.facing * lying;
+    // Rest the back on the floor rather than sinking into it.
+    this.root.y = f.y - 9 * lying;
+    this.stars.clear();
+    if (reaction?.kind === 'stun' && f.hp > 0) drawStars(this.stars, joints.neck, now);
 
     const g = this.aura.clear();
     if (f.deflecting) g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, -58, 64);
