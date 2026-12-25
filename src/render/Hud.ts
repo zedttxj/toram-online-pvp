@@ -27,7 +27,7 @@ export class Hud {
     const text = (x: number, y: number, side: number, value = '') =>
       scene.add.text(x, y, value, style).setOrigin(side, 0).setDepth(57);
     match.fighters.forEach((f, i) =>
-      text(i === 0 ? 24 : WIDTH - 24, 9, i, `${i === 0 ? 'P1' : 'AI'}  ${f.def.name}`).setColor('#ffd98a'));
+      text(i === 0 ? 24 : WIDTH - 24, 9, i, `${i === 0 ? 'P1' : f.dummy ? 'DUMMY' : 'AI'}  ${f.def.name}`).setColor('#ffd98a'));
     this.stats = match.fighters.map((_, i) => text(i === 0 ? 24 : WIDTH - 24, 87, i));
     this.state = match.fighters.map((_, i) => text(i === 0 ? 24 : WIDTH - 24, 105, i).setColor('#b9b3d6'));
     this.chips = match.fighters.map((_, i) =>
@@ -38,8 +38,8 @@ export class Hud {
   update(match: Match): void {
     this.g.clear();
     bevel(this.g, WIDTH / 2 - 36, 16, 72, 52, 0x141226, 0.9, GOLD, 0.9, 18);
-    match.fighters.forEach((f, i) => this.drawSide(f, i));
-    this.clock.setText(String(Math.ceil(match.timeLeft / FPS)));
+    match.fighters.forEach((f, i) => this.drawSide(match, f, i));
+    this.clock.setText(match.rules.competitive ? String(Math.ceil(match.timeLeft / FPS)) : '∞');
   }
 
   private chipX(side: number, slot: number): number {
@@ -57,7 +57,7 @@ export class Hud {
     this.g.fillStyle(color).fillPoints(pts, true);
   }
 
-  private drawSide(f: Fighter, i: number): void {
+  private drawSide(match: Match, f: Fighter, i: number): void {
     bevel(this.g, i === 0 ? 10 : WIDTH - 10 - PANEL_W, 4, PANEL_W, 122, 0x141226, 0.82, GOLD, 0.55, 14);
     this.ghost[i] = f.hp >= this.ghost[i] ? f.hp : Math.max(f.hp, this.ghost[i] - f.def.hp * 0.004);
     this.bar(i, 29, 20, 1, 0x35304d);
@@ -67,18 +67,18 @@ export class Hud {
     this.bar(i, 54, 10, f.mp / f.def.mp, 0x4a93ff);
     this.bar(i, 68, 7, 1, 0x282544);
     if (f.shieldDef) this.bar(i, 68, 7, f.shield / f.shieldMax, 0x9fe4ff);
-    else if (f.def.autoGuard) this.bar(i, 68, 7, f.armorBroken ? 0 : 1, 0x4f9a72);
+    else if (f.def.autoGuard && !f.dummy) this.bar(i, 68, 7, f.armorBroken ? 0 : 1, 0x4f9a72);
     this.bar(i, 79, 5, 1, 0x282544);
     this.bar(i, 79, 5, f.posture / 100, 0xffa23c);
 
-    const guard = f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
-    this.stats[i].setText(`HP ${Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
+    const guard = f.dummy ? 'No guard' : f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
+    this.stats[i].setText(`HP ${f.dummy?.infiniteHealth ? '∞' : Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
     const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', f.knife ? 'Knife Combat' : '', f.armorBroken ? 'Armor Break' : ''];
     if (f.def.id === 'katana') {
       flags.push(`Garyou ${f.stacks}/${MAX_STACKS}`);
       if (f.ransei.frames) flags.push(`Ransei x${f.ransei.stacks} ${Math.ceil(f.ransei.frames / FPS)}s`);
     }
-    this.state[i].setText(`${flags.filter(Boolean).join(' · ')}   Dmg ${Math.round(f.damageDealt)}  Def ${f.deflects}  Wins ${session.wins[i]}`);
+    this.state[i].setText(`${flags.filter(Boolean).join(' · ')}   Dmg ${Math.round(f.damageDealt)}  Def ${f.deflects}${match.rules.competitive ? `  Wins ${session.wins[i]}` : ''}`);
     this.drawCombo(f, i);
   }
 

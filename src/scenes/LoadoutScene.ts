@@ -29,6 +29,9 @@ export class LoadoutScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-ENTER', () => {
       if (!this.modalOpen) this.scene.start('Battle');
     });
+    this.input.keyboard!.on('keydown-P', () => {
+      if (!this.modalOpen) this.scene.start('Practice');
+    });
   }
 
   private draw(): void {
@@ -76,7 +79,8 @@ export class LoadoutScene extends Phaser.Scene {
       openSkillsModal(this, session.player, this.closeModal);
     });
     button(this, this.ui, 428, 708, 260, 54, 'Combo Manager', () => this.openCombos());
-    button(this, this.ui, 806, 708, 408, 64, 'FIGHT  (Enter)', () => this.scene.start('Battle'), { primary: true, fontSize: 28 });
+    button(this, this.ui, 684, 708, 220, 54, 'Practice  (P)', () => this.scene.start('Practice'));
+    button(this, this.ui, 908, 708, 200, 64, 'FIGHT  (Enter)', () => this.scene.start('Battle'), { primary: true, fontSize: 22 });
   }
 
   private subRow(current: Loadout, y: number, who: 'player' | 'opponent'): void {

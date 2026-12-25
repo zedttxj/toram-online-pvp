@@ -167,9 +167,9 @@ export interface FxSource {
 }
 
 export type GameEvent =
-  | { type: 'tag'; x: number; y: number; text: string; color: string }
+  | { type: 'tag'; amount?: number; x: number; y: number; text: string; color: string }
   | { type: 'slash'; x: number; y: number; facing: number; range: number; color: number; src: FxSource; hit: number }
-  | { type: 'hit'; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1; dir: 1 | -1 }
+  | { type: 'hit'; amount: number; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1; dir: 1 | -1 }
   | { type: 'cast'; x: number; y: number; src: FxSource; dir: 1 | -1 }
   | { type: 'buff'; x: number; y: number; src: FxSource }
   | { type: 'block'; x: number; y: number; target: 0 | 1; dir: 1 | -1 }
@@ -179,3 +179,17 @@ export type GameEvent =
   | { type: 'shake'; power: number }
   | { type: 'flash' }
   | { type: 'blink'; x: number; y: number; src: FxSource };
+
+/** A stationary training target: it never attacks, blocks, dodges or auto-guards. */
+export interface DummyConfig {
+  /** Hits deal their damage, but HP never goes down. */
+  infiniteHealth: boolean;
+}
+
+/** What a match enforces beyond the combat itself. */
+export interface MatchRules {
+  /** Ends on the round timer or a knockout. */
+  competitive: boolean;
+  /** Turns the second fighter into a training dummy. */
+  dummy?: DummyConfig;
+}
