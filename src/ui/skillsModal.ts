@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { hasPoisonSynergy, skillPool } from '../core/loadout';
+import { canOpenCombo, hasPoisonSynergy, skillPool } from '../core/loadout';
 import type { Loadout } from '../core/types';
 import { CLASSES } from '../data/classes';
 import { SKILLS } from '../data/skills';
@@ -21,6 +21,7 @@ export function openSkillsModal(scene: Phaser.Scene, loadout: Loadout, onClose: 
         s.damage ? `dmg ${s.damage}x${s.projectile?.count ?? s.hits}` : 'support',
         s.deflect ? `DEFLECT f${s.deflect.from + 1}-${s.deflect.to}` : '',
         s.teleportAt !== undefined ? `TELEPORT f${s.teleportAt}` : '',
+        canOpenCombo(id) ? '' : 'NOT A COMBO OPENER',
       ].filter(Boolean).join(' | ');
       line(`${s.name}  [${notes}]\n  ${s.desc}`);
     }

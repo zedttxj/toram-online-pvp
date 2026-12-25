@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { canEquip, changeKit, MAX_COMBOS } from '../core/loadout';
+import { canEquip, changeKit, MAX_COMBOS, openerBlocked } from '../core/loadout';
 import { lookFor, session } from '../core/session';
 import type { Loadout } from '../core/types';
 import { CLASSES, CLASS_IDS } from '../data/classes';
@@ -92,10 +92,10 @@ export class LoadoutScene extends Phaser.Scene {
       const x = 264 + (c % 2) * 496;
       const y = 522 + Math.floor(c / 2) * 54;
       const text = combo
-        ? `${combo.enabled ? 'ON' : 'OFF'}: ` + combo.slots.map((slot, i) =>
+        ? `${openerBlocked(combo) ? "BLOCKED (can't open)" : combo.enabled ? 'ON' : 'OFF'}: ` + combo.slots.map((slot, i) =>
           SKILLS[slot.skill].name + (i > 0 && slot.tag !== 'none' ? ` [${TAGS[slot.tag].label}]` : '')).join(' → ')
         : 'empty';
-      button(this, this.ui, x, y, 484, 48, text, () => this.openCombos(), { fontSize: 13, selected: combo?.enabled });
+      button(this, this.ui, x, y, 484, 48, text, () => this.openCombos(), { fontSize: 13, selected: !!combo && combo.enabled && !openerBlocked(combo) });
     }
   }
 
