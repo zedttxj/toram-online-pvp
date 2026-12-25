@@ -125,8 +125,8 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xe9d5ff).fillCircle(16, 16, 8);
   });
   bake('spark', 12, 12, () => g.fillStyle(0xffffff).fillCircle(6, 6, 6));
-  // Katana effects, all white so themes can tint them.
-  bake('katanaArc', 200, 200, () => {
+  // Shared effect shapes, all white so themes can tint them.
+  bake('fxArc', 200, 200, () => {
     const pts: number[] = [];
     const steps = 24;
     const at = (i: number) => -1.35 + (2.5 * i) / steps;
@@ -138,9 +138,33 @@ export function createTextures(scene: Phaser.Scene): void {
     }
     poly(g, 0xffffff, pts);
   });
-  bake('katanaStreak', 64, 8, () => poly(g, 0xffffff, [0, 4, 44, 1, 64, 4, 44, 7]));
-  bake('katanaGlow', 64, 64, () => {
+  bake('fxStreak', 64, 8, () => poly(g, 0xffffff, [0, 4, 44, 1, 64, 4, 44, 7]));
+  bake('fxGlow', 64, 64, () => {
     for (let r = 32; r > 0; r -= 4) g.fillStyle(0xffffff, 0.12).fillCircle(32, 32, r);
+  });
+  bake('fxShard', 14, 14, () => g.fillStyle(0xffffff).fillTriangle(0, 12, 7, 0, 14, 9));
+  bake('fxStar', 24, 24, () => poly(g, 0xffffff, [12, 0, 15, 9, 24, 12, 15, 15, 12, 24, 9, 15, 0, 12, 9, 9]));
+  bake('fxRune', 128, 128, () => {
+    g.lineStyle(4, 0xffffff).strokeCircle(64, 64, 58);
+    g.lineStyle(2, 0xffffff).strokeCircle(64, 64, 42);
+    for (const turn of [0, Math.PI]) {
+      const at = (i: number) => turn - Math.PI / 2 + (i * Math.PI * 2) / 3;
+      for (let i = 0; i < 3; i++) g.lineBetween(64 + Math.cos(at(i)) * 42, 64 + Math.sin(at(i)) * 42, 64 + Math.cos(at(i + 1)) * 42, 64 + Math.sin(at(i + 1)) * 42);
+    }
+    for (let i = 0; i < 12; i++) g.fillStyle(0xffffff).fillCircle(64 + Math.cos((i * Math.PI) / 6) * 50, 64 + Math.sin((i * Math.PI) / 6) * 50, 3);
+  });
+  bake('fxShield', 90, 104, () => {
+    const hex = [45, 2, 86, 26, 86, 78, 45, 102, 4, 78, 4, 26];
+    poly(g, 0xffffff, hex, 0.25);
+    g.lineStyle(5, 0xffffff);
+    for (let i = 0; i < hex.length; i += 2) g.lineBetween(hex[i], hex[i + 1], hex[(i + 2) % 12], hex[(i + 3) % 12]);
+  });
+  bake('fxCrack', 180, 24, () => {
+    g.lineStyle(3, 0xffffff);
+    for (const dir of [-1, 1]) {
+      g.lineBetween(90, 4, 90 + dir * 30, 12).lineBetween(90 + dir * 30, 12, 90 + dir * 52, 6).lineBetween(90 + dir * 52, 6, 90 + dir * 88, 14);
+      g.lineBetween(90 + dir * 30, 12, 90 + dir * 44, 22);
+    }
   });
   g.destroy();
 }

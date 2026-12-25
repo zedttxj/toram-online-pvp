@@ -136,8 +136,13 @@ export interface FxSource {
 export type GameEvent =
   | { type: 'tag'; x: number; y: number; text: string; color: string }
   | { type: 'slash'; x: number; y: number; facing: number; range: number; color: number; src: FxSource; hit: number }
-  | { type: 'hit'; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1 }
+  | { type: 'hit'; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1; dir: 1 | -1 }
+  | { type: 'cast'; x: number; y: number; src: FxSource; dir: 1 | -1 }
+  | { type: 'buff'; x: number; y: number; src: FxSource }
+  | { type: 'block'; x: number; y: number; target: 0 | 1; dir: 1 | -1 }
+  | { type: 'guard'; x: number; y: number; target: 0 | 1 }
+  | { type: 'break'; x: number; y: number; kind: 'shield' | 'armor' | 'posture' }
   | { type: 'deflect'; x: number; y: number; src: FxSource }
   | { type: 'shake'; power: number }
   | { type: 'flash' }
-  | { type: 'blink'; x: number; y: number };
+  | { type: 'blink'; x: number; y: number; src: FxSource };

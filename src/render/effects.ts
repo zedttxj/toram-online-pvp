@@ -1,17 +1,11 @@
 import * as Phaser from 'phaser';
 import type { GameEvent } from '../core/types';
-import { paint } from '../textures/paint';
-import { KatanaFx } from './KatanaFx';
-import { isKatana } from './katanaThemes';
+import type { ClassFx } from './fx/ClassFx';
 
 export class Effects {
   private readonly labels = new Set<Phaser.GameObjects.Text>();
 
-  private readonly katana: KatanaFx;
-
-  constructor(private readonly scene: Phaser.Scene, private readonly attackerX: (id: 0 | 1) => number) {
-    this.katana = new KatanaFx(scene);
-  }
+  constructor(private readonly scene: Phaser.Scene, private readonly fx: ClassFx) {}
 
   /** Lifts a new callout above any live one it would cover. */
   private unstack(label: Phaser.GameObjects.Text): void {
@@ -41,44 +35,33 @@ export class Effects {
         });
         break;
       }
+      case 'slash':
+        this.fx.slash(e);
+        break;
+      case 'cast':
+        this.fx.cast(e);
+        break;
+      case 'hit':
+        this.fx.hit(e);
+        break;
       case 'deflect':
-        if (isKatana(e.src)) this.katana.deflect(e);
+        this.fx.deflect(e);
         break;
-      case 'slash': {
-        if (isKatana(e.src)) {
-          this.katana.slash(e);
-          break;
-        }
-        const g = s.add.graphics({ x: e.x, y: e.y }).setDepth(20);
-        const r = e.range * 0.8;
-        g.lineStyle(18, e.color, 0.35).beginPath().arc(0, 0, r, -1.1, 0.7).strokePath();
-        g.lineStyle(5, 0xffffff, 0.9).beginPath().arc(0, 0, r + 6, -0.9, 0.6).strokePath();
-        g.scaleX = e.facing;
-        s.tweens.add({ targets: g, alpha: 0, scaleY: 0.6, duration: 140, onComplete: () => g.destroy() });
+      case 'block':
+        this.fx.block(e);
         break;
-      }
-      case 'hit': {
-        if (isKatana(e.src)) {
-          // Sparks fly away from the attacker.
-          this.katana.hit(e, e.x >= this.attackerX(e.src.id) ? 1 : -1);
-          break;
-        }
-        const count = e.heavy ? 14 : 7;
-        for (let i = 0; i < count; i++) {
-          const p = paint(s.add.image(e.x, e.y, 'spark'), 'spark', e.heavy ? 0xffc04d : 0xffffff).setDepth(30);
-          const angle = (Math.PI * 2 * i) / count;
-          s.tweens.add({
-            targets: p, x: e.x + Math.cos(angle) * (e.heavy ? 90 : 50), y: e.y + Math.sin(angle) * (e.heavy ? 90 : 50),
-            alpha: 0, scale: 0.2, duration: 220, onComplete: () => p.destroy(),
-          });
-        }
+      case 'guard':
+        this.fx.guard(e);
         break;
-      }
-      case 'blink': {
-        const ghost = s.add.ellipse(e.x, e.y - 55, 44, 110, 0xbda4ff, 0.6).setDepth(9);
-        s.tweens.add({ targets: ghost, alpha: 0, scaleX: 0.1, duration: 260, onComplete: () => ghost.destroy() });
+      case 'break':
+        this.fx.broke(e);
         break;
-      }
+      case 'buff':
+        this.fx.buff(e);
+        break;
+      case 'blink':
+        this.fx.blink(e);
+        break;
       case 'shake':
         s.cameras.main.shake(120, e.power);
         break;

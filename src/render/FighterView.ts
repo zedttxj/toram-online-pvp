@@ -6,7 +6,7 @@ import { inked, isWebGL, paint } from '../textures/paint';
 import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
 import { RIG_H, RIG_W } from '../textures/proceduralTextures';
 import { katanaPose } from './katanaPose';
-import { katanaTheme } from './katanaThemes';
+import { CLASS_FX, skillFx, themeFor } from '../data/fx';
 
 interface Rig {
   parts: Phaser.GameObjects.Container;
@@ -51,9 +51,9 @@ export class FighterView {
   private lastGhost = -1;
   private flashUntil = -1;
   private frame = 0;
-  /** Null for other classes, and in Canvas where filters don't exist. */
+  /** Null in Canvas, where filters don't exist. */
   private glow: Phaser.Filters.Glow | null = null;
-  private readonly trail: Phaser.GameObjects.Particles.ParticleEmitter | null = null;
+  private readonly trail: Phaser.GameObjects.Particles.ParticleEmitter;
 
   constructor(private readonly scene: Phaser.Scene, fighter: Fighter) {
     const id = fighter.def.id;
@@ -63,14 +63,13 @@ export class FighterView {
     this.aura = scene.add.graphics();
     this.rig = buildRig(scene, id, palette);
     this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.rig.parts]).setDepth(10);
-    if (id !== 'katana') return;
 
-    const theme = katanaTheme(fighter.id, null);
+    const theme = themeFor(id, fighter.id);
     this.rig.weapon.enableFilters();
     // `filters` stays null without WebGL, so the blade just renders plain.
     this.glow = this.rig.weapon.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
     this.glow?.setPaddingOverride(null);
-    const glowKey = isWebGL(scene) ? 'katanaGlow' : inked(scene, 'katanaGlow', theme.edge);
+    const glowKey = isWebGL(scene) ? 'fxGlow' : inked(scene, 'fxGlow', theme.edge);
     this.trail = scene.add.particles(0, 0, glowKey, {
       emitting: false, frequency: 28, lifespan: 260, speed: { min: 5, max: 30 },
       scale: { start: 0.5, end: 0 }, alpha: { start: 0.6, end: 0 }, blendMode: 'ADD',
@@ -79,7 +78,7 @@ export class FighterView {
     this.trail.startFollow(this.root, 0, -14);
   }
 
-  /** Brief white silhouette when struck by a Katana. */
+  /** Brief white silhouette on a strong hit. */
   flash(frames = 5): void {
     this.flashUntil = this.frame + frames;
   }
@@ -94,16 +93,20 @@ export class FighterView {
     this.scene.tweens.add({ targets: copy.parts, alpha: 0, duration: 230, onComplete: () => copy.parts.destroy(true) });
   }
 
-  private katanaFx(f: Fighter, frame: number, previousX: number): void {
+  private attackFx(f: Fighter, frame: number, previousX: number): void {
     const a = f.action;
-    const theme = katanaTheme(f.id, a?.def.id ?? null);
+    const theme = themeFor(f.def.id, f.id, a?.def.id ?? null);
+    const fx = skillFx(a?.def.id ?? null);
     const windup = !!a && a.def.damage > 0 && a.frame < a.def.startup;
-    const heavy = !!a && (a.def.id === 'iai' || a.mods.punishFrames > 0);
+    const heavy = !!a && (!!fx.heavy || a.mods.punishFrames > 0);
 
     if (this.glow) {
       this.glow.color = theme.edge;
       const charge = windup ? 2 + (a!.frame / a!.def.startup) * (heavy ? 8 : 4) : 0;
-      this.glow.outerStrength = f.deflecting ? 7 : a ? Math.max(charge, 3) : f.autoSwing > 0 ? 3 : 1;
+      const idle = CLASS_FX[f.def.id].idleGlow;
+      this.glow.outerStrength = f.deflecting ? 7 : a ? Math.max(charge, 3) : f.autoSwing > 0 ? 3 : idle;
+      // Skip the filter pass entirely when there's nothing to draw.
+      this.glow.setActive(this.glow.outerStrength > 0);
     }
     // Heavy and Smite windups pulse the blade and ribbon.
     if (windup && heavy && frame % 8 < 4) {
@@ -112,13 +115,14 @@ export class FighterView {
     }
 
     const jumped = Math.abs(f.x - previousX) > 60;
-    const lunging = !!a && a.def.id === 'iai' && a.frame >= a.def.startup && a.frame < a.def.startup + 10;
+    const lunging = !!a && !!fx.lunge && a.frame >= a.def.startup && a.frame < a.def.startup + 10;
     const dashing = f.dodge > 8;
-    if (this.trail) {
-      if (isWebGL(this.scene)) this.trail.particleTint = theme.edge;
-      else this.trail.setTexture(inked(this.scene, 'katanaGlow', theme.edge));
-      this.trail.emitting = f.hp > 0 && (dashing || lunging || (Math.abs(f.x - previousX) > 3 && f.grounded));
-    }
+    if (isWebGL(this.scene)) this.trail.particleTint = theme.edge;
+    else this.trail.setTexture(inked(this.scene, 'fxGlow', theme.edge));
+    // The Katana leaves a trail when walking; others only when dashing or hasted.
+    const brisk = f.def.id === 'katana' || f.buffs.speedFrames > 0;
+    const running = brisk && Math.abs(f.x - previousX) > 3 && f.grounded;
+    this.trail.emitting = f.hp > 0 && (dashing || lunging || running);
     if (jumped) {
       // Teleport: a row of echoes from where we left to where we arrived.
       for (let i = 0; i < 4; i++) this.ghost(f, previousX + ((f.x - previousX) * i) / 4, theme.edge, 0.2 + i * 0.12);
@@ -161,7 +165,7 @@ export class FighterView {
     const wash = f.stun > 0 ? 0xff8888 : f.poison ? 0x99ff88 : null;
     const flashing = frame < this.flashUntil;
     for (const [img, tint, key] of rig.tinted) paint(img, key, flashing ? 0xffffff : (wash ?? tint), flashing);
-    if (katana) this.katanaFx(f, frame, previousX);
+    this.attackFx(f, frame, previousX);
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     this.root.angle = f.hp <= 0 ? -85 * f.facing : 0;
 
@@ -171,6 +175,7 @@ export class FighterView {
     if (f.guardFlash > 0) g.lineStyle(3, 0x9dffb4, f.guardFlash / 12).strokeCircle(0, -58, 58);
     if (f.action?.mods.invincible) g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
     if (f.buffs.speedFrames > 0) g.fillStyle(0x66ffcc, 0.35).fillEllipse(0, 0, 70, 14);
+    if (f.buffs.mpFrames > 0) g.lineStyle(2, 0x4aa8ff, 0.5 + Math.sin(frame / 8) * 0.3).strokeCircle(0, -112, 9);
     if (f.recoveryMode) g.lineStyle(2, 0x7de0ff, 0.7).strokeEllipse(0, 0, 80, 18);
   }
 }

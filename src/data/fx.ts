@@ -1,0 +1,92 @@
+/** Cosmetic configuration only. Nothing here touches damage, MP or frame data. */
+import type { ClassId } from '../core/types';
+
+export interface Theme {
+  edge: number;
+  core: number;
+}
+
+/** How an attack is drawn. Each style is implemented once in render/fx/ClassFx. */
+export type FxStyle =
+  | 'katana' // thin layered crescents
+  | 'blade' // straight diagonal cuts
+  | 'cross' // two crossing strokes
+  | 'flurry' // small alternating cuts
+  | 'thrust' // piercing streaks
+  | 'lance' // one long spear line
+  | 'sweep' // wide flat arc
+  | 'cleave' // thick overhead arc with ground impact
+  | 'fist' // punch bursts
+  | 'staff' // sparkles
+  | 'cast' // rune circle, for spells
+  | 'bow'; // bow snap and muzzle cone
+
+export interface ClassFxDef {
+  theme: Theme;
+  /** Player two's default, so mirror matches stay readable. */
+  rival: Theme;
+  /** Style of the auto attack. */
+  auto: FxStyle;
+  /** Camera shake on heavy or Smite hits. 0 = none. */
+  shake: number;
+  /** Weapon glow when idle (WebGL only). */
+  idleGlow: number;
+}
+
+export interface SkillFx {
+  style?: FxStyle;
+  theme?: Theme;
+  /** Bigger effects, a pulsing windup and a windup freeze. */
+  heavy?: boolean;
+  /** Afterimages while the attack is active. */
+  lunge?: boolean;
+  /** Extra particles that linger on the target. */
+  linger?: 'poison';
+}
+
+const t = (edge: number, core: number): Theme => ({ edge, core });
+
+export const CLASS_FX: Record<ClassId, ClassFxDef> = {
+  katana: { theme: t(0xff8a2a, 0xfff0d0), rival: t(0x3fb8ff, 0xe4f8ff), auto: 'katana', shake: 0, idleGlow: 1 },
+  sword: { theme: t(0x3f8cff, 0xfff6d8), rival: t(0x38d6c4, 0xeafffb), auto: 'blade', shake: 0.003, idleGlow: 0 },
+  twohand: { theme: t(0xff6a1f, 0xffd36b), rival: t(0xd8432f, 0xffb199), auto: 'cleave', shake: 0.007, idleGlow: 0 },
+  halberd: { theme: t(0x35d07f, 0xe9ffd9), rival: t(0xa8d63a, 0xfbffdc), auto: 'thrust', shake: 0.004, idleGlow: 0 },
+  mage: { theme: t(0x9b5cff, 0x9ff4ff), rival: t(0xff5cc8, 0xffe0f6), auto: 'staff', shake: 0.003, idleGlow: 2 },
+  marksman: { theme: t(0xd9c63a, 0xfffbe0), rival: t(0xff9d3a, 0xffedd0), auto: 'bow', shake: 0.002, idleGlow: 0 },
+};
+
+export const SKILL_FX: Record<string, SkillFx> = {
+  zante: { style: 'katana', theme: t(0x5ce1e6, 0xffffff) },
+  triple_thrust: { style: 'thrust', theme: t(0xff3f62, 0xffe3e8) },
+  iai: { style: 'katana', theme: t(0xa855f7, 0xf3e4ff), heavy: true, lunge: true },
+
+  riposte: { style: 'blade', theme: t(0xc8dcff, 0xffffff) },
+  arcane_cross: { style: 'cross', theme: t(0x7a6bff, 0xe6e0ff) },
+  poison_reception: { style: 'cross', theme: t(0x5fd13a, 0xdcffb0), heavy: true, linger: 'poison' },
+
+  cleaver: { style: 'cleave', heavy: true },
+  titan: { style: 'cleave', theme: t(0xff3b1f, 0xfff0a0), heavy: true },
+
+  crescent: { style: 'sweep' },
+  lance: { style: 'lance', theme: t(0x22e0c0, 0xffffff), heavy: true, lunge: true },
+
+  arc_bolt: { style: 'cast' },
+  nova: { style: 'cast', theme: t(0x4fc8ff, 0xffffff), heavy: true },
+
+  pierce_shot: { style: 'bow', theme: t(0x7fe8ff, 0xffffff) },
+  volley: { style: 'bow' },
+
+  knuckle_rush: { style: 'fist', theme: t(0xffb347, 0xffffff) },
+  arrow_shot: { style: 'bow' },
+  twin_blades: { style: 'flurry' },
+
+  shadow_step: { theme: t(0x8a6bd1, 0xd9ccff) },
+  haste: { theme: t(0x66ffcc, 0xe0fff4) },
+  focus: { theme: t(0x4aa8ff, 0xd6ecff) },
+};
+
+export const skillFx = (skill: string | null): SkillFx => (skill ? (SKILL_FX[skill] ?? {}) : {});
+
+export function themeFor(cls: ClassId, player: 0 | 1, skill: string | null = null): Theme {
+  return skillFx(skill).theme ?? (player === 0 ? CLASS_FX[cls].theme : CLASS_FX[cls].rival);
+}
