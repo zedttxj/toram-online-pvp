@@ -8,10 +8,13 @@ import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
 import { Animator } from './animation';
 import { ReactionTracker } from './reactions';
 import { buildRig, type Rig } from './rig';
+import { type SubVisual, subVisual } from './subVisuals';
 import { drawStars } from './stars';
 import type { Point, Pose } from './skeleton';
 import { WeaponTrail } from './weaponTrail';
 import { CLASS_FX, skillFx, themeFor } from '../data/fx';
+import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
+import type { SubId } from '../core/types';
 
 /** Height of the body's middle, which somersaults turn about. */
 const PIVOT = 55;
@@ -29,6 +32,8 @@ export class FighterView {
   private readonly ribbon: WeaponTrail | null;
   private readonly ribbonB: WeaponTrail | null;
   private readonly dual: boolean;
+  private readonly sub: SubId;
+  private readonly visual: SubVisual | null;
   private pose!: Pose;
   private lastTime = 0;
   private fall = 0;
@@ -46,8 +51,10 @@ export class FighterView {
     this.lastX = fighter.x;
     this.shadow = scene.add.image(fighter.x, FLOOR_Y + 2, 'shadow').setDepth(8);
     this.aura = scene.add.graphics();
-    this.dual = fighter.loadout.sub === 'dualsword';
-    this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette, this.dual);
+    this.sub = fighter.loadout.sub;
+    this.visual = subVisual(id, this.sub);
+    this.dual = this.visual?.kind === 'dual';
+    this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette, this.sub);
     this.animator = new Animator(id);
     this.legScale = HEIGHT_SCALES[lookFor(fighter.id, id).height];
     // Bows, staves and fists don't cut, so they get no ribbon.
@@ -87,7 +94,7 @@ export class FighterView {
 
   /** A fading copy of the current pose, left where the fighter stood. */
   private ghost(f: Fighter, x: number, color: number, alpha: number): void {
-    const copy = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id), undefined, this.dual);
+    const copy = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id), undefined, this.sub);
     copy.apply(this.pose, this.frame);
     for (const [img, , key] of copy.tinted) paint(img, key, color, true);
     copy.parts.setPosition(x, f.y).setScale(f.facing, 1).setAlpha(alpha).setDepth(9);
@@ -187,6 +194,8 @@ export class FighterView {
         style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
       },
       autoSwing: f.stun > 0 ? 0 : f.autoSwing,
+      autoLength: SUBS[this.sub].autoSwingFrames ?? AUTO_SWING_FRAMES,
+      drawsSub: !!a && this.visual?.kind === 'drawn' && this.visual.drawFor.includes(a.def.id),
       blocking: f.blocking,
       dodging: f.dodge > 0,
       reaction,
@@ -200,7 +209,7 @@ export class FighterView {
     const speed = Math.abs(moved) > 60 ? 0 : (moved * f.facing) / Math.max(dt, 0.5);
     const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
-    const slicing = cutting && (!a || a.def.damage > 0);
+    const slicing = cutting && pose.draw < 0.5 && (!a || a.def.damage > 0);
     // Ribbons follow each hand through the same spin and somersault the body is drawn with.
     const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;
     const facing = f.facing * this.spin(pose);

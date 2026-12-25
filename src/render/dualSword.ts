@@ -120,9 +120,14 @@ export function attack(a: NonNullable<AnimState['attack']>, ready: Pose): Target
   return { pose: blend(end, rest, smooth((back - 0.3) / 0.7)), snap: 0.5, cutting: back < 0.1 };
 }
 
-/** Auto attacks land both hits at once in combat; visually one hand leads and the other follows. */
-export function autoAttack(frame: number, swing: number, ready: Pose): Target {
-  const order = swing % 2 ? [FAR, NEAR] : [NEAR, FAR];
-  const half = frame < 6 ? 0 : 1;
-  return { pose: cut(order[half], 1.25)((frame - half * 6) / 5, ready), snap: 0.8, cutting: frame > 0 && frame < 11 };
+/**
+ * Four visual strikes: one hand, the other, both, then a turning cut. Combat has
+ * already resolved its hits, so none of these strikes registers anything.
+ */
+export function autoAttack(frame: number, length: number, swing: number, ready: Pose): Target {
+  const [first, second] = swing % 2 ? [FAR, NEAR] : [NEAR, FAR];
+  const beats = [cut(first), cut(second), cut(CROSS), spin];
+  const each = length / beats.length;
+  const i = Math.min(beats.length - 1, Math.floor(frame / each));
+  return { pose: beats[i]((frame - i * each + 1) / each, ready), snap: 0.85, cutting: frame > 0 && frame < length - 1 };
 }

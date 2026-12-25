@@ -2,7 +2,7 @@ import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../conf
 import { feelFor } from '../data/feel';
 import { skillFx } from '../data/fx';
 import { SKILLS } from '../data/skills';
-import { SUBS } from '../data/subweapons';
+import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { type ChainStep, Fighter } from './Fighter';
 import { activeCombo, hotbar, sanitize, specialSkill, usableSlots } from './loadout';
@@ -110,6 +110,10 @@ export class Match {
       move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       const factor = f.blocking ? f.equipment.guard.blockMoveMultiplier : 1;
       f.x += move * f.moveSpeed * factor;
+    }
+    // A long auto-attack animation stops as soon as the fighter does anything else.
+    if (SUBS[f.loadout.sub].autoSwingFrames && (f.stun > 0 || f.action || f.dodge > 0 || f.blocking || move !== 0 || !f.grounded)) {
+      f.autoSwing = 0;
     }
     f.x += f.vx;
     f.vx *= 0.8;
@@ -305,7 +309,7 @@ export class Match {
     const sub = SUBS[f.loadout.sub];
     if (f.autoCooldown > 0 || foe.hp <= 0 || !this.inReach(f, foe, f.def.autoRange)) return;
     f.autoCooldown = 48;
-    f.autoSwing = 12;
+    f.autoSwing = sub.autoSwingFrames ?? AUTO_SWING_FRAMES;
     const src = this.source(f, null, false);
     this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff, src, hit: 0 });
     for (let i = 0; i < sub.autoHits; i++) {
@@ -315,7 +319,7 @@ export class Match {
       });
       if (outcome !== 'hit') break;
       // Recovery mode and Focus restore MP once per swing.
-      if (i === 0) f.gainMp((f.recoveryMode ? 18 : 0) + f.buffs.mpOnHit);
+      if (i === 0) f.gainMp(((f.recoveryMode ? 18 : 0) + f.buffs.mpOnHit) * (sub.amprMultiplier ?? 1));
     }
   }
 

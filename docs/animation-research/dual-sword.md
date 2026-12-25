@@ -40,7 +40,7 @@ The skill names differ, so these pairings are design choices.
 | Arcane Cross, hit 2 | Somersault into a two-blade chop | Aerial Cut |
 | Twin Blades | Near hand, far hand, both, spin | Invented |
 | Riposte | Crossed guard flung open | Invented |
-| Auto attack | Hands alternate; lead hand swaps each swing | Invented |
+| Auto attack | One hand, the other, both, then a turn; 24 frames; lead hand swaps each swing | Invented |
 | Block, dodge | Crossed blades; low dash, blades trailing | Invented |
 
 ## Implementation
@@ -48,8 +48,9 @@ The skill names differ, so these pairings are design choices.
 - `src/render/dualSword.ts` holds all Dual Sword motion.
 - `buildRig(..., dual)` adds the off-hand sword, angled by `Pose.bladeB`.
 - `Pose.turn`, `flip` and `lift` move the drawn body only; `stow` sheathes the swords.
-- Combat is untouched. Auto attacks still resolve both hits on the same tick, so the second
-  hand's swing is visual only. Hurtboxes stay on the ground during the somersault.
+- Hit timing and cooldown are unchanged. Auto attacks still resolve both hits on the same
+  tick, so the four animated strikes are visual only. A landed attack recovers double MP from
+  whatever grants it (Focus Stance). Hurtboxes stay on the ground during the somersault.
 
 ## Footage that would help
 

@@ -57,6 +57,10 @@ export interface SubDef {
   skill: string | null;
   autoDamageMultiplier: number;
   autoHits: number;
+  /** Length of the auto-attack animation. Cosmetic: attack speed is unaffected. */
+  autoSwingFrames?: number;
+  /** Scales MP recovered by an auto attack that lands. */
+  amprMultiplier?: number;
   /** L toggles MP Recovery. */
   mpRecovery?: boolean;
 }

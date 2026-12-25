@@ -54,7 +54,7 @@ export class LoadoutScene extends Phaser.Scene {
       const x = 102 + i * 164;
       button(this, this.ui, x, 180, 154, 146, CLASSES[id].name, () => this.change('player', { cls: id }),
         { selected: player.cls === id, fontSize: 15, textY: 58 });
-      const rig = buildRig(this, id, lookFor(0, id), undefined, id === player.cls && player.sub === 'dualsword');
+      const rig = buildRig(this, id, lookFor(0, id), undefined, id === player.cls ? player.sub : 'none');
       rig.weapon.setScale(0.6);
       rig.offhand?.setScale(0.6);
       rig.parts.setPosition(x - 14, 214).setScale(0.82);
