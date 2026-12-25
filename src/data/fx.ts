@@ -11,6 +11,7 @@ export type FxStyle =
   | 'katana' // thin layered crescents
   | 'blade' // straight diagonal cuts
   | 'cross' // two crossing strokes
+  | 'reception' // a pillar of light and a widening burst
   | 'flurry' // small alternating cuts
   | 'thrust' // piercing streaks
   | 'lance' // one long spear line
@@ -86,6 +87,13 @@ export const SKILL_FX: Record<string, SkillFx> = {
   twin_blades: { style: 'flurry' },
   knife_combat: { theme: t(0x7de0ff, 0xe8fbff) },
   knife_flurry: { style: 'flurry', theme: t(0x7de0ff, 0xffffff) },
+
+  throwing_knife: { style: 'blade', theme: t(0x7de0ff, 0xffffff) },
+  poison_dagger: { style: 'blade', theme: t(0x5fd13a, 0xdcffb0), linger: 'poison' },
+  flincher_knife: { style: 'flurry', theme: t(0xffd25a, 0xffffff), lunge: true },
+  arcane_strike: { style: 'cross', theme: t(0x7de0ff, 0xfff6d8), heavy: true },
+
+  death_reception: { style: 'reception', theme: t(0xc9d4ff, 0xffffff), heavy: true },
 
   shadow_step: { theme: t(0x8a6bd1, 0xd9ccff) },
   haste: { theme: t(0x66ffcc, 0xe0fff4) },

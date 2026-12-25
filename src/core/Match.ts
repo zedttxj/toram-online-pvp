@@ -223,7 +223,7 @@ export class Match {
   }
 
   private slotSkill(f: Fighter, action: Action): string | null {
-    return hotbar(f.loadout.cls, f.loadout.sub)[Number(action.slice(4))] ?? null;
+    return hotbar(f.loadout)[Number(action.slice(4))] ?? null;
   }
 
   /** Every skill press lands here: run the opener's enabled combo, else the skill alone. */
@@ -255,15 +255,20 @@ export class Match {
       this.tag(f, 'NO MP', '#8899aa');
       return false;
     }
-    f.mp -= cost;
+    // Arcane Strike takes everything, unless a tag makes it free.
+    const spent = def.spendsAll && cost > 0 ? f.mp : cost;
+    f.mp -= spent;
+    if (def.id !== KNIFE_FLURRY) f.arcaneBonus = def.spendsAll ? spent * def.spendsAll : 0;
     // Knife Combat lasts until a different skill is used. Using it again changes nothing.
     if (def.id === KNIFE_COMBAT) {
       if (!f.knife) this.tag(f, 'KNIFE COMBAT', '#7de0ff');
       f.knife = true;
-    } else if (def.id !== KNIFE_FLURRY) f.knife = false;
+    } else if (def.entersKnife) f.knife = true;
+    else if (def.id !== KNIFE_FLURRY) f.knife = false;
     const plan = this.plan(f, def);
     f.action = { def, mods, plan, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
+    if (f.arcaneBonus > 0 && def.spendsAll) this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, '#7de0ff');
     const feel = feelFor(f.def.id);
     if (tag.id === 'smite' || skillFx(def.id).heavy) this.hitstop = Math.max(this.hitstop, feel.windup);
     if (tag.id === 'smite') {
@@ -307,6 +312,20 @@ export class Match {
       f.facing = foe.x >= f.x ? 1 : -1;
       this.events.push({ type: 'blink', x: f.x, y: f.y, src: this.source(f, d.id, false) });
     }
+    const dash = d.dashThrough;
+    if (dash && a.frame >= dash.from && a.frame <= dash.to) {
+      if (!a.dash) {
+        const ahead = (foe.x - f.x) * f.facing;
+        const found = ahead > -30 && ahead <= dash.reach && Math.abs(foe.y - f.y) < REACH_Y;
+        const goal = found ? foe.x + f.facing * dash.past : f.x + f.facing * dash.miss;
+        a.dash = { from: f.x, to: Math.max(WALL_L, Math.min(WALL_R, goal)) };
+      }
+      // Momentum: fast through the foe, then slowing to a stop beyond them.
+      const u = 1 - (1 - (a.frame - dash.from) / (dash.to - dash.from)) ** 3;
+      f.x = a.dash.from + (a.dash.to - a.dash.from) * u;
+      // Turn round only once the slide has stopped.
+      if (a.frame === dash.to) f.facing = foe.x >= f.x ? 1 : -1;
+    }
     if (d.buff && a.frame === d.startup) {
       if (d.buff.speedMultiplier) {
         f.buffs.speed = d.buff.speedMultiplier;
@@ -335,7 +354,8 @@ export class Match {
         }
       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
         const bonus = foe.armorBroken > 0 ? (d.breakBonus ?? 0) : 0;
-        const damage = a.plan[a.hitsDone].damage + bonus;
+        const venom = foe.poison ? d.consumesPoison : undefined;
+        const damage = a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0);
         a.hitsDone++;
         const src = this.source(f, d.id, a.mods.punishFrames > 0);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
@@ -343,7 +363,7 @@ export class Match {
         if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range)) {
           const outcome = this.resolve(f, foe, {
             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
-            pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: d.dot, src,
+            pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
             // Like other auto attacks, a flurry never interrupts a skill.
             light: flurry,
           });
@@ -408,7 +428,7 @@ export class Match {
       });
       if (outcome !== 'hit') break;
       // MP is restored once per swing, however many strikes it has.
-      if (i === 0) this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit);
+      if (i === 0) this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit + f.arcaneBonus);
     }
   }
 

@@ -17,8 +17,8 @@ export const SUBS: Record<SubId, SubDef> = {
     autoSwingFrames: 24, amprMultiplier: 2,
   },
   daggers: {
-    id: 'daggers', name: 'Daggers', blurb: 'Very low damage. L enters Knife Combat: long auto flurries, fast MP.',
-    skill: null, autoDamageMultiplier: 0.3, autoHits: 1, knifeCombat: true,
+    id: 'daggers', name: 'Daggers', blurb: 'Weak autos, dagger skills. L enters Knife Combat: long flurries, fast MP.',
+    skill: null, extraSkills: ['throwing_knife', 'poison_dagger', 'flincher_knife', 'arcane_strike', 'death_reception'], autoDamageMultiplier: 0.3, autoHits: 1, knifeCombat: true,
   },
   /** For classes that can't equip anything. */
   none: {

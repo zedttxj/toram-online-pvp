@@ -14,18 +14,28 @@ export function openSkillsModal(scene: Phaser.Scene, loadout: Loadout, onClose: 
       y += label(scene, content, 40, y, text, size, color, 940).height + 6;
     };
     line(`${cls.name} + ${SUBS[loadout.sub].name}`, '#9fe3ff', 18);
-    for (const id of skillPool(loadout.cls, loadout.sub)) {
+    // Two columns, so a kit with many skills still fits.
+    const top = y;
+    let bottom = y;
+    let column = 0;
+    const pool = skillPool(loadout.cls, loadout.sub);
+    for (const [index, id] of pool.entries()) {
+      if (index === Math.ceil(pool.length / 2)) {
+        y = top;
+        column = 1;
+      }
       const s = SKILLS[id];
       const notes = [
-        `MP ${s.mp}`, `frames ${s.startup}/${s.active}/${s.recovery}`,
+        s.spendsAll ? `MP all (min ${s.mp})` : `MP ${s.mp}`, `frames ${s.startup}/${s.active}/${s.recovery}`,
         s.damage ? `dmg ${s.damage}x${s.projectile?.count ?? s.hits}` : 'support',
         s.deflect ? `DEFLECT f${s.deflect.from + 1}-${s.deflect.to}` : '',
         s.teleportAt !== undefined ? `TELEPORT f${s.teleportAt}` : '',
         canOpenCombo(id) ? '' : 'NOT A COMBO OPENER',
       ].filter(Boolean).join(' | ');
-      line(`${s.name}  [${notes}]\n  ${s.desc}`);
+      y += label(scene, content, 40 + column * 480, y, `${s.name}  [${notes}]\n${s.desc}`, 12, '#e8ecff', 460).height + 6;
+      bottom = Math.max(bottom, y);
     }
-    y += 8;
+    y = bottom + 8;
     line('SYNERGIES AND GUARD RULES', '#ffd166', 17);
     line('Dual Sword: Sword class + Sub Sword only.' + (loadout.sub === 'dualsword' ? '  (ACTIVE)' : ''));
     line('Poison Death Reception: Sword + Arrows replaces Arcane Cross on I.' +

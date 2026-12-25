@@ -7,6 +7,16 @@ import type { ClassId, Loadout } from './types';
 const KEY = 'arena-fighter-wins';
 const LOOK_KEY = 'arena-fighter-look';
 const KEYS_KEY = 'arena-fighter-keys';
+const BARS_KEY = 'arena-fighter-hotbars';
+
+function loadHotbars(): Loadout['hotbars'] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(BARS_KEY) ?? '{}');
+    return Object.fromEntries(Object.entries(raw ?? {}).filter(([, bar]) => Array.isArray(bar)));
+  } catch {
+    return {};
+  }
+}
 
 /** Saved as { hotbars: [keys] } so more hotbars can be added later. */
 function loadHotbarKeys(): HotbarKeys {
@@ -51,7 +61,7 @@ export const session: {
   look: Appearance | null;
   hotbarKeys: HotbarKeys;
 } = {
-  player: makeLoadout('katana', 'daggers'),
+  player: { ...makeLoadout('katana', 'daggers'), hotbars: loadHotbars() },
   opponent: makeLoadout('twohand', 'none'),
   wins: loadWins(),
   last: null,
@@ -90,5 +100,15 @@ export function saveHotbarKeys(keys: HotbarKeys): void {
     localStorage.setItem(KEYS_KEY, JSON.stringify({ hotbars: [session.hotbarKeys] }));
   } catch {
     /* storage unavailable: the keys last for this tab only */
+  }
+}
+
+/** Keeps the player's loadout, and saves its hotbar layouts for next time. */
+export function savePlayerHotbars(player: Loadout): void {
+  session.player = player;
+  try {
+    localStorage.setItem(BARS_KEY, JSON.stringify(player.hotbars ?? {}));
+  } catch {
+    /* storage unavailable: the layout lasts for this tab only */
   }
 }

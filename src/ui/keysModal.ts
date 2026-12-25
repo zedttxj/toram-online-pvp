@@ -33,7 +33,7 @@ export function openKeysModal(scene: Phaser.Scene, onClose: () => void): void {
 
   openModal(scene, 'KEY BINDINGS', (content, redraw) => {
     refresh = redraw;
-    const skills = hotbar(session.player.cls, session.player.sub);
+    const skills = hotbar(session.player);
     label(scene, content, 40, 80, 'Click a slot, then press its new key.', 16, '#c9c2ea');
     session.hotbarKeys.forEach((code, i) => {
       const x = 270 + (i % 2) * 484;

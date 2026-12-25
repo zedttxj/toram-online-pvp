@@ -4,7 +4,7 @@ import type { FxStyle } from '../data/fx';
 import * as dual from './dualSword';
 import { runLegs, STEP } from './gait';
 import * as katana from './katana';
-import { flurry } from './knife';
+import { daggerSkill, flurry, isDaggerSkill } from './knife';
 import { KNIFE_FLURRY } from '../data/ampr';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
@@ -16,7 +16,7 @@ export interface AnimState {
   moved: number;
   grounded: boolean;
   vy: number;
-  attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number; at?: number[] } | null;
+  attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number; at?: number[]; dashThrough?: { from: number; to: number } } | null;
   autoSwing: number;
   /** Frames the whole auto-attack animation lasts. */
   autoLength?: number;
@@ -170,6 +170,7 @@ export class Animator {
     };
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
     if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
+    if (s.attack && isDaggerSkill(s.attack.id)) return daggerSkill(s.attack, ready);
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready) : null;
       const target = own ?? attackTarget(s.cls, s.attack, ready);

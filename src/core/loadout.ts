@@ -25,20 +25,46 @@ export const specialSkill = (cls: ClassId, sub: SubId): string =>
 
 export function skillPool(cls: ClassId, sub: SubId): string[] {
   const subSkill = SUBS[sub].skill;
+  const extra = SUBS[sub].extraSkills ?? [];
   const katana = cls === 'katana';
   const ids = [
-    CLASSES[cls].skillU, specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []),
+    CLASSES[cls].skillU, specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []), ...extra,
     // Triple Thrust already repositions, and the Katana needs the hotbar slot.
     ...SUPPORT_SKILLS.filter((id) => !katana || id !== 'shadow_step'),
   ];
   return ids.filter((id) => id in SKILLS);
 }
 
-/** The combat hotbar: skills only, padded with empty slots. */
-export function hotbar(cls: ClassId, sub: SubId): (string | null)[] {
-  // Knife Combat is a mode, so it sits on the hotbar but never in a combo.
-  const pool = [...skillPool(cls, sub), ...(SUBS[sub].knifeCombat ? [KNIFE_COMBAT] : [])];
-  return Array.from({ length: HOTBAR_SIZE }, (_, i) => pool[i] ?? null);
+const kitKey = (loadout: Loadout): string => `${loadout.cls}+${loadout.sub}`;
+
+/** Everything that may sit on the hotbar. Knife Combat is a mode, so it is never in a combo. */
+export const hotbarChoices = (loadout: Loadout): string[] => [
+  ...skillPool(loadout.cls, loadout.sub), ...(SUBS[loadout.sub].knifeCombat ? [KNIFE_COMBAT] : []),
+];
+
+/** The combat hotbar: the player's layout for this kit, or the first ten choices. */
+export function hotbar(loadout: Loadout): (string | null)[] {
+  const choices = hotbarChoices(loadout);
+  const layout = loadout.hotbars?.[kitKey(loadout)] ?? choices;
+  return Array.from({ length: HOTBAR_SIZE }, (_, i) => {
+    const id = layout[i];
+    return id && choices.includes(id) && layout.indexOf(id) === i ? id : null;
+  });
+}
+
+/** Puts `skill` in a slot (null empties it). A skill already on the bar swaps places. */
+export function setHotbarSlot(loadout: Loadout, slot: number, skill: string | null): Loadout {
+  const bar = hotbar(loadout);
+  const from = skill ? bar.indexOf(skill) : -1;
+  if (from >= 0) bar[from] = bar[slot];
+  bar[slot] = skill;
+  return { ...loadout, hotbars: { ...loadout.hotbars, [kitKey(loadout)]: bar } };
+}
+
+export function resetHotbar(loadout: Loadout): Loadout {
+  const hotbars = { ...loadout.hotbars };
+  delete hotbars[kitKey(loadout)];
+  return { ...loadout, hotbars };
 }
 
 export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
@@ -140,7 +166,7 @@ export function sanitize(input: Loadout): Loadout {
     if (owned.has(openerOf(c))) c.enabled = false;
     else owned.add(openerOf(c));
   }
-  return { cls, sub, combos };
+  return { cls, sub, combos, ...(input.hotbars ? { hotbars: input.hotbars } : {}) };
 }
 
 /**
