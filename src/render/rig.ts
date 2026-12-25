@@ -17,7 +17,8 @@ export interface Rig {
   tinted: [Phaser.GameObjects.Image, number, string][];
   cape: Phaser.GameObjects.Image | null;
   weapon: Phaser.GameObjects.Image;
-  apply(pose: Pose, frame?: number): Joints;
+  /** `speed` is forward movement per frame, which hair and cloth trail behind. */
+  apply(pose: Pose, frame?: number, speed?: number): Joints;
 }
 
 /** Assembles the jointed character. Used in battle and for every portrait. */
@@ -60,7 +61,7 @@ export function buildRig(
   const hasCape = cls === 'sword' || cls === 'twohand' || cls === 'halberd' || cls === 'katana';
   const cape = !hasCape ? null : part('cape', cls === 'halberd' ? palette.cloth : palette.trim, 0.8, 0,
     (j) => [j.neck, 0], cls === 'katana' ? 0.6 : 0.95);
-  headPart(`hairback-${look.hairStyle}`, look.hairColor);
+  const hairBack = headPart(`hairback-${look.hairStyle}`, look.hairColor);
   // Far limbs are shaded so the two sides read apart.
   limb('upperArm', shade(palette.cloth), 'shoulderB', 'elbowB');
   limb('thigh', 0x2b2a3c, 'hipB', 'kneeB');
@@ -73,7 +74,7 @@ export function buildRig(
   part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
   part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
   // The skirt hangs from the hips and sways with the legs.
-  part(`skirt-${cls}`, cls === 'twohand' || cls === 'halberd' ? palette.trim : palette.cloth, 0.5, 0.05,
+  const skirt = part(`skirt-${cls}`, cls === 'twohand' || cls === 'halberd' ? palette.trim : palette.cloth, 0.5, 0.05,
     (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25]);
   headPart('face', look.skin);
   headPart(`marking-${look.marking}`);
@@ -96,14 +97,26 @@ export function buildRig(
   part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
 
   const parts = scene.add.container(0, 0, order);
-  const apply = (pose: Pose, frame = 0): Joints => {
+  // A damped spring: loose things lag behind the body, overshoot and settle.
+  const drag = { angle: 0, velocity: 0, frame: 0, lean: 0 };
+  const apply = (pose: Pose, frame = 0, speed = 0): Joints => {
     const grip = cls === 'marksman' ? (pose.pull > 0.05 ? 4 + pose.pull * 15 : null) : (GRIP[cls] ?? null);
     // Punches need both arms free.
     const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4;
     const joints = solve(pose, look, free ? null : grip);
     for (const place of placers) place(joints, pose);
+    const steps = Math.min(4, Math.max(0, Math.round(frame - drag.frame)));
+    const target = Math.max(-0.35, Math.min(0.6, speed * 0.09 + (pose.lean - drag.lean) * 2.5));
+    for (let i = 0; i < steps; i++) {
+      drag.velocity = (drag.velocity + (target - drag.angle) * 0.07) * 0.84;
+      drag.angle = Math.max(-0.5, Math.min(0.8, drag.angle + drag.velocity));
+    }
+    drag.frame = frame;
+    drag.lean += (pose.lean - drag.lean) * Math.min(1, steps * 0.2);
+    hairBack.rotation += drag.angle * 0.55;
+    skirt.rotation += drag.angle * 0.35;
     // The cape streams back as the body leans into a run or lunge.
-    if (cape) cape.rotation = 0.12 + Math.max(0, pose.lean) * 1.6 + Math.sin(frame / 12) * 0.07;
+    if (cape) cape.rotation = 0.12 + Math.max(0, pose.lean) + drag.angle * 1.5 + Math.sin(frame / 12) * 0.07;
     return joints;
   };
   apply(readyPose(cls));

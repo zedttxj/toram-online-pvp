@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
 import type { Fighter } from '../core/Fighter';
+import { HEIGHT_SCALES } from '../core/appearance';
 import { lookFor } from '../core/session';
 import { inked, isWebGL, paint } from '../textures/paint';
 import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
@@ -19,6 +20,7 @@ export class FighterView {
   private readonly rig: Rig;
   private lastX: number;
   private readonly animator: Animator;
+  private readonly legScale: number;
   private readonly reactions = new ReactionTracker();
   private readonly stars: Phaser.GameObjects.Graphics;
   private readonly ribbon: WeaponTrail | null;
@@ -40,6 +42,7 @@ export class FighterView {
     this.aura = scene.add.graphics();
     this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette);
     this.animator = new Animator(id);
+    this.legScale = HEIGHT_SCALES[lookFor(fighter.id, id).height];
     // Bows, staves and fists don't cut, so they get no ribbon.
     const reach = this.rig.weapon.width;
     this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
@@ -140,7 +143,7 @@ export class FighterView {
     }, dt);
     const { pose, cutting, tilt = 0 } = this.animator.update({
       cls: f.def.id,
-      moved: f.stun > 0 ? 0 : moved,
+      moved: f.stun > 0 ? 0 : moved * f.facing,
       grounded: f.grounded,
       vy: f.vy,
       attack: a && {
@@ -153,10 +156,13 @@ export class FighterView {
       dodging: f.dodge > 0,
       reaction,
       dead: f.hp <= 0,
+      height: this.legScale,
     }, dt);
     this.pose = pose;
     const { rig } = this;
-    const joints = rig.apply(pose, now);
+    // A teleport isn't movement, so it mustn't whip the hair and cape.
+    const speed = Math.abs(moved) > 60 ? 0 : (moved * f.facing) / Math.max(dt, 0.5);
+    const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
     const slicing = cutting && (!a || a.def.damage > 0);
     this.ribbon?.update(
