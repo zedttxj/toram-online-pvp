@@ -1,7 +1,10 @@
 import { CLASSES } from '../data/classes';
 import { SKILLS, SUPPORT_SKILLS } from '../data/skills';
 import { SUBS, SUB_IDS } from '../data/subweapons';
-import type { ClassId, Combo, Loadout, SubId } from './types';
+import type { ClassId, Combo, ComboConfig, Loadout, SubId } from './types';
+
+export const HOTBAR_SIZE = 10;
+export const MAX_COMBOS = 6;
 
 export const canEquip = (cls: ClassId, sub: SubId): boolean => {
   const allowed = SUBS[sub].allowed;
@@ -21,32 +24,122 @@ export function skillPool(cls: ClassId, sub: SubId): string[] {
   return ids.filter((id) => id in SKILLS);
 }
 
-export function defaultCombos(cls: ClassId, sub: SubId): [Combo, Combo] {
+/** The combat hotbar: skills only, padded with empty slots. */
+export function hotbar(cls: ClassId, sub: SubId): (string | null)[] {
+  const pool = skillPool(cls, sub);
+  return Array.from({ length: HOTBAR_SIZE }, (_, i) => pool[i] ?? null);
+}
+
+export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
   const u = CLASSES[cls].skillU;
   const special = specialSkill(cls, sub);
   const subSkill = SUBS[sub].skill;
   return [
-    [{ skill: u, tag: 'none' }, { skill: special, tag: 'consecutive' }, { skill: subSkill ?? u, tag: 'smite' }],
-    [{ skill: subSkill ?? 'shadow_step', tag: 'none' }, { skill: u, tag: 'blood' }],
+    {
+      id: 1,
+      enabled: true,
+      slots: [{ skill: u, tag: 'none' }, { skill: special, tag: 'consecutive' }, { skill: subSkill ?? u, tag: 'smite' }],
+    },
+    { id: 2, enabled: true, slots: [{ skill: subSkill ?? 'shadow_step', tag: 'none' }, { skill: u, tag: 'blood' }] },
   ];
 }
+
+const openerOf = (combo: ComboConfig): string => combo.slots[0].skill;
+
+/**
+ * The combo that using `skill` runs, or null to use the skill on its own.
+ * Independent of array order: the lowest id wins.
+ */
+export function activeCombo(loadout: Loadout, skill: string): ComboConfig | null {
+  if (!skillPool(loadout.cls, loadout.sub).includes(skill)) return null;
+  return loadout.combos
+    .filter((c) => c.enabled && c.slots.length > 0 && openerOf(c) === skill)
+    .reduce<ComboConfig | null>((best, c) => (!best || c.id < best.id ? c : best), null);
+}
+
+/** Follow-up slots the current kit can't use are skipped, but stay saved. */
+export function usableSlots(loadout: Loadout, combo: ComboConfig): Combo {
+  const pool = skillPool(loadout.cls, loadout.sub);
+  return combo.slots.filter((slot) => pool.includes(slot.skill));
+}
+
+/** Enabling a combo disables every other combo with the same opener. */
+export function setComboEnabled(loadout: Loadout, id: number, enabled: boolean): Loadout {
+  const target = loadout.combos.find((c) => c.id === id);
+  if (!target) return loadout;
+  const combos = loadout.combos.map((c) => {
+    if (c.id === id) return { ...c, enabled };
+    return enabled && openerOf(c) === openerOf(target) ? { ...c, enabled: false } : c;
+  });
+  return sanitize({ ...loadout, combos });
+}
+
+/**
+ * Edits a combo's skills. If its opener moves onto one that another enabled combo
+ * already owns, the edited combo is switched off, so editing never disables others.
+ */
+export function setComboSlots(loadout: Loadout, id: number, slots: Combo): Loadout {
+  if (!slots.length) return loadout;
+  const taken = loadout.combos.some((c) => c.id !== id && c.enabled && openerOf(c) === slots[0].skill);
+  const combos = loadout.combos.map((c) => (c.id === id ? { ...c, slots, enabled: c.enabled && !taken } : c));
+  return sanitize({ ...loadout, combos });
+}
+
+/** New combos start disabled, so adding one never changes what a skill does. */
+export function addCombo(loadout: Loadout): Loadout {
+  if (loadout.combos.length >= MAX_COMBOS) return loadout;
+  const id = Math.max(0, ...loadout.combos.map((c) => c.id)) + 1;
+  const combo: ComboConfig = { id, enabled: false, slots: [{ skill: CLASSES[loadout.cls].skillU, tag: 'none' }] };
+  return sanitize({ ...loadout, combos: [...loadout.combos, combo] });
+}
+
+export const removeCombo = (loadout: Loadout, id: number): Loadout =>
+  sanitize({ ...loadout, combos: loadout.combos.filter((c) => c.id !== id) });
 
 /** Enforces every loadout rule. Run on each edit and again at match start. */
 export function sanitize(input: Loadout): Loadout {
   const cls = input.cls;
   const sub = canEquip(cls, input.sub) ? input.sub : SUB_IDS.find((s) => canEquip(cls, s))!;
-  const pool = skillPool(cls, sub);
-  const fix = (combo: Combo): Combo =>
-    combo
-      .filter((slot) => pool.includes(slot.skill))
-      .slice(0, 3)
-      .map((slot, i) => ({ skill: slot.skill, tag: i === 0 ? 'none' : slot.tag }));
-  const fallback = defaultCombos(cls, sub);
-  const combos = input.combos.map((c, i) => {
-    const fixed = fix(c);
-    return fixed.length ? fixed : fallback[i];
-  }) as [Combo, Combo];
+  const combos = input.combos
+    .filter((c) => c.slots.length > 0 && c.slots[0].skill in SKILLS)
+    .slice(0, MAX_COMBOS)
+    .map((c) => ({
+      id: c.id,
+      enabled: c.enabled,
+      slots: c.slots
+        .filter((slot) => slot.skill in SKILLS)
+        .slice(0, 3)
+        .map((slot, i) => ({ skill: slot.skill, tag: i === 0 ? ('none' as const) : slot.tag })),
+    }));
+  // One enabled combo per opener: the lowest id keeps it.
+  const owned = new Set<string>();
+  for (const c of [...combos].sort((a, b) => a.id - b.id)) {
+    if (!c.enabled) continue;
+    if (owned.has(openerOf(c))) c.enabled = false;
+    else owned.add(openerOf(c));
+  }
   return { cls, sub, combos };
+}
+
+/**
+ * Switches class or sub-weapon. Edited or disabled combos are kept as saved;
+ * untouched defaults are swapped, in place, for the new kit's defaults.
+ */
+export function changeKit(loadout: Loadout, patch: Partial<Pick<Loadout, 'cls' | 'sub'>>): Loadout {
+  const next = sanitize({ ...loadout, ...patch });
+  if (next.cls === loadout.cls && next.sub === loadout.sub) return next;
+  const oldDefaults = defaultCombos(loadout.cls, loadout.sub);
+  const fresh = defaultCombos(next.cls, next.sub);
+  const defaultIndex = (c: ComboConfig): number =>
+    oldDefaults.findIndex((d) => c.enabled && JSON.stringify(c.slots) === JSON.stringify(d.slots));
+  // The player's own enabled combos keep their openers.
+  const owned = new Set(next.combos.filter((c) => c.enabled && defaultIndex(c) < 0).map(openerOf));
+  const combos = next.combos.map((c) => {
+    const i = defaultIndex(c);
+    if (i < 0) return c;
+    return { id: c.id, enabled: !owned.has(fresh[i].slots[0].skill), slots: fresh[i].slots };
+  });
+  return sanitize({ ...next, combos });
 }
 
 export const makeLoadout = (cls: ClassId, sub: SubId): Loadout =>

@@ -1,11 +1,14 @@
 import * as Phaser from 'phaser';
 import { STEP_MS } from '../config';
+import { hotbar } from '../core/loadout';
 import { Match } from '../core/Match';
 import { recordResult, session } from '../core/session';
 import { AIController } from '../input/AIController';
 import type { Controller } from '../input/Controller';
 import { type Control, HumanController } from '../input/HumanController';
 import { Effects } from '../render/effects';
+import { SKILLS } from '../data/skills';
+import { SUBS } from '../data/subweapons';
 import { FighterView } from '../render/FighterView';
 import { ClassFx } from '../render/fx/ClassFx';
 import { ProjectileViews } from '../render/ProjectileViews';
@@ -14,9 +17,8 @@ import { addArena } from '../textures/backdrops';
 import { bevel, FONT } from '../ui/widgets';
 
 const BUTTONS: [string, Control, number, number][] = [
-  ['<', 'left', 60, 690], ['>', 'right', 150, 690], ['JUMP\nW', 'jump', 105, 610], ['DODGE\nShift', 'dodge', 245, 690],
-  ['BLOCK\nB', 'block', 335, 690], ['CHAIN\nTab', 'toggleChain', 470, 690], ['COMBO1\nJ', 'combo1', 610, 690],
-  ['COMBO2\nK', 'combo2', 700, 690], ['SUB\nL', 'sub', 790, 690], ['SKILL\nU', 'skill', 880, 690], ['ARCANE\nI', 'special', 970, 690],
+  ['<', 'left', 60, 670], ['>', 'right', 150, 670], ['JUMP\nW', 'jump', 105, 596], ['DODGE\nShift', 'dodge', 245, 670],
+  ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670],
 ];
 
 export class BattleScene extends Phaser.Scene {
@@ -87,11 +89,21 @@ export class BattleScene extends Phaser.Scene {
 
   private createTouchButtons(human: HumanController): void {
     this.input.addPointer(3);
-    for (const [text, control, x, y] of BUTTONS) {
+    const { cls, sub } = this.match.fighters[0].loadout;
+    const buttons = BUTTONS.map(([text, control, x, y]) => ({ text, control, x, y, w: 82, h: 68 }));
+    // Daggers have no sub skill: L toggles MP Recovery instead.
+    if (!SUBS[sub].skill) buttons.push({ text: 'RECOVERY\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
+    hotbar(cls, sub).forEach((skill, i) => buttons.push({
+      text: `${(i + 1) % 10}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
+      control: `slot${i}`, x: 53 + i * 102, y: 736, w: 98, h: 56,
+    }));
+    for (const { text, control, x, y, w, h } of buttons) {
       const id = `touch-${control}`;
-      bevel(this.add.graphics().setDepth(59), x - 41, y - 34, 82, 68, 0x141226, 0.8, 0xd9b56a, 0.6, 14);
-      const box = this.add.rectangle(x, y, 82, 68, 0xffffff, 0.001).setDepth(60).setInteractive();
-      this.add.text(x, y, text, { fontFamily: FONT, fontSize: '14px', color: '#ffffff', align: 'center' })
+      bevel(this.add.graphics().setDepth(59), x - w / 2, y - h / 2, w, h, 0x141226, 0.8, 0xd9b56a, 0.6, 14);
+      const box = this.add.rectangle(x, y, w, h, 0xffffff, 0.001).setDepth(60).setInteractive();
+      this.add.text(x, y, text, {
+        fontFamily: FONT, fontSize: h < 68 ? '12px' : '14px', color: '#ffffff', align: 'center', wordWrap: { width: w - 6 },
+      })
         .setOrigin(0.5).setDepth(61);
       box.on('pointerdown', () => human.press(id, control));
       box.on('pointerup', () => human.release(id));

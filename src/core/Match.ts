@@ -5,7 +5,7 @@ import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { type ChainStep, Fighter } from './Fighter';
-import { specialSkill, sanitize } from './loadout';
+import { activeCombo, hotbar, sanitize, specialSkill, usableSlots } from './loadout';
 import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
@@ -82,7 +82,8 @@ export class Match {
       if (action === 'toggleChain') {
         f.chainOn = !f.chainOn;
         f.queue = [];
-      } else {
+      } else if (!action.startsWith('slot') || this.slotSkill(f, action)) {
+        // Empty hotbar slots must not overwrite a buffered press.
         f.buffer = { action, ttl: 8 };
       }
     }
@@ -157,23 +158,14 @@ export class Match {
     }
     if (f.action || f.dodge > 0 || f.blocking) return;
     f.buffer = null;
-    const { cls, sub, combos } = f.loadout;
+    const { cls, sub } = f.loadout;
     switch (b.action) {
       case 'jump':
         if (f.grounded) f.vy = JUMP_VY;
         break;
-      case 'combo1':
-      case 'combo2': {
-        const id = b.action === 'combo1' ? 0 : 1;
-        const combo = combos[id];
-        // Chain OFF: only the opener is performed.
-        f.queue = (f.chainOn ? combo : combo.slice(0, 1)).map((slot, index) => ({ slot, index, combo: id }));
-        this.startNext(f);
-        break;
-      }
       case 'sub': {
         const id = SUBS[sub].skill;
-        if (id) this.startSkill(f, { skill: id, tag: 'none' }, 0);
+        if (id) this.useSkill(f, id);
         else {
           f.recoveryMode = !f.recoveryMode;
           this.tag(f, f.recoveryMode ? 'MP RECOVERY ON' : 'MP RECOVERY OFF', '#7de0ff');
@@ -181,12 +173,34 @@ export class Match {
         break;
       }
       case 'skill':
-        this.startSkill(f, { skill: f.def.skillU, tag: 'none' }, 0);
+        this.useSkill(f, f.def.skillU);
         break;
       case 'special':
-        this.startSkill(f, { skill: specialSkill(cls, sub), tag: 'none' }, 0);
+        this.useSkill(f, specialSkill(cls, sub));
         break;
+      default: {
+        const id = this.slotSkill(f, b.action);
+        if (id) this.useSkill(f, id);
+      }
     }
+  }
+
+  private slotSkill(f: Fighter, action: Action): string | null {
+    return hotbar(f.loadout.cls, f.loadout.sub)[Number(action.slice(4))] ?? null;
+  }
+
+  /** Every skill press lands here: run the opener's enabled combo, else the skill alone. */
+  private useSkill(f: Fighter, id: string): void {
+    const combo = activeCombo(f.loadout, id);
+    if (!combo) {
+      f.queue = [];
+      this.startSkill(f, { skill: id, tag: 'none' }, 0);
+      return;
+    }
+    const slots = usableSlots(f.loadout, combo);
+    // Chain OFF: only the opener is performed.
+    f.queue = (f.chainOn ? slots : slots.slice(0, 1)).map((slot, index) => ({ slot, index, combo: slots }));
+    this.startNext(f);
   }
 
   private startNext(f: Fighter): void {
