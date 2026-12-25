@@ -5,7 +5,8 @@ import { Match } from '../core/Match';
 import { recordResult, session } from '../core/session';
 import { AIController } from '../input/AIController';
 import type { Controller } from '../input/Controller';
-import { type Control, HumanController } from '../input/HumanController';
+import { HumanController } from '../input/HumanController';
+import { bindingsFor, type Control, keyLabel } from '../core/keybindings';
 import { Effects } from '../render/effects';
 import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
@@ -43,7 +44,7 @@ export class BattleScene extends Phaser.Scene {
     this.ending = false;
     addArena(this, session.theme);
     this.match = new Match(session.player, session.opponent, Date.now());
-    const human = new HumanController(this);
+    const human = new HumanController(this, bindingsFor(session.hotbarKeys));
     this.controllers = [human, new AIController()];
     this.views = this.match.fighters.map((f) => new FighterView(this, f));
     this.hud = new Hud(this, this.match);
@@ -96,7 +97,7 @@ export class BattleScene extends Phaser.Scene {
     // Daggers have no sub skill: L toggles MP Recovery instead.
     if (SUBS[sub].mpRecovery) buttons.push({ text: 'RECOVERY\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
     hotbar(cls, sub).forEach((skill, i) => buttons.push({
-      text: `${(i + 1) % 10}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
+      text: `${keyLabel(session.hotbarKeys[i])}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
       control: `slot${i}`, x: 53 + i * 102, y: 736, w: 98, h: 56,
     }));
     for (const { text, control, x, y, w, h } of buttons) {
