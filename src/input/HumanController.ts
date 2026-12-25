@@ -8,7 +8,9 @@ export type Bindings = Record<string, Control>;
 /** KeyboardEvent.code values. Escape is deliberately never bound. */
 export const P1_BINDINGS: Bindings = {
   KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', KeyW: 'jump', ArrowUp: 'jump',
-  KeyJ: 'combo1', KeyK: 'combo2', KeyL: 'sub', KeyU: 'skill', KeyI: 'special', KeyB: 'block',
+  Digit1: 'slot0', Digit2: 'slot1', Digit3: 'slot2', Digit4: 'slot3', Digit5: 'slot4',
+  Digit6: 'slot5', Digit7: 'slot6', Digit8: 'slot7', Digit9: 'slot8', Digit0: 'slot9',
+  KeyL: 'sub', KeyU: 'skill', KeyI: 'special', KeyB: 'block',
   ShiftLeft: 'dodge', ShiftRight: 'dodge', Tab: 'toggleChain',
 };
 

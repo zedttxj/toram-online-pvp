@@ -1,4 +1,6 @@
+import { activeCombo, hotbar } from '../core/loadout';
 import type { Match } from '../core/Match';
+import { SKILLS } from '../data/skills';
 import type { Action, InputFrame } from '../core/types';
 import type { Controller } from './Controller';
 
@@ -32,13 +34,14 @@ export class AIController implements Controller {
       else press('dodge');
     } else if (dist > (ranged ? 420 : me.def.autoRange)) {
       plan[toward] = true;
-      if (ranged && roll < 0.5) press(roll < 0.25 ? 'skill' : 'combo1');
+      if (ranged && roll < 0.5) press(roll < 0.25 ? 'skill' : 'special');
       else if (roll < 0.08) press('jump');
     } else if (ranged && dist < 160 && roll < 0.5) {
       plan[away] = true;
     } else if (roll < 0.55) {
-      const options: Action[] = ['combo1', 'combo2', 'skill', 'special'];
-      if (me.loadout.sub !== 'daggers') options.push('sub');
+      // Hotbar skills that attack, or that open an enabled combo.
+      const options: Action[] = hotbar(me.loadout.cls, me.loadout.sub).flatMap((id, i) =>
+        id && (SKILLS[id].damage > 0 || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;

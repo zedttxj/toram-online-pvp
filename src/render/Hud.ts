@@ -78,10 +78,10 @@ export class Hud {
     this.drawCombo(f, i);
   }
 
-  /** Shows the playing combo (or Combo 1 at rest) with the live slot lit. */
+  /** Shows the combo while it plays, with the live slot lit. */
   private drawCombo(f: Fighter, i: number): void {
     const chain = f.action?.chain ?? null;
-    const combo = f.loadout.combos[chain?.combo ?? 0];
+    const combo = chain?.combo ?? [];
     for (let slot = 0; slot < 3; slot++) {
       const entry = combo[slot];
       const chip = this.chips[i][slot];

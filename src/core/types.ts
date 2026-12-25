@@ -1,7 +1,9 @@
 export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman';
 export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers';
 export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
-export type Action = 'jump' | 'combo1' | 'combo2' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain';
+/** A press of hotbar slot 0-9. */
+export type SlotAction = `slot${number}`;
+export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | SlotAction;
 
 /** Equipment data hooks (stubbed: nothing equips these yet). */
 export interface GuardModifiers {
@@ -111,10 +113,17 @@ export interface ComboSlot {
   tag: TagId;
 }
 export type Combo = ComboSlot[];
+export interface ComboConfig {
+  /** Stable identity; also breaks ties if two enabled combos ever share an opener. */
+  id: number;
+  enabled: boolean;
+  /** slots[0] is the opener: using that skill runs the combo. */
+  slots: Combo;
+}
 export interface Loadout {
   cls: ClassId;
   sub: SubId;
-  combos: [Combo, Combo];
+  combos: ComboConfig[];
 }
 
 export interface InputFrame {
