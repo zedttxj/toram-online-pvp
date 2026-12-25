@@ -82,11 +82,17 @@ export class Match {
       if (action === 'toggleChain') {
         f.chainOn = !f.chainOn;
         f.queue = [];
-      } else if (!action.startsWith('slot') || this.slotSkill(f, action)) {
-        // Empty hotbar slots must not overwrite a buffered press.
+      } else if (this.hasEffect(f, action)) {
+        // Empty hotbar slots and an empty sub-weapon must not overwrite a buffered press.
         f.buffer = { action, ttl: 8 };
       }
     }
+  }
+
+  private hasEffect(f: Fighter, action: Action): boolean {
+    if (action.startsWith('slot')) return !!this.slotSkill(f, action);
+    const sub = SUBS[f.loadout.sub];
+    return action !== 'sub' || !!sub.skill || !!sub.mpRecovery;
   }
 
   private updateFighter(f: Fighter, foe: Fighter, input: InputFrame): void {
@@ -166,7 +172,7 @@ export class Match {
       case 'sub': {
         const id = SUBS[sub].skill;
         if (id) this.useSkill(f, id);
-        else {
+        else if (SUBS[sub].mpRecovery) {
           f.recoveryMode = !f.recoveryMode;
           this.tag(f, f.recoveryMode ? 'MP RECOVERY ON' : 'MP RECOVERY OFF', '#7de0ff');
         }

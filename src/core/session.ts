@@ -39,8 +39,8 @@ export const session: {
   /** Null until customized, so each class keeps its own default look. */
   look: Appearance | null;
 } = {
-  player: makeLoadout('katana', 'knuckles'),
-  opponent: makeLoadout('twohand', 'daggers'),
+  player: makeLoadout('katana', 'daggers'),
+  opponent: makeLoadout('twohand', 'none'),
   wins: loadWins(),
   last: null,
   theme: 'shrine',
