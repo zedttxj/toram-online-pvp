@@ -29,7 +29,7 @@ export interface ReactionPoses {
 }
 
 const DEFAULT: ReactionPoses = {
-  flinch: { lean: -0.5, head: -0.35, shoulder: -0.4, elbow: 0.6, shoulderB: -0.9, elbowB: 0.5, blade: 0.9, dx: -7, kneeF: 0.5, kneeB: 0.6 },
+  flinch: { sway: -6, twist: -0.6, lean: -0.5, head: -0.35, shoulder: -0.4, elbow: 0.6, shoulderB: -0.9, elbowB: 0.5, blade: 0.9, dx: -7, kneeF: 0.5, kneeB: 0.6 },
   // Free hand to the head; the weapon hangs.
   stun: { lean: 0.12, head: 0.2, shoulder: 0.25, elbow: 0.35, shoulderB: 2.25, elbowB: 1.5, blade: 1.25, kneeF: 0.6, kneeB: 0.55 },
   down: { lean: -0.1, head: -0.25, thighF: 0.55, kneeF: 0.8, thighB: 0.1, kneeB: 0.2, shoulder: -0.5, elbow: 0.4, shoulderB: -0.9, elbowB: 0.4, blade: 1.6 },

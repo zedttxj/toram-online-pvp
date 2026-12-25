@@ -59,7 +59,7 @@ export class CustomizeScene extends Phaser.Scene {
     };
     if (idle) Object.assign(state, { moved: 0, grounded: true, attack: null });
     const { pose, tilt = 0 } = this.animator.update(state, dt);
-    const joints = this.rig.apply(pose, this.frame);
+    const joints = this.rig.apply(pose, this.frame, state.moved / Math.max(dt, 0.5));
     // Shrink and recentre while lying down, so the body stays inside its panel.
     const scale = 2.6 - tilt;
     for (const layer of [this.rig.parts, this.stars]) {
