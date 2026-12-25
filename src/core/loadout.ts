@@ -46,12 +46,18 @@ export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
 
 const openerOf = (combo: ComboConfig): string => combo.slots[0].skill;
 
+/** The one opener rule. Combat and every combo edit go through it. */
+export const canOpenCombo = (skill: string): boolean => SKILLS[skill]?.comboOpener === 'allowed';
+
+/** True if a saved combo's opener is prohibited: it is kept as saved but never runs. */
+export const openerBlocked = (combo: ComboConfig): boolean => !canOpenCombo(openerOf(combo));
+
 /**
  * The combo that using `skill` runs, or null to use the skill on its own.
  * Independent of array order: the lowest id wins.
  */
 export function activeCombo(loadout: Loadout, skill: string): ComboConfig | null {
-  if (!skillPool(loadout.cls, loadout.sub).includes(skill)) return null;
+  if (!canOpenCombo(skill) || !skillPool(loadout.cls, loadout.sub).includes(skill)) return null;
   return loadout.combos
     .filter((c) => c.enabled && c.slots.length > 0 && openerOf(c) === skill)
     .reduce<ComboConfig | null>((best, c) => (!best || c.id < best.id ? c : best), null);
@@ -66,7 +72,7 @@ export function usableSlots(loadout: Loadout, combo: ComboConfig): Combo {
 /** Enabling a combo disables every other combo with the same opener. */
 export function setComboEnabled(loadout: Loadout, id: number, enabled: boolean): Loadout {
   const target = loadout.combos.find((c) => c.id === id);
-  if (!target) return loadout;
+  if (!target || (enabled && openerBlocked(target))) return loadout;
   const combos = loadout.combos.map((c) => {
     if (c.id === id) return { ...c, enabled };
     return enabled && openerOf(c) === openerOf(target) ? { ...c, enabled: false } : c;
@@ -79,7 +85,10 @@ export function setComboEnabled(loadout: Loadout, id: number, enabled: boolean):
  * already owns, the edited combo is switched off, so editing never disables others.
  */
 export function setComboSlots(loadout: Loadout, id: number, slots: Combo): Loadout {
-  if (!slots.length) return loadout;
+  const target = loadout.combos.find((c) => c.id === id);
+  if (!target || !slots.length) return loadout;
+  // A prohibited opener can't be chosen. One saved earlier may stay while follow-ups are edited.
+  if (slots[0].skill !== openerOf(target) && !canOpenCombo(slots[0].skill)) return loadout;
   const taken = loadout.combos.some((c) => c.id !== id && c.enabled && openerOf(c) === slots[0].skill);
   const combos = loadout.combos.map((c) => (c.id === id ? { ...c, slots, enabled: c.enabled && !taken } : c));
   return sanitize({ ...loadout, combos });
@@ -87,9 +96,10 @@ export function setComboSlots(loadout: Loadout, id: number, slots: Combo): Loado
 
 /** New combos start disabled, so adding one never changes what a skill does. */
 export function addCombo(loadout: Loadout): Loadout {
-  if (loadout.combos.length >= MAX_COMBOS) return loadout;
+  const opener = skillPool(loadout.cls, loadout.sub).find(canOpenCombo);
+  if (loadout.combos.length >= MAX_COMBOS || !opener) return loadout;
   const id = Math.max(0, ...loadout.combos.map((c) => c.id)) + 1;
-  const combo: ComboConfig = { id, enabled: false, slots: [{ skill: CLASSES[loadout.cls].skillU, tag: 'none' }] };
+  const combo: ComboConfig = { id, enabled: false, slots: [{ skill: opener, tag: 'none' }] };
   return sanitize({ ...loadout, combos: [...loadout.combos, combo] });
 }
 

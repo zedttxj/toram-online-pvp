@@ -84,10 +84,13 @@ export interface ProjectileDef {
   pierce: boolean;
   texture: 'arrow' | 'bolt';
 }
+/** Whether a skill may be slot 1 of a combo. It can always be a follow-up or used alone. */
+export type OpenerRule = 'allowed' | 'disallowed';
 export interface SkillDef {
   id: string;
   name: string;
   desc: string;
+  comboOpener: OpenerRule;
   mp: number;
   startup: number;
   active: number;
