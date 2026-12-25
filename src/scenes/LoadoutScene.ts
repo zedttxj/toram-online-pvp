@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { canEquip, changeKit, MAX_COMBOS, openerBlocked } from '../core/loadout';
-import { lookFor, session } from '../core/session';
+import { lookFor, savePlayerHotbars, session } from '../core/session';
 import type { Loadout } from '../core/types';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { SKILLS } from '../data/skills';
@@ -9,6 +9,7 @@ import { TAGS } from '../data/tags';
 import { buildRig } from '../render/rig';
 import { addArena, THEME_IDS, THEMES } from '../textures/backdrops';
 import { openComboModal } from '../ui/comboModal';
+import { openHotbarModal } from '../ui/hotbarModal';
 import { openKeysModal } from '../ui/keysModal';
 import { openSkillsModal } from '../ui/skillsModal';
 import { button, label, panel } from '../ui/widgets';
@@ -74,12 +75,16 @@ export class LoadoutScene extends Phaser.Scene {
 
     this.comboMatrix(player);
 
-    button(this, this.ui, 152, 708, 260, 54, 'Available Skills', () => {
+    button(this, this.ui, 104, 708, 180, 54, 'Available Skills', () => {
       this.modalOpen = true;
       openSkillsModal(this, session.player, this.closeModal);
     });
-    button(this, this.ui, 428, 708, 260, 54, 'Combo Manager', () => this.openCombos());
-    button(this, this.ui, 684, 708, 220, 54, 'Practice  (P)', () => this.scene.start('Practice'));
+    button(this, this.ui, 296, 708, 180, 54, 'Combo Manager', () => this.openCombos());
+    button(this, this.ui, 488, 708, 180, 54, 'Hotbar', () => {
+      this.modalOpen = true;
+      openHotbarModal(this, () => session.player, savePlayerHotbars, this.closeModal);
+    });
+    button(this, this.ui, 686, 708, 190, 54, 'Practice  (P)', () => this.scene.start('Practice'));
     button(this, this.ui, 908, 708, 200, 64, 'FIGHT  (Enter)', () => this.scene.start('Battle'), { primary: true, fontSize: 22 });
   }
 

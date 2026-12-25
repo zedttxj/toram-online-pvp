@@ -133,7 +133,10 @@ export class FighterView {
     }
 
     const jumped = Math.abs(f.x - previousX) > 60;
-    const lunging = !!a && !!fx.lunge && a.frame >= a.def.startup && a.frame < a.def.startup + 10;
+    const slide = a?.def.dashThrough;
+    // Afterimages only while the slide is fast.
+    const sliding = !!slide && a!.frame > slide.from && a!.frame <= (slide.from + slide.to) / 2;
+    const lunging = sliding || (!!a && !!fx.lunge && a.frame >= a.def.startup && a.frame < a.def.startup + 10);
     const dashing = f.dodge > 8;
     if (isWebGL(this.scene)) this.trail.particleTint = theme.edge;
     else this.trail.setTexture(inked(this.scene, 'fxGlow', theme.edge));
@@ -226,7 +229,7 @@ export class FighterView {
     this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
     this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
     // The daggers lie along the forearms, not at the main weapon's angle.
-    const stabbing = cutting && a?.def.id === KNIFE_FLURRY;
+    const stabbing = cutting && (a?.def.id === KNIFE_FLURRY || a?.def.id === 'flincher_knife' || a?.def.id === 'arcane_strike');
     const along = (hand: Point, elbow: Point) => tip(hand, Math.atan2(hand.y - elbow.y, hand.x - elbow.x));
     this.knives?.[0].update(stabbing ? along(joints.hand, joints.elbow) : null, now, color);
     this.knives?.[1].update(stabbing ? along(joints.handB, joints.elbowB) : null, now, color);

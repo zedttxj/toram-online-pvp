@@ -26,7 +26,7 @@ const VISUALS: Partial<Record<SubId, SubVisual>> = {
   daggers: {
     kind: 'drawn',
     texture: 'sub-dagger',
-    drawFor: ['knife_flurry'],
+    drawFor: ['knife_flurry', 'throwing_knife', 'poison_dagger', 'flincher_knife', 'arcane_strike', 'death_reception'],
     rest: [{ x: -4, y: 27, rotation: 1.75 }, { x: -12, y: 25, rotation: 2.0 }],
     weaponRest: { x: 13, y: -9, rotation: 2.2 },
   },

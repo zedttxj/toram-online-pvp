@@ -15,7 +15,7 @@ export class AIController implements Controller {
     const foe = match.fighters[1 - self];
     // Finish Shadowless Slash with Divine Slash when the stacks are there.
     const divine = me.action?.def.id === 'shadowless' && !me.action.follow && me.stacks >= DIVINE_STACKS;
-    const garyou = hotbar(me.loadout.cls, me.loadout.sub).indexOf('garyou');
+    const garyou = hotbar(me.loadout).indexOf('garyou');
     if (divine && garyou >= 0) return { ...this.plan, pressed: [`slot${garyou}`] };
     const ready = me.autoCooldown === 0 && !me.action && me.stun === 0 && foe.hp > 0;
     const auto: Action[] = ready && Math.abs(foe.x - me.x) <= me.def.autoRange ? ['auto'] : [];
@@ -47,7 +47,7 @@ export class AIController implements Controller {
       plan[away] = true;
     } else if (roll < 0.55) {
       // Hotbar skills that attack, or that open an enabled combo.
-      const options: Action[] = hotbar(me.loadout.cls, me.loadout.sub).flatMap((id, i) =>
+      const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
         id && (id !== 'garyou' || me.stacks >= 3) && (SKILLS[id].damage > 0 || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);

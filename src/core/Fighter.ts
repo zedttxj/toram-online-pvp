@@ -21,6 +21,8 @@ export interface ActiveSkill {
   /** Divine Slash has been requested during Shadowless. */
   follow: boolean;
   shotsFired: number;
+  /** Start and end of a dash-through, fixed when it begins. */
+  dash?: { from: number; to: number };
   connected: boolean;
   blocked: boolean;
   punished: boolean;
@@ -50,6 +52,8 @@ export class Fighter {
   chainOn = true;
   /** Knife Combat: auto attacks are flurries until another skill is used. */
   knife = false;
+  /** Extra MP per landed auto attack after Arcane Strike, until another skill is used. */
+  arcaneBonus = 0;
   action: ActiveSkill | null = null;
   queue: { slot: ComboSlot; index: number; combo: Combo }[] = [];
   buffer: { action: Exclude<Action, 'toggleChain'>; ttl: number } | null = null;

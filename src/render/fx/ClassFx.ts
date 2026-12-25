@@ -129,6 +129,16 @@ export class ClassFx {
       this.kit.streak(e.x + e.facing * e.range * 0.6, e.y - 4, e.facing, theme.core, e.range / 60, 0.8, 0, 120);
       this.kit.streak(e.x + e.facing * e.range * 0.4, e.y - 4, e.facing, theme.edge, 1, 2, 0, 120);
     },
+    reception: ({ e, theme }) => {
+      const x = e.x + e.facing * e.range * 0.55;
+      for (const off of [-24, 0, 24]) this.kit.streak(x + off, e.y - 30, 1, theme.core, 4, off ? 2 : 6, 90, 320);
+      this.kit.streak(x, e.y, 1, theme.core, 6, 1, 0, 300);
+      this.kit.ring(x, e.y, theme.core, 4.5, 30, 5);
+      this.kit.ring(x, e.y, theme.edge, 3, 24, 3);
+      this.kit.ring(x, FLOOR_Y - 6, theme.edge, 5, 22, 3);
+      this.kit.flare(x, e.y, theme.core, 2.4);
+      this.kit.burst('magic', x, e.y, e.facing, theme.core, 18);
+    },
     cast: () => {},
   };
 
