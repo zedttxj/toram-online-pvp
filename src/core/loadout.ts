@@ -42,10 +42,23 @@ export const hotbarChoices = (loadout: Loadout): string[] => [
   ...skillPool(loadout.cls, loadout.sub), ...(SUBS[loadout.sub].knifeCombat ? [KNIFE_COMBAT] : []),
 ];
 
-/** The combat hotbar: the player's layout for this kit, or the first ten choices. */
+/** The first ten choices, except that Knife Combat always makes the cut: it has no key of its own. */
+function defaultHotbar(loadout: Loadout): string[] {
+  const choices = hotbarChoices(loadout);
+  return SUBS[loadout.sub].knifeCombat && choices.length > HOTBAR_SIZE
+    ? [...choices.slice(0, HOTBAR_SIZE - 1), KNIFE_COMBAT]
+    : choices;
+}
+
+/** The AI enters Knife Combat without a slot, so it keeps all ten slots for skills. */
+export const aiLoadout = (loadout: Loadout): Loadout => ({
+  ...loadout, hotbars: { [kitKey(loadout)]: hotbarChoices(loadout).slice(0, HOTBAR_SIZE) },
+});
+
+/** The combat hotbar: the player's layout for this kit, or the default one. */
 export function hotbar(loadout: Loadout): (string | null)[] {
   const choices = hotbarChoices(loadout);
-  const layout = loadout.hotbars?.[kitKey(loadout)] ?? choices;
+  const layout = loadout.hotbars?.[kitKey(loadout)] ?? defaultHotbar(loadout);
   return Array.from({ length: HOTBAR_SIZE }, (_, i) => {
     const id = layout[i];
     return id && choices.includes(id) && layout.indexOf(id) === i ? id : null;

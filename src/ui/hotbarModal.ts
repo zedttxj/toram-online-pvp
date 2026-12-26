@@ -22,7 +22,7 @@ export function openHotbarModal(
     for (let i = 0; i < HOTBAR_SIZE; i++) {
       const skill = bar[i];
       button(scene, content, 128 + (i % 5) * 192, 140 + Math.floor(i / 5) * 72, 180, 62,
-        `${keyLabel(session.hotbarKeys[i])}\n${skill ? SKILLS[skill].name : 'empty'}`,
+        `${keyLabel(session.keys.hotbar[i])}\n${skill ? SKILLS[skill].name : 'empty'}`,
         () => {
           selected = i;
           redraw();
@@ -32,7 +32,7 @@ export function openHotbarModal(
     hotbarChoices(loadout).forEach((id, i) => {
       const slot = bar.indexOf(id);
       button(scene, content, 188 + (i % 3) * 324, 326 + Math.floor(i / 3) * 56, 308, 46,
-        SKILLS[id].name + (slot < 0 ? '' : `  [${keyLabel(session.hotbarKeys[slot])}]`),
+        SKILLS[id].name + (slot < 0 ? '' : `  [${keyLabel(session.keys.hotbar[slot])}]`),
         () => commit(setHotbarSlot(loadout, selected, id)), { selected: slot === selected, fontSize: 14 });
     });
     button(scene, content, 180, 670, 260, 44, 'Empty this slot', () => commit(setHotbarSlot(loadout, selected, null)));

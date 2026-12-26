@@ -57,9 +57,9 @@ export interface SubDef {
   id: SubId;
   name: string;
   blurb: string;
-  /** Skill on L, if any. */
+  /** The sub-weapon's main skill, if any. */
   skill: string | null;
-  /** More skills the sub-weapon grants, to any class that equips it. Not bound to L. */
+  /** More skills the sub-weapon grants, to any class that equips it. */
   extraSkills?: readonly string[];
   autoDamageMultiplier: number;
   autoHits: number;
@@ -67,7 +67,7 @@ export interface SubDef {
   autoSwingFrames?: number;
   /** Scales MP recovered by an auto attack that lands. */
   amprMultiplier?: number;
-  /** L enters Knife Combat, which changes the auto attack. */
+  /** Grants Knife Combat, which changes the auto attack. */
   knifeCombat?: boolean;
 }
 

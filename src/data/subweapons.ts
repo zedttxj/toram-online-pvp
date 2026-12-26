@@ -18,7 +18,7 @@ export const SUBS: Record<SubId, SubDef> = {
     extraSkills: ['spinning_slash', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'storm_reaper', 'saber_aura'],
   },
   daggers: {
-    id: 'daggers', name: 'Daggers', blurb: 'Weak autos, dagger skills. L enters Knife Combat: long flurries, fast MP.',
+    id: 'daggers', name: 'Daggers', blurb: 'Weak autos, dagger skills. Knife Combat (hotbar skill): long flurries, fast MP.',
     skill: null, extraSkills: ['throwing_knife', 'poison_dagger', 'flincher_knife', 'arcane_strike', 'death_reception'], autoDamageMultiplier: 0.3, autoHits: 1, knifeCombat: true,
   },
   /** For classes that can't equip anything. */
