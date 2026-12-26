@@ -3,7 +3,7 @@ export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'none';
 export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
 /** A press of hotbar slot 0-9. */
 export type SlotAction = `slot${number}`;
-export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | 'auto' | SlotAction;
+export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | 'toggleAuto' | 'auto' | SlotAction;
 
 /** Equipment data hooks (stubbed: nothing equips these yet). */
 export interface GuardModifiers {
@@ -83,6 +83,11 @@ export interface BuffDef {
   speedMultiplier?: number;
   /** MP restored per landed auto attack while active. */
   mpOnAutoHit?: number;
+  /** Damage dealt is scaled by this while active. */
+  damageMultiplier?: number;
+  regenPerSecond?: number;
+  /** HP spent each second. The buff ends at 10% HP. */
+  drainPerSecond?: number;
 }
 export interface DotDef {
   frames: number;
@@ -95,7 +100,9 @@ export interface ProjectileDef {
   /** Frames between shots. */
   spacing: number;
   pierce: boolean;
-  texture: 'arrow' | 'bolt' | 'sub-dagger' | 'wave';
+  texture: 'arrow' | 'bolt' | 'sub-dagger' | 'wave' | 'moon';
+  /** Distance flown before it fades. Unset crosses the arena. */
+  travel?: number;
 }
 /** A second hit that lands where the skill was swung, a little later. */
 export interface EchoDef {
@@ -203,6 +210,20 @@ export interface SkillDef {
   restoreMp?: number;
   /** May walk during recovery. */
   moveInRecovery?: boolean;
+  /** Pressing toward or away from the foe during the attack chains into another skill. */
+  followUp?: { skill: string; press: 'forward' | 'back' };
+  /** Pushes the user on frame `at`; negative speed retreats. */
+  lunge?: { at: number; speed: number };
+  /** Once the hits are out, a direction press ends the skill early. */
+  moveCancel?: boolean;
+  /** Ignores guard when the foe is at least this far away. */
+  sureHitFrom?: number;
+  /** With `teleportAt`: appear this far in front of the foe instead of behind. */
+  teleportGap?: number;
+  /** With `teleportGap`: farther than this, the user stays put. */
+  teleportReach?: number;
+  /** On hit, the next melee skill deals this much more (0.5 = +50%). */
+  empowers?: number;
 }
 
 export interface ComboSlot {

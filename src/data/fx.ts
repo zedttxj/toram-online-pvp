@@ -66,7 +66,7 @@ export const SKILL_FX: Record<string, SkillFx> = {
   garyou: { style: 'katana', theme: t(0xff7a1a, 0xfff0d0), heavy: true },
   divine_slash: { style: 'katana', theme: t(0xc9a2ff, 0xffffff), heavy: true, lunge: true },
 
-  riposte: { style: 'blade', theme: t(0xc8dcff, 0xffffff) },
+  trigger_slash: { style: 'blade', theme: t(0xc8dcff, 0xffffff) },
   arcane_cross: { style: 'cross', theme: t(0x7a6bff, 0xe6e0ff) },
   poison_reception: { style: 'cross', theme: t(0x5fd13a, 0xdcffb0), heavy: true, linger: 'poison' },
 
@@ -96,6 +96,14 @@ export const SKILL_FX: Record<string, SkillFx> = {
   knuckle_rush: { style: 'fist', theme: t(0xffb347, 0xffffff) },
   arrow_shot: { style: 'bow' },
   twin_blades: { style: 'flurry' },
+  spinning_slash: { style: 'sweep', theme: t(0xbfe6ff, 0xffffff) },
+  aerial_cut: { style: 'cleave', theme: t(0xffa63d, 0xfff1c4), heavy: true },
+  phantom_slash: { style: 'flurry', theme: t(0xc9a0ff, 0xffffff) },
+  shining_cross: { style: 'cross', theme: t(0xffe38a, 0xffffff), heavy: true },
+  lunar_misfortune: { style: 'blade', theme: t(0xd8b8ff, 0xffffff) },
+  lunar_retreat: { style: 'cast', theme: t(0xd8b8ff, 0xffffff) },
+  storm_reaper: { style: 'cross', theme: t(0xff5f8a, 0xffe0ea) },
+  saber_aura: { theme: t(0xffd23f, 0xfff6c8) },
   knife_combat: { theme: t(0x7de0ff, 0xe8fbff) },
   knife_flurry: { style: 'flurry', theme: t(0x7de0ff, 0xffffff) },
 

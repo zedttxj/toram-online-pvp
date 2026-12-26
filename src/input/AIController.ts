@@ -17,9 +17,15 @@ export class AIController implements Controller {
     const divine = me.action?.def.id === 'shadowless' && !me.action.follow && me.stacks >= DIVINE_STACKS;
     const garyou = hotbar(me.loadout).indexOf('garyou');
     if (divine && garyou >= 0) return { ...this.plan, pressed: [`slot${garyou}`] };
-    const ready = me.autoCooldown === 0 && !me.action && me.stun === 0 && foe.hp > 0;
-    const auto: Action[] = ready && Math.abs(foe.x - me.x) <= me.def.autoRange ? ['auto'] : [];
-    if (this.think-- > 0) return { ...this.plan, pressed: auto };
+    // Ask for follow-ups with a fresh press: let go for a few frames, then push.
+    const a = me.action;
+    const chain = a?.def.followUp;
+    if (a && chain && !a.next && a.frame < a.def.startup + a.def.active && a.frame >= a.def.startup - 4) {
+      const want = chain.press === 'forward' ? me.facing : -me.facing;
+      const push = a.frame >= a.def.startup && this.rng() < 0.15;
+      return { left: push && want < 0, right: push && want > 0, block: false, pressed: [] };
+    }
+    if (this.think-- > 0) return { ...this.plan, pressed: [] };
     this.think = 10 + Math.floor(this.rng() * 10);
 
     const dx = foe.x - me.x;
@@ -33,7 +39,6 @@ export class AIController implements Controller {
     const roll = this.rng();
 
     if (me.loadout.sub === 'daggers' && !me.knife && me.mp < me.def.mp * 0.45) press('sub');
-    plan.pressed.push(...auto);
 
     if (threatened && roll < 0.5) {
       if (me.shieldDef && me.shield > 60) plan.block = true;
@@ -50,7 +55,7 @@ export class AIController implements Controller {
       const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
         id && (id !== 'garyou' || me.stacks >= 3) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
-          && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && !me.barrier) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
+          && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && !me.barrier) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;

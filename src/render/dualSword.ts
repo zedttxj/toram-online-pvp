@@ -93,9 +93,38 @@ const somersault: Beat = (t, ready) => {
   return { ...air, flip: Math.PI * 2 * smooth(t / 0.85), lift: Math.sin(Math.PI * clamp(t)) * 46 };
 };
 
+/** Spring up with one blade high, land low with both flung wide. */
+const leap: Beat = (t, ready) => {
+  const up: Pose = { ...ready, ...TUCK, lean: -0.1, head: 0, thighB: -0.3, shoulder: 2.8, blade: -1.9, shoulderB: -1.2, elbowB: 0.2, bladeB: 3.4 };
+  const down: Pose = { ...ready, ...CROSS[1], lean: 0.5, kneeF: 1.5, kneeB: 0.9 };
+  return { ...blend(up, down, smooth((t - 0.45) / 0.35)), lift: Math.sin(Math.PI * clamp(t / 0.8)) * 54 };
+};
+
+/** A backward spring, arms following the throw. */
+const hop: Beat = (t, ready) => ({
+  ...ready, ...SPREAD, lean: -0.15, shoulder: 1.6, blade: 0.1, shoulderB: -1.0, bladeB: 3.3,
+  lift: Math.sin(Math.PI * clamp(t)) * 24,
+});
+
+/** Both blades raised overhead. */
+const raise: Beat = (t, ready) => blend(ready, {
+  ...ready, lean: -0.15, head: -0.25, shoulder: 2.9, elbow: 0.2, blade: -1.9, shoulderB: 2.7, elbowB: 0.3, bladeB: -1.25,
+}, smooth(t * 2));
+
+/** Where a skill gathers itself, if not at its first beat's opening pose. */
+const OPENING: Record<string, Beat> = { shining_cross: (_, ready) => raise(1, ready) };
+
 const SKILLS: Record<string, Beat[]> = {
-  riposte: [cut(CROSS)],
-  arcane_cross: [spin, somersault],
+  spinning_slash: [spin, spin],
+  aerial_cut: [leap],
+  phantom_slash: [cut(CROSS, 2.6), cut(NEAR, 2.6), cut(FAR, 2.6)],
+  shining_cross: [cut(CROSS, 2.4), cut(CROSS, 1.2)],
+  lunar_misfortune: [cut(NEAR), cut(FAR)],
+  lunar_retreat: [hop],
+  storm_reaper: [cut(CROSS, 2.6)],
+  saber_aura: [raise],
+  trigger_slash: [cut(NEAR)],
+  arcane_cross: [cut(CROSS), somersault],
   twin_blades: [cut(NEAR), cut(FAR), cut(CROSS), spin],
 };
 
@@ -106,12 +135,17 @@ export function attack(a: NonNullable<AnimState['attack']>, ready: Pose): Target
   const t = a.frame - a.startup;
   if (t < 0) {
     // Gather into the first beat's opening pose.
-    return { pose: blend(ready, beats[0](0, ready), smooth(a.frame / (a.startup * 0.8))), snap: 0.55, cutting: false };
+    return { pose: blend(ready, (OPENING[a.id] ?? beats[0])(0, ready), smooth(a.frame / (a.startup * 0.8))), snap: 0.55, cutting: false };
   }
   if (t < a.active) {
     const length = a.active / beats.length;
     const i = Math.min(beats.length - 1, Math.floor(t / length));
-    return { pose: beats[i]((t - i * length + 1) / length, ready), snap: 0.92, cutting: true };
+    const local = (t - i * length + 1) / length;
+    const pose = beats[i](local, ready);
+    if (i === 0) return { pose, snap: 0.92, cutting: true };
+    // Flow out of the last strike's finish instead of jumping to the next wind-up.
+    const carried = blend(beats[i - 1](1, ready), pose, smooth(local * 2.5));
+    return { pose: { ...carried, turn: pose.turn, flip: pose.flip, lift: pose.lift }, snap: 0.92, cutting: true };
   }
   const end = beats[beats.length - 1](1, ready);
   const back = (t - a.active) / Math.max(1, a.recovery);

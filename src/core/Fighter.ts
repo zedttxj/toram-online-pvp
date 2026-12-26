@@ -20,6 +20,10 @@ export interface ActiveSkill {
   parried: boolean;
   /** Divine Slash has been requested during Shadowless. */
   follow: boolean;
+  /** A follow-up skill the player has asked for. */
+  next: string | null;
+  /** Distance to the foe when the skill began. */
+  castGap: number;
   shotsFired: number;
   /** Start and end of a dash-through, fixed when it begins. */
   dash?: { from: number; to: number };
@@ -62,13 +66,15 @@ export class Fighter {
   guardFlash = 0;
   blocking = false;
   chainOn = true;
+  /** Swing when idle and in range. The player chooses; the AI keeps it on. */
+  autoOn = true;
   /** Knife Combat: auto attacks are flurries until another skill is used. */
   knife = false;
   /** Extra MP per landed auto attack after Arcane Strike, until another skill is used. */
   arcaneBonus = 0;
   action: ActiveSkill | null = null;
   queue: { slot: ComboSlot; index: number; combo: Combo }[] = [];
-  buffer: { action: Exclude<Action, 'toggleChain'>; ttl: number } | null = null;
+  buffer: { action: Exclude<Action, 'toggleChain' | 'toggleAuto'>; ttl: number } | null = null;
   buffs: { speed: number; speedFrames: number; mpOnHit: number; mpFrames: number } = {
     speed: 1, speedFrames: 0, mpOnHit: 0, mpFrames: 0,
   };
@@ -90,6 +96,14 @@ export class Fighter {
   ward: { charges: number; frames: number; def: WardDef } | null = null;
   /** Skill whose next cast is free. */
   freeRepeat: string | null = null;
+  /** Direction held last tick, to tell a fresh press from a hold. */
+  held = 0;
+  /** Saber Aura. */
+  aura = { frames: 0, damage: 1, drain: 0 };
+  /** Shining Cross's healing. */
+  regen = { frames: 0, perSecond: 0 };
+  /** Storm Reaper's bonus for the next melee skill. */
+  empower = { frames: 0, bonus: 0 };
   /** Tenryu Ransei's buff. */
   ransei = { frames: 0, stacks: 0 };
 
