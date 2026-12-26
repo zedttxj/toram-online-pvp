@@ -27,7 +27,8 @@ export function openSkillsModal(scene: Phaser.Scene, loadout: Loadout, onClose: 
       const s = SKILLS[id];
       const notes = [
         s.spendsAll ? `MP all (min ${s.mp})` : `MP ${s.mp}`, `frames ${s.startup}/${s.active}/${s.recovery}`,
-        s.damage ? `dmg ${s.damage}x${s.projectile?.count ?? s.hits}` : 'support',
+        s.damage ? `dmg ${s.damage}x${s.projectile?.count ?? s.hits}${s.echo ? `+${s.echo.damage}` : ''}` : 'support',
+        s.invulnerableUntil ? `I-FRAMES f${(s.invulnerableFrom ?? 0) + 1}-${s.invulnerableUntil}` : '',
         s.deflect ? `DEFLECT f${s.deflect.from + 1}-${s.deflect.to}` : '',
         s.teleportAt !== undefined ? `TELEPORT f${s.teleportAt}` : '',
         canOpenCombo(id) ? '' : 'NOT A COMBO OPENER',

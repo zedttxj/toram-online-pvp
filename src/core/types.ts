@@ -48,6 +48,8 @@ export interface ClassDef {
   autoRange: number;
   skillU: string;
   skillI: string;
+  /** Class skills beyond U and I. They sit between the two on the hotbar. */
+  extraSkills?: string[];
 }
 export interface SubDef {
   id: SubId;
@@ -91,7 +93,33 @@ export interface ProjectileDef {
   /** Frames between shots. */
   spacing: number;
   pierce: boolean;
-  texture: 'arrow' | 'bolt' | 'sub-dagger';
+  texture: 'arrow' | 'bolt' | 'sub-dagger' | 'wave';
+}
+/** A second hit that lands where the skill was swung, a little later. */
+export interface EchoDef {
+  delay: number;
+  damage: number;
+  range: number;
+  /** Frames during which the next other attack skill also gets an echo. */
+  chargeFrames?: number;
+}
+/** Consumes stacks built by landed auto attacks. */
+export interface WindDef {
+  max: number;
+  damagePerStack: number;
+  mpPerStack: number;
+  /** Projectile travel distance with no stacks, and the gain per stack. */
+  travel: number;
+  travelPerStack: number;
+}
+/** A limited number of damage reductions. */
+export interface WardDef {
+  frames: number;
+  charges: number;
+  reduction: number;
+  mpPerHit: number;
+  /** MP returned for each charge left when the time runs out. */
+  mpPerUnused: number;
 }
 /** Whether a skill may be slot 1 of a combo. It can always be a follow-up or used alone. */
 export type OpenerRule = 'allowed' | 'disallowed';
@@ -142,8 +170,22 @@ export interface SkillDef {
    * if they are within `reach` ahead. Otherwise slides `miss` pixels forward.
    */
   dashThrough?: { from: number; to: number; reach: number; past: number; miss: number };
+  // A negative `past` stops that far short of the foe instead.
   /** Against a poisoned foe: adds `bonus` damage and replaces the poison with `dot`. */
   consumesPoison?: { bonus: number; dot: DotDef };
+  /** Ends the `invulnerableFrom` window. Unset lasts to the end. */
+  invulnerableUntil?: number;
+  /** Damage multiplier against a stunned target. */
+  vsStunned?: number;
+  /** A paid cast makes an immediate repeat cost 0 MP, once. */
+  freeRepeat?: boolean;
+  /** Only the final hit knocks back, so earlier hits don't push the foe out of reach. */
+  knockbackOnLast?: boolean;
+  echo?: EchoDef;
+  /** Using the skill again within `frames` of the last use scales its damage. */
+  repeatBoost?: { frames: number; damage: number; label: string };
+  wind?: WindDef;
+  ward?: WardDef;
   /** May walk during recovery. */
   moveInRecovery?: boolean;
 }

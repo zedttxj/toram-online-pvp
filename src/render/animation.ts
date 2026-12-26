@@ -8,6 +8,7 @@ import { daggerSkill, flurry, isDaggerSkill } from './knife';
 import { KNIFE_FLURRY } from '../data/ampr';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
+import * as twohand from './twohand';
 import { type Keys, MOVE_STYLES, type Swing, swings } from './styles';
 
 export interface AnimState {
@@ -42,7 +43,7 @@ const STANCE: Pose = {
 const READY: Record<ClassId, Keys> = {
   katana: katana.READY,
   sword: { blade: -0.6 },
-  twohand: { blade: -1.0, lean: 0.14, thighF: 0.5, thighB: -0.45 },
+  twohand: twohand.READY,
   halberd: { blade: -0.3, shoulder: 0.25 },
   mage: { blade: -1.35, shoulder: 0.6, lean: 0, thighF: 0.2, thighB: -0.2, kneeF: 0.15, kneeB: 0.1 },
   marksman: { blade: 0.15, shoulder: 0.9, elbow: 0.5 },
@@ -146,11 +147,13 @@ export class Animator {
   private braking = 0;
   private still = 9;
   private retreating = false;
+  private readonly cls: ClassId;
   private legs: ReturnType<typeof runLegs> | null = null;
   /** Frames since a dual wielder last did anything, for sheathing. */
   private calm = 0;
 
   constructor(cls: ClassId) {
+    this.cls = cls;
     this.current = readyPose(cls);
     // The Katana starts the match sheathed.
     if (cls === 'katana') {
@@ -172,7 +175,8 @@ export class Animator {
     if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
     if (s.attack && isDaggerSkill(s.attack.id)) return daggerSkill(s.attack, ready);
     if (s.attack) {
-      const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready) : null;
+      const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready)
+        : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : null;
       const target = own ?? attackTarget(s.cls, s.attack, ready);
       return s.drawsSub ? drawSub(s.attack, target) : target;
     }
@@ -191,9 +195,12 @@ export class Animator {
     }
     if (s.dodging && s.dual) return key(dual.DODGE, 0.55);
     if (s.blocking && s.dual) return key(dual.BLOCK, 0.45);
+    if (s.dodging && s.cls === 'twohand') return key(twohand.DODGE, 0.55);
+    if (s.blocking && s.cls === 'twohand') return key(twohand.BLOCK, 0.45);
     if (s.dodging) return key({ sway: 6, twist: 0.6, lean: 0.75, head: -0.3, thighF: 1.1, kneeF: 1.4, thighB: -0.9, kneeB: 0.7, shoulder: -0.6, shoulderB: -0.9, blade: 2.6 }, 0.55);
     if (s.blocking) return key({ ...COIL, shoulder: 1.2, elbow: 1.4, blade: -1.45, lean: -0.08 }, 0.45);
     if (!s.grounded) {
+      if (s.cls === 'twohand') return key(s.vy < 0 ? twohand.RISE : twohand.FALL);
       return s.vy < 0
         ? key({ thighF: 1.3, kneeF: 1.9, thighB: 0.1, kneeB: 1.3, lean: 0.18, shoulderB: -1.1, elbowB: 0.6 })
         : key({ thighF: 0.55, kneeF: 0.6, thighB: -0.25, kneeB: 0.5, lean: 0.02, shoulderB: -0.5, elbowB: 0.8 });
@@ -220,6 +227,7 @@ export class Animator {
         shoulderB: 0.7 * sin, elbowB: 1.1,
         ...(trails && !back ? { shoulder: -0.55 - 0.15 * sin, elbow: 0.5, blade: 2.65 } : { shoulder: 0.6 - 0.3 * sin }),
         ...(s.dual && !back ? dual.run(sin) : {}),
+        ...(s.cls === 'twohand' ? twohand.carry(sin) : {}),
         ...(stowed ? { shoulder: -0.05, elbow: 1.0, blade: -0.25, stow: 1 } : {}),
       }, 0.4);
     }
@@ -269,6 +277,8 @@ export class Animator {
     this.current = mix(this.current, target.pose, 1 - (1 - target.snap) ** dt);
     // Smoothing would make planted feet lag and skate, so a settled run skips it.
     if (this.legs && this.running > 6) Object.assign(this.current, this.legs);
-    return { ...target, pose: this.current };
+    // `current` stays unclamped so the blend itself is never disturbed. A fallen body is left alone.
+    const floor = this.cls === 'twohand' && !s.dead && !target.tilt;
+    return { ...target, pose: floor ? twohand.groundBlade(this.current) : this.current };
   }
 }

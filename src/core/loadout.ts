@@ -28,7 +28,7 @@ export function skillPool(cls: ClassId, sub: SubId): string[] {
   const extra = SUBS[sub].extraSkills ?? [];
   const katana = cls === 'katana';
   const ids = [
-    CLASSES[cls].skillU, specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []), ...extra,
+    CLASSES[cls].skillU, ...(CLASSES[cls].extraSkills ?? []), specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []), ...extra,
     // Triple Thrust already repositions, and the Katana needs the hotbar slot.
     ...SUPPORT_SKILLS.filter((id) => !katana || id !== 'shadow_step'),
   ];

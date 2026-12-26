@@ -240,6 +240,9 @@ export class FighterView {
     for (const [img, tint, key] of rig.tinted) paint(img, key, flashing ? 0xffffff : (wash ?? tint), flashing);
     this.attackFx(f, frame, previousX);
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
+    // Sonic Blade all but vanishes while it travels, leaving only afterimages.
+    const dash = a?.def.id === 'sonic_blade' ? a.def.dashThrough : undefined;
+    if (dash && a!.frame >= dash.from && a!.frame < dash.to) this.root.alpha = 0.12;
     // Topple over instead of snapping flat.
     this.fall = f.hp <= 0 ? Math.min(1, this.fall + dt / 28) : 0;
     const lying = f.hp <= 0 ? this.fall * this.fall : tilt;
@@ -256,6 +259,10 @@ export class FighterView {
     if (f.action?.mods.invincible) g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
     if (f.buffs.speedFrames > 0) g.fillStyle(0x66ffcc, 0.35).fillEllipse(0, 0, 70, 14);
     if (f.buffs.mpFrames > 0) g.lineStyle(2, 0x4aa8ff, 0.5 + Math.sin(frame / 8) * 0.3).strokeCircle(0, -112, 9);
+    // One pip per remaining Gladiate charge, and per stored Wind stack.
+    for (let i = 0; i < (f.ward?.charges ?? 0); i++) g.fillStyle(0xffd36b, 0.95).fillCircle(-12 + i * 12, -150, 4);
+    for (let i = 0; i < f.wind; i++) g.fillStyle(0x6fe8b0, 0.9).fillCircle(-24 + i * 12, -138, 3);
+    if (f.moonFrames > 0) g.lineStyle(2, 0x9fb4ff, 0.8).beginPath().arc(-34, -112, 8, 0.8, 5.4).strokePath();
     if (f.knife) g.lineStyle(2, 0x7de0ff, 0.7).strokeEllipse(0, 0, 80, 18);
   }
 }

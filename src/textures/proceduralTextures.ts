@@ -232,6 +232,10 @@ export function createTextures(scene: Phaser.Scene): void {
     g.lineStyle(1, 0xffffff).lineBetween(15, 8, 15, 76);
     g.fillStyle(0xd9c7a0).fillRect(6, 41, 36, 2);
   });
+  // Storm Blaze: a crescent of air, bulging forward.
+  bake('wave', 34, 76, () => {
+    poly(g, 0xffffff, [4, 0, 22, 14, 32, 38, 22, 62, 4, 76, 14, 56, 19, 38, 14, 20]);
+  });
   bake('arrow', 44, 12, () => {
     g.fillStyle(0xd9c7a0).fillRect(0, 5, 34, 2);
     g.fillStyle(0xffffff).fillTriangle(32, 0, 44, 6, 32, 12);

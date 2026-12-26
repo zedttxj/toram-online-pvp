@@ -37,7 +37,13 @@ const DEFAULT: ReactionPoses = {
 };
 
 /** Add an entry here to give a class its own reactions; anything omitted is shared. */
-const CLASS_REACTIONS: Partial<Record<ClassId, Partial<ReactionPoses>>> = {};
+const CLASS_REACTIONS: Partial<Record<ClassId, Partial<ReactionPoses>>> = {
+  // Both hands stay on the long grip, even when dazed: the tip rests on the ground.
+  twohand: {
+    flinch: { sway: -6, twist: -0.5, lean: -0.45, head: -0.35, shoulder: 0.2, elbow: 0.9, blade: 0.2, dx: -7, kneeF: 0.5, kneeB: 0.6 },
+    stun: { lean: 0.3, head: 0.3, shoulder: 0.45, elbow: 0.5, shoulderB: 0.2, elbowB: 0.9, blade: 0.75, kneeF: 0.7, kneeB: 0.65 },
+  },
+};
 
 export const reactionPoses = (cls: ClassId): ReactionPoses => ({ ...DEFAULT, ...CLASS_REACTIONS[cls] });
 

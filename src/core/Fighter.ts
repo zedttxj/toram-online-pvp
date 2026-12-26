@@ -1,6 +1,6 @@
 import { FLOOR_Y } from '../config';
 import { CLASSES, NO_EQUIPMENT } from '../data/classes';
-import type { Action, DummyConfig, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef } from './types';
+import type { Action, DummyConfig, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef, WardDef } from './types';
 import type { TagMods } from '../data/tags';
 
 export interface ChainStep {
@@ -28,6 +28,10 @@ export interface ActiveSkill {
   punished: boolean;
   /** Which combo slot is playing, for the HUD. Null for single skills. */
   chain: ChainStep | null;
+  /** Wind stacks spent on this cast. */
+  wind: number;
+  /** A Lunar Slash charge still owes this skill an echo. */
+  moon: boolean;
 }
 
 export class Fighter {
@@ -66,6 +70,13 @@ export class Fighter {
   /** Set on a training dummy. */
   dummy: DummyConfig | null = null;
   stacks = 0;
+  wind = 0;
+  moonFrames = 0;
+  /** Time left in which a `repeatBoost` skill is boosted. */
+  boost: { skill: string; frames: number } | null = null;
+  ward: { charges: number; frames: number; def: WardDef } | null = null;
+  /** Skill whose next cast is free. */
+  freeRepeat: string | null = null;
   /** Tenryu Ransei's buff. */
   ransei = { frames: 0, stacks: 0 };
 
@@ -95,7 +106,8 @@ export class Fighter {
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
     const a = this.action;
-    const skill = a?.def.invulnerableFrom !== undefined && a.frame >= a.def.invulnerableFrom;
+    const skill = a?.def.invulnerableFrom !== undefined && a.frame >= a.def.invulnerableFrom
+      && a.frame < (a.def.invulnerableUntil ?? Infinity);
     return dodging || skill || (a?.mods.invincible ?? false);
   }
   get moveSpeed(): number {

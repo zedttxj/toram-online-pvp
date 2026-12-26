@@ -34,7 +34,9 @@ export class ProjectileViews {
       const spell = p.proj.texture === 'bolt';
       paint(view.image, p.proj.texture, spell ? theme.core : theme.edge);
       const big = !!skillFx(p.def.id).heavy;
-      view.image.setPosition(p.x, p.y).setFlipX(p.vx < 0).setScale(big ? 1.35 : 1).setAngle(spell ? frame * 14 : 0);
+      // A Storm Blaze grows with the Wind spent on it.
+      const gust = p.def.wind ? 1 + (p.damage / p.def.damage - 1) * 0.5 : 1;
+      view.image.setPosition(p.x, p.y).setFlipX(p.vx < 0).setScale(big ? 1.35 : gust).setAngle(spell ? frame * 14 : 0);
       if (frame - view.trailedAt >= 2) {
         view.trailedAt = frame;
         this.fx.projectileTrail({ id: p.owner, cls, skill: p.def.id, smite: p.smite }, p.x, p.y, p.vx);
