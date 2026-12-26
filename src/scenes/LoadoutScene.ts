@@ -40,7 +40,7 @@ export class LoadoutScene extends Phaser.Scene {
     const { player, opponent } = session;
     panel(this, this.ui, 12, 8, 1000, 56);
     label(this, this.ui, 32, 20, 'Prepare for Battle', 26, '#ffd98a');
-    button(this, this.ui, 440, 36, 180, 38, 'Key Bindings', () => {
+    button(this, this.ui, 440, 36, 180, 38, 'Controls', () => {
       this.modalOpen = true;
       openKeysModal(this, this.closeModal);
     });

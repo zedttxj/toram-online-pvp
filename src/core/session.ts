@@ -1,5 +1,5 @@
 import { type Appearance, CLASS_LOOKS, sanitizeAppearance } from './appearance';
-import { type HotbarKeys, sanitizeHotbarKeys } from './keybindings';
+import { type KeyConfig, sanitizeKeys } from './keybindings';
 import { makeLoadout } from './loadout';
 import type { ThemeId } from '../textures/backdrops';
 import type { ClassId, Loadout } from './types';
@@ -28,12 +28,12 @@ function loadHotbars(): Loadout['hotbars'] {
   }
 }
 
-/** Saved as { hotbars: [keys] } so more hotbars can be added later. */
-function loadHotbarKeys(): HotbarKeys {
+/** Saved as { hotbars: [keys], toggleAuto } so more hotbars can be added later. */
+function loadKeys(): KeyConfig {
   try {
-    return sanitizeHotbarKeys(JSON.parse(localStorage.getItem(KEYS_KEY) ?? 'null')?.hotbars?.[0]);
+    return sanitizeKeys(JSON.parse(localStorage.getItem(KEYS_KEY) ?? 'null'));
   } catch {
-    return sanitizeHotbarKeys(null);
+    return sanitizeKeys(null);
   }
 }
 
@@ -69,7 +69,7 @@ export const session: {
   theme: ThemeId;
   /** Null until customized, so each class keeps its own default look. */
   look: Appearance | null;
-  hotbarKeys: HotbarKeys;
+  keys: KeyConfig;
   autoAttack: boolean;
 } = {
   player: { ...makeLoadout('katana', 'daggers'), hotbars: loadHotbars() },
@@ -78,7 +78,7 @@ export const session: {
   last: null,
   theme: 'shrine',
   look: loadLook(),
-  hotbarKeys: loadHotbarKeys(),
+  keys: loadKeys(),
   autoAttack: loadAutoAttack(),
 };
 
@@ -106,10 +106,11 @@ export function saveLook(look: Appearance | null): void {
   }
 }
 
-export function saveHotbarKeys(keys: HotbarKeys): void {
-  session.hotbarKeys = sanitizeHotbarKeys(keys);
+export function saveKeys(keys: KeyConfig): void {
+  const saved = { hotbars: [keys.hotbar], toggleAuto: keys.toggleAuto };
+  session.keys = sanitizeKeys(saved);
   try {
-    localStorage.setItem(KEYS_KEY, JSON.stringify({ hotbars: [session.hotbarKeys] }));
+    localStorage.setItem(KEYS_KEY, JSON.stringify({ hotbars: [session.keys.hotbar], toggleAuto: session.keys.toggleAuto }));
   } catch {
     /* storage unavailable: the keys last for this tab only */
   }

@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { type Bindings, bindingsFor, type Control, DEFAULT_HOTBAR_KEYS } from '../core/keybindings';
+import { type Bindings, bindingsFor, type Control, DEFAULT_KEYS } from '../core/keybindings';
 import type { Action, InputFrame } from '../core/types';
 import type { Controller } from './Controller';
 
@@ -8,7 +8,7 @@ export class HumanController implements Controller {
   private pressed: Action[] = [];
   private readonly scene: Phaser.Scene;
 
-  constructor(scene: Phaser.Scene, private readonly bindings: Bindings = bindingsFor(DEFAULT_HOTBAR_KEYS)) {
+  constructor(scene: Phaser.Scene, private readonly bindings: Bindings = bindingsFor(DEFAULT_KEYS)) {
     this.scene = scene;
     const kb = scene.input.keyboard!;
     kb.addCapture('TAB,SPACE,UP,DOWN,LEFT,RIGHT');
@@ -45,7 +45,7 @@ export class HumanController implements Controller {
     const control = this.bindings[e.code];
     if (!control) return;
     // Keys such as / and ' would otherwise open the browser's find bar.
-    if (control.startsWith('slot')) e.preventDefault();
+    if (control.startsWith('slot') || control === 'toggleAuto') e.preventDefault();
     if (!e.repeat) this.press(e.code, control);
   }
   private onUp(e: KeyboardEvent): void {

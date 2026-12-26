@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { STEP_MS } from '../config';
-import { hotbar } from '../core/loadout';
+import { aiLoadout, hotbar } from '../core/loadout';
 import { Match } from '../core/Match';
 import { recordResult, saveAutoAttack, session } from '../core/session';
 import { AIController } from '../input/AIController';
@@ -9,7 +9,6 @@ import { HumanController } from '../input/HumanController';
 import { bindingsFor, type Control, keyLabel } from '../core/keybindings';
 import { Effects } from '../render/effects';
 import { SKILLS } from '../data/skills';
-import { SUBS } from '../data/subweapons';
 import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
 import { ClassFx } from '../render/fx/ClassFx';
@@ -21,7 +20,6 @@ import { bevel, FONT } from '../ui/widgets';
 const BUTTONS: [string, Control, number, number][] = [
   ['<', 'left', 60, 670], ['>', 'right', 150, 670], ['JUMP\nW', 'jump', 105, 596], ['DODGE\nShift', 'dodge', 245, 670],
   ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670], ['ATTACK\nV', 'auto', 560, 670],
-  ['AUTO\nG', 'toggleAuto', 650, 670],
 ];
 
 export class BattleScene extends Phaser.Scene {
@@ -40,7 +38,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   protected createMatch(): Match {
-    return new Match(session.player, session.opponent, Date.now());
+    return new Match(session.player, aiLoadout(session.opponent), Date.now());
   }
 
   protected createOpponent(): Controller {
@@ -55,7 +53,7 @@ export class BattleScene extends Phaser.Scene {
     addArena(this, session.theme);
     this.match = this.createMatch();
     this.match.fighters[0].autoOn = session.autoAttack;
-    const human = new HumanController(this, bindingsFor(session.hotbarKeys));
+    const human = new HumanController(this, bindingsFor(session.keys));
     this.controllers = [human, this.createOpponent()];
     this.views = this.match.fighters.map((f) => new FighterView(this, f));
     this.hud = new Hud(this, this.match);
@@ -109,12 +107,10 @@ export class BattleScene extends Phaser.Scene {
 
   private createTouchButtons(human: HumanController): void {
     this.input.addPointer(3);
-    const { sub } = this.match.fighters[0].loadout;
     const buttons = BUTTONS.map(([text, control, x, y]) => ({ text, control, x, y, w: 82, h: 68 }));
-    // Daggers have no sub skill: L enters Knife Combat instead.
-    if (SUBS[sub].knifeCombat) buttons.push({ text: 'KNIFE\nL', control: 'sub', x: 970, y: 670, w: 82, h: 68 });
+    buttons.push({ text: `AUTO\n${keyLabel(session.keys.toggleAuto)}`, control: 'toggleAuto', x: 650, y: 670, w: 82, h: 68 });
     hotbar(this.match.fighters[0].loadout).forEach((skill, i) => buttons.push({
-      text: `${keyLabel(session.hotbarKeys[i])}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
+      text: `${keyLabel(session.keys.hotbar[i])}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
       control: `slot${i}`, x: 53 + i * 102, y: 736, w: 98, h: 56,
     }));
     for (const { text, control, x, y, w, h } of buttons) {
