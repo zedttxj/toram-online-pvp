@@ -15,6 +15,7 @@ import { ClassFx } from '../render/fx/ClassFx';
 import { ProjectileViews } from '../render/ProjectileViews';
 import { Hud } from '../render/Hud';
 import { addArena } from '../textures/backdrops';
+import { drawSkillIcon } from '../ui/skillIcon';
 import { bevel, FONT } from '../ui/widgets';
 
 const BUTTONS: [string, Control, number, number][] = [
@@ -117,8 +118,16 @@ export class BattleScene extends Phaser.Scene {
       const id = `touch-${control}`;
       bevel(this.add.graphics().setDepth(59), x - w / 2, y - h / 2, w, h, 0x141226, 0.8, 0xd9b56a, 0.6, 14);
       const box = this.add.rectangle(x, y, w, h, 0xffffff, 0.001).setDepth(60).setInteractive();
-      this.add.text(x, y, text, {
-        fontFamily: FONT, fontSize: h < 68 ? '12px' : '14px', color: '#ffffff', align: 'center', wordWrap: { width: w - 6 },
+      const slot = control.startsWith('slot') ? Number(control.slice(4)) : -1;
+      const skill = slot < 0 ? null : hotbar(this.match.fighters[0].loadout)[slot];
+      // Hotbar buttons: key in the corner, icon above the skill name.
+      const [key, name = ''] = skill ? text.split('\n') : [];
+      if (skill) {
+        drawSkillIcon(this.add.graphics().setDepth(61), skill, x, y - 10, 30);
+        this.add.text(x - w / 2 + 8, y - h / 2 + 4, key, { fontFamily: FONT, fontSize: '12px', color: '#ffd98a' }).setDepth(61);
+      }
+      this.add.text(x, skill ? y + 17 : y, skill ? name : text, {
+        fontFamily: FONT, fontSize: skill ? '10px' : h < 68 ? '12px' : '14px', color: '#ffffff', align: 'center', wordWrap: { width: w - 4 },
       })
         .setOrigin(0.5).setDepth(61);
       box.on('pointerdown', () => human.press(id, control));
