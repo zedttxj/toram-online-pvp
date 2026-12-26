@@ -4,7 +4,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   katana: {
     id: 'katana', name: 'Katana', blurb: 'Parry specialist and blink striker.', color: 0xe8566c,
     hp: 950, mp: 100, speed: 5.2, motionSpeedMultiplier: 1, dodgeExempt: false,
-    autoGuard: null, shield: null, autoDamage: 26, autoRange: 100, skillU: 'zantei', skillI: 'shadowless',
+    autoGuard: null, shield: null, autoDamage: 26, autoRange: 105, skillU: 'zantei', skillI: 'shadowless',
   },
   sword: {
     id: 'sword', name: 'Sword', blurb: 'Balanced. Only class that can Dual Sword.', color: 0x4aa8ff,
@@ -16,7 +16,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'twohand', name: 'Two-Hand Sword', blurb: 'Heavy hitter with a Shield HP block.', color: 0xf2a33c,
     hp: 1150, mp: 90, speed: 4.0, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: null, shield: { max: 300, regenPerFrame: 0.45, reduction: 0.9, mpRefund: 8 },
-    autoDamage: 36, autoRange: 120, skillU: 'cleaver', skillI: 'meteor_breaker',
+    autoDamage: 36, autoRange: 112, autoWindup: 14, skillU: 'cleaver', skillI: 'meteor_breaker',
     extraSkills: ['hammer_slam', 'lunar_slash', 'sonic_blade', 'storm_blaze', 'gladiate'],
   },
   halberd: {

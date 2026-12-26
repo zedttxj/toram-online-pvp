@@ -4,8 +4,8 @@ Frames are at 60 Hz (startup / active / recovery). Numbers are our game's values
 
 | Skill | Toram reference | Purpose | Animation | Frames | Damage (hits) | MP | Combo role | Mechanics |
 |---|---|---|---|---|---|---|---|---|
-| Earth Cleaver (kept) | Hard Hit, loosely | Bread-and-butter heavy, posture | Lift past shoulder, drop into a deep lunge | 20/6/26 | 125 (1) | 20 | Any | Posture 40 |
-| Hammer Slam (new) | Hammer Slam | Punish a stunned foe | Sweeping arc, upright hop, blow, blade raised | 18/4/22 | 65 (1) | 16 | Any | x1.5 vs stunned; one free repeat |
+| Earth Cleaver (kept) | Hard Hit, loosely | Bread-and-butter heavy, posture | Lift past shoulder, drop into a deep lunge | 28/6/30 | 125 (1) | 20 | Any | Posture 40 |
+| Hammer Slam (new) | Hammer Slam | Punish a stunned foe | Sweeping arc, upright hop, blow, blade raised | 22/4/22 | 65 (1) | 16 | Any | x1.5 vs stunned; one free repeat |
 | Lunar Slash (new) | Lunar Slash | Delayed pressure, combo setup | Leap, somersault, landing cut, level hold | 22/4/24 | 55 + 30 (2) | 26 | Any | Moon blade 18f later where swung; 4s charge for one follow-up |
 | Sonic Blade (new) | Sonic Blade | Gap closer | Run, raise, vanish, low thrust | 20/4/22 | 70 (1), 95 when repeated | 18 | Any | Stops in front of the foe; again within 4s is Super Sonic Blade (+35%) |
 | Storm Blaze (new) | Storm Blaze | Ranged answer | Gather at hip, throw the edge forward | 22/2/26 | 50 +12 per Wind (1) | 22 | Any | Wind max 5: +4 MP, +90 px travel each |

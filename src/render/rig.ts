@@ -56,11 +56,23 @@ export function buildRig(
   const shade = (color: number) => Phaser.Display.Color.ValueToColor(color).darken(28).color;
   const headPart = (key: string, tint = 0xffffff) =>
     part(key, tint, HEAD.x / HEAD.w, HEAD.y / HEAD.h, (j, p) => [j.neck, p.lean * 0.4 + p.head], HEAD.scale);
-  const limb = (key: string, tint: number, from: keyof Joints, to: keyof Joints) =>
-    part(key, tint, 0.5, 0.14, (j) => {
+  /** The far side is drawn a little slimmer, as it is further from the viewer. */
+  const FAR = 0.9;
+  const limb = (key: string, tint: number, from: keyof Joints, to: keyof Joints) => {
+    const img = part(key, tint, 0.5, 0.14, (j) => {
       const [a, b] = [j[from] as Point, j[to] as Point];
       return [a, -Math.atan2(b.x - a.x, b.y - a.y)];
     });
+    const far = from.endsWith('B');
+    const arm = key === 'upperArm' || key === 'forearm';
+    placers.push((j, p) => {
+      // An arm turned toward the viewer is shorter and thicker.
+      const near = arm ? 1 + 0.18 * Math.sin(far ? p.yawB : p.yaw) : 1;
+      const length = arm ? (far ? j.armScaleB : j.armScale) : 1;
+      img.setScale(j.width * near * (far ? FAR : 1), j.height * length);
+    });
+    return img;
+  };
   const boot = (ankle: 'ankle' | 'ankleB', knee: 'knee' | 'kneeB', tint: number) =>
     // Boots tip with the shin only partly, so planted feet stay flat.
     part('boot', tint, 0.3, 0.4, (j) => [j[ankle], -Math.atan2(j[ankle].x - j[knee].x, j[ankle].y - j[knee].y) * 0.35]);
@@ -79,8 +91,12 @@ export function buildRig(
   boot('ankle', 'knee', 0xffffff);
   // Long enough to hold the blade, with its mouth just ahead of the hip.
   if (cls === 'katana') part('scabbard', 0xffffff, 0.88, 0.5, (j) => [j.hip, -0.25]);
-  part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
-  part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
+  const torso = [
+    part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]),
+    part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]),
+  ];
+  // A turning chest shows narrower.
+  placers.push((j, p) => torso.forEach((img) => img.setScale(j.width * (1 - 0.18 * Math.min(1, Math.abs(p.twist))), j.height)));
   // The skirt hangs from the hips and sways with the legs.
   const skirt = part(`skirt-${cls}`, cls === 'twohand' || cls === 'halberd' ? palette.trim : palette.cloth, 0.5, 0.05,
     (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25]);
@@ -131,6 +147,8 @@ export function buildRig(
     const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4 || pose.draw > 0.5;
     const joints = solve(pose, look, free ? null : grip, cls === 'twohand');
     for (const place of placers) place(joints, pose);
+    // Scenes scale the weapon evenly, so depth only narrows it along its own length.
+    weapon.scaleX = weapon.scaleY * joints.bladeScale;
     if (offhand) sheathe(pose.stow > 0.5, joints.neck);
     // A Mage's staff can leave the hand and hang in the air.
     if (cls === 'mage' && pose.float > 0) {

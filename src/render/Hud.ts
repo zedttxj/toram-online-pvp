@@ -77,6 +77,9 @@ export class Hud {
     if (f.wind) flags.push(`Wind ${f.wind}`);
     if (f.ward) flags.push(`Gladiate ${f.ward.charges}`);
     if (f.moonFrames) flags.push('Moon');
+    for (const [kind, left] of Object.entries(f.immune)) {
+      if (left > 0) flags.push(`${kind[0].toUpperCase()}${kind.slice(1)} immune ${Math.ceil(left / FPS)}s`);
+    }
     if (f.charge !== null) flags.push(`Cannon ${Math.floor(f.charge)}%`);
     if (f.barrier) flags.push(`Barrier ${Math.ceil(f.barrier.hp)}`);
     if (f.halfMp) flags.push('Next MP ½');

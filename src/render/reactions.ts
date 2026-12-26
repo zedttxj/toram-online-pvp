@@ -3,13 +3,14 @@
  * and these animations fit themselves to that.
  */
 import type { ClassId } from '../core/types';
+import { STUN_FROM } from '../data/interrupts';
 import type { Pose } from './skeleton';
 
 /** In 60 Hz frames. */
 export const TIMING = {
   flinch: 60,
   /** A new lock at least this long reads as a stun rather than a flinch. */
-  stunFrom: 29,
+  stunFrom: STUN_FROM,
   fall: 18,
   rise: 30,
 };

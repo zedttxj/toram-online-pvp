@@ -3,7 +3,7 @@
  * Taken from Toram frames: the upright neutral with the blade at the hip, the low
  * forward crouch and the held low finish (see docs/katana/skill-research.md).
  */
-import type { AnimState, Target } from './animation';
+import { type AnimState, depth, type Target } from './animation';
 import type { Pose } from './skeleton';
 
 type Keys = Partial<Pose>;
@@ -26,6 +26,21 @@ const LOAD: Keys = { sway: -6, twist: -0.8, thighF: 0.5, kneeF: 0.6, thighB: -0.
 const DRIVE: Keys = { sway: 7, twist: 0.8, thighF: 0.9, kneeF: 1.0, thighB: -0.8, kneeB: 0.15 };
 /** Low and wide with the weight forward. */
 const CROUCH: Keys = { sway: 4, lean: 0.55, head: -0.3, thighF: 1.25, kneeF: 1.6, thighB: -0.8, kneeB: 0.9 };
+
+/**
+ * Putting the blade away over `u` = 0..1: the sword swings across toward the viewer,
+ * turns, and slides into the scabbard from the other side.
+ */
+export function resheathe(u: number, breath: number): Keys {
+  const home = sheathed(breath);
+  if (u >= 1) return home;
+  const turn = Math.sin(clamp(u) * Math.PI);
+  return {
+    ...home, stow: u < 0.75 ? 0 : 1,
+    shoulder: -0.05 + 1.1 * turn, elbow: 1.0 + 0.5 * turn, blade: -0.25 + 2.9 * (1 - smooth(u / 0.75)),
+    bladeYaw: 1.35 * turn, yaw: 1.0 * turn, twist: -0.6 * turn,
+  };
+}
 
 type Swing = [windup: Keys, strike: Keys];
 
@@ -144,7 +159,9 @@ export function attack(a: Attack, ready: Pose): Target | null {
     const extra = i >= move.cuts.length;
     const [windup, strike] = extra ? KESA : move.cuts[i];
     const local = (t - (at[i] - LEAD) + 1) / 5;
-    const pose = blend({ ...ready, ...windup }, { ...ready, ...strike }, snap(local));
+    const [wound, struck] = [{ ...ready, ...windup }, { ...ready, ...strike }];
+    const pose = blend(wound, struck, snap(local));
+    Object.assign(pose, depth(wound, struck, snap(local), pose));
     if (extra) pose.turn = smooth(local / 1.6);
     return { pose, snap: 0.92, cutting: local < 1.6 };
   }
@@ -161,8 +178,11 @@ export function attack(a: Attack, ready: Pose): Target | null {
 export function autoAttack(frame: number, swing: number, ready: Pose): Target {
   const [windup, strike] = swing % 2 ? RISING : KESA;
   const wound: Pose = { ...ready, ...windup };
+  const struck: Pose = { ...ready, ...strike };
+  const t = snap((frame - 1) / 4);
+  const swung = blend(wound, struck, t);
   return {
-    pose: frame < 2 ? wound : blend(wound, { ...ready, ...strike }, snap((frame - 1) / 4)),
+    pose: frame < 2 ? wound : { ...swung, ...depth(wound, struck, t, swung) },
     snap: 0.8, cutting: frame >= 2 && frame < 8,
   };
 }
