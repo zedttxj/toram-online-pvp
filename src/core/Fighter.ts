@@ -30,6 +30,10 @@ export interface ActiveSkill {
   chain: ChainStep | null;
   /** Wind stacks spent on this cast. */
   wind: number;
+  /** Magic Cannon charge (%) behind this shot. */
+  charge: number;
+  /** Where an area spell was placed. */
+  areaX: number;
   /** A Lunar Slash charge still owes this skill an echo. */
   moon: boolean;
 }
@@ -70,6 +74,11 @@ export class Fighter {
   /** Set on a training dummy. */
   dummy: DummyConfig | null = null;
   stacks = 0;
+  /** Stored Magic Cannon charge, 0-200%. Null when not charging. */
+  charge: number | null = null;
+  barrier: { x: number; hp: number; radius: number; frames: number } | null = null;
+  /** Magic: Impact's discount on the next skill. */
+  halfMp = false;
   wind = 0;
   moonFrames = 0;
   /** Time left in which a `repeatBoost` skill is boosted. */
@@ -121,6 +130,9 @@ export class Fighter {
   get superArmor(): number {
     const a = this.action;
     return a?.def.superArmor && a.frame < a.def.startup + a.def.active ? a.def.superArmor : 0;
+  }
+  get inBarrier(): boolean {
+    return !!this.barrier && Math.abs(this.x - this.barrier.x) <= this.barrier.radius;
   }
   gainMp(amount: number): void {
     this.mp = Math.min(this.def.mp, this.mp + amount);

@@ -77,6 +77,9 @@ export class Hud {
     if (f.wind) flags.push(`Wind ${f.wind}`);
     if (f.ward) flags.push(`Gladiate ${f.ward.charges}`);
     if (f.moonFrames) flags.push('Moon');
+    if (f.charge !== null) flags.push(`Cannon ${Math.floor(f.charge)}%`);
+    if (f.barrier) flags.push(`Barrier ${Math.ceil(f.barrier.hp)}`);
+    if (f.halfMp) flags.push('Next MP ½');
     if (f.def.id === 'katana') {
       flags.push(`Garyou ${f.stacks}/${MAX_STACKS}`);
       if (f.ransei.frames) flags.push(`Ransei x${f.ransei.stacks} ${Math.ceil(f.ransei.frames / FPS)}s`);

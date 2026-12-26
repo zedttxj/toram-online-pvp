@@ -28,7 +28,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   mage: {
     id: 'mage', name: 'Mage', blurb: 'Ranged arcana, large MP pool.', color: 0xb678ff,
     hp: 850, mp: 140, speed: 4.3, motionSpeedMultiplier: 1, dodgeExempt: false,
-    autoGuard: null, shield: null, autoDamage: 18, autoRange: 110, skillU: 'arc_bolt', skillI: 'nova',
+    autoGuard: null, shield: null, autoDamage: 18, autoRange: 110, skillU: 'magic_arrows', skillI: 'magic_cannon',
+    extraSkills: ['magic_lances', 'magic_impact', 'magic_storm', 'enchanted_barrier', 'maximizer'],
   },
   marksman: {
     id: 'marksman', name: 'Marksman', blurb: 'Piercing shots and spacing.', color: 0xd9d25a,

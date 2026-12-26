@@ -4,6 +4,7 @@ import type { FxStyle } from '../data/fx';
 import * as dual from './dualSword';
 import { runLegs, STEP } from './gait';
 import * as katana from './katana';
+import * as mage from './mage';
 import { daggerSkill, flurry, isDaggerSkill } from './knife';
 import { KNIFE_FLURRY } from '../data/ampr';
 import { type Reaction, reactionFrame } from './reactions';
@@ -36,7 +37,7 @@ export interface AnimState {
 const STANCE: Pose = {
   lean: 0.08, head: 0, thighF: 0.38, kneeF: 0.4, thighB: -0.34, kneeB: 0.25,
   shoulder: 0.45, elbow: 0.85, shoulderB: 0.2, elbowB: 0.9, blade: -0.35, dx: 0, pull: 0, sway: 0, twist: 0,
-  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0,
+  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0, float: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -176,7 +177,7 @@ export class Animator {
     if (s.attack && isDaggerSkill(s.attack.id)) return daggerSkill(s.attack, ready);
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready)
-        : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : null;
+        : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : s.cls === 'mage' ? mage.attack(s.attack, ready) : null;
       const target = own ?? attackTarget(s.cls, s.attack, ready);
       return s.drawsSub ? drawSub(s.attack, target) : target;
     }

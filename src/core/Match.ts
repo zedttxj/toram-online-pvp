@@ -14,6 +14,10 @@ const REACH_Y = 90;
 export const MAX_STACKS = 5;
 export const DIVINE_STACKS = 4;
 const RANSEI_FRAMES = 600;
+/** Frames to charge Magic Cannon to 100%. Past that it charges at half speed. */
+const CHARGE_FRAMES = 480;
+export const MAX_CHARGE = 200;
+const CAST_CHARGE = 15;
 
 export interface Projectile {
   x: number;
@@ -54,6 +58,7 @@ interface Attack {
   dot?: SkillDef['dot'];
   /** Auto attacks: never interrupt a skill in progress. */
   light?: boolean;
+  breaksBlock?: boolean;
   src: FxSource;
 }
 
@@ -169,6 +174,8 @@ export class Match {
       f.gainMp(f.ward.charges * f.ward.def.mpPerUnused);
       f.ward = null;
     }
+    if (f.charge !== null) f.charge = Math.min(MAX_CHARGE, f.charge + (f.charge < 100 ? 100 : 50) / CHARGE_FRAMES);
+    if (f.barrier && --f.barrier.frames <= 0) f.barrier = null;
     f.posture = Math.max(0, f.posture - 0.12);
     f.gainMp(0.08);
     const shield = f.shieldDef;
@@ -268,11 +275,15 @@ export class Match {
   }
 
   private startSkill(f: Fighter, slot: ComboSlot, index: number, chain: ChainStep | null = null): boolean {
-    const def = SKILLS[slot.skill];
+    const foe = this.fighters[1 - f.id];
+    // Magic Cannon fires only once something is stored; before that it starts storing.
+    const def = SKILLS[slot.skill === 'magic_cannon' && f.charge === null ? 'cannon_charge' : slot.skill];
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
     const mods = tag.mods(index);
     const recast = def.id === 'tenryu' && f.ransei.frames > 0;
-    const cost = def.freeRepeat && f.freeRepeat === def.id ? 0 : Math.round((recast ? 10 : def.mp) * mods.mp);
+    const full = def.freeRepeat && f.freeRepeat === def.id ? 0 : Math.round((recast ? 10 : def.mp) * mods.mp);
+    const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
+    const cost = discounted ? Math.round(full / 2) : full;
     if (f.mp < cost) {
       this.tag(f, 'NO MP', '#8899aa');
       return false;
@@ -280,6 +291,10 @@ export class Match {
     // Arcane Strike takes everything, unless a tag makes it free.
     const spent = def.spendsAll && cost > 0 ? f.mp : cost;
     f.mp -= spent;
+    if (discounted) f.halfMp = false;
+    if (def.spell && !def.startsCharge && f.charge !== null && def.id !== 'magic_cannon') {
+      f.charge = Math.min(MAX_CHARGE, f.charge + CAST_CHARGE);
+    }
     if (def.id !== KNIFE_FLURRY) f.arcaneBonus = def.spendsAll ? spent * def.spendsAll : 0;
     // Knife Combat lasts until a different skill is used. Using it again changes nothing.
     if (def.id === KNIFE_COMBAT) {
@@ -298,7 +313,10 @@ export class Match {
     // The charge is spent by the next attack skill other than the one that granted it.
     const moon = f.moonFrames > 0 && def.damage > 0 && !def.echo;
     if (moon) f.moonFrames = 0;
-    f.action = { def, mods, plan, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain, wind, moon };
+    const charge = def.id === 'magic_cannon' ? (f.charge ?? 0) : 0;
+    const ahead = Math.max(0, Math.min(def.area?.reach ?? 0, (foe.x - f.x) * f.facing));
+    const areaX = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
+    f.action = { def, mods, plan, charge, areaX, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain, wind, moon };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll) this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, '#7de0ff');
     const feel = feelFor(f.def.id);
@@ -312,6 +330,13 @@ export class Match {
   /** Works out this use's hits, and spends or builds the Katana's stacks and buff. */
   private plan(f: Fighter, def: SkillDef): { at: number; damage: number }[] {
     let damage = def.damage;
+    if (def.id === 'magic_cannon') {
+      // Charge adds both power and hits.
+      const charge = f.charge ?? 0;
+      const hits = 1 + Math.min(4, Math.floor(charge / 50));
+      return Array.from({ length: hits }, (_, i) => ({ at: i * 5, damage: (def.damage + 1.6 * charge) / hits }));
+    }
+    if (def.halvesNextMp && f.halfMp) damage *= 0.5;
     if (def.repeatBoost) {
       if (f.boost?.skill === def.id) {
         damage *= def.repeatBoost.damage;
@@ -385,6 +410,7 @@ export class Match {
       this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
       this.tag(f, d.name.toUpperCase(), '#ffd98a');
     }
+    if (a.frame === d.startup) this.castEffects(f, d);
     const t = a.frame - d.startup;
     if (d.damage > 0 && t >= 0 && t < d.active) {
       if (d.projectile) {
@@ -407,17 +433,26 @@ export class Match {
         const venom = foe.poison ? d.consumesPoison : undefined;
         const damage = (a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0)) * (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
         a.hitsDone++;
+        // The charge is kept if the cast is broken before the beam leaves.
+        if (d.id === 'magic_cannon') f.charge = null;
+        if (d.halvesNextMp) f.halfMp = true;
         const src = this.source(f, d.id, a.mods.punishFrames > 0);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
         const flurry = d.id === KNIFE_FLURRY;
-        if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range)) {
+        const near = Math.abs(foe.y - f.y) < REACH_Y;
+        const reached = d.area ? near && Math.abs(foe.x - a.areaX) <= d.area.radius
+          : d.around ? near && Math.abs(foe.x - f.x) <= d.range
+          : this.inReach(f, foe, flurry ? f.def.autoRange : d.range);
+        if (reached) {
           const outcome = this.resolve(f, foe, {
             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, 
             knockback: d.knockbackOnLast && a.hitsDone < a.plan.length ? 0 : d.knockback,
-            pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
+            pierce: a.charge > 100, breaksBlock: a.charge > 100,
+            armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
             // Like other auto attacks, a flurry never interrupts a skill.
             light: flurry,
-          });
+          }, d.area ? a.areaX : undefined);
+          if (d.area && outcome === 'hit') foe.vx = (a.areaX - foe.x) * 0.15;
           if (flurry && outcome === 'hit') {
             // The Focus bonus is per auto attack, so it pays on the first strike only.
             this.recoverMp(f, KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit));
@@ -458,6 +493,32 @@ export class Match {
       f.action = null;
       this.startNext(f);
     }
+  }
+
+  /** What a support spell does on the frame its cast completes. */
+  private castEffects(f: Fighter, d: SkillDef): void {
+    if (!d.startsCharge && !d.barrier && !d.restoreMp) return;
+    if (d.startsCharge) {
+      f.charge = 0;
+      this.tag(f, 'CHARGING', '#9ff4ff');
+    }
+    if (d.barrier) {
+      // Recasting moves a standing barrier; it doesn't repair it.
+      if (f.barrier) f.barrier.x = f.x;
+      else f.barrier = { x: f.x, ...d.barrier };
+      this.tag(f, 'ENCHANTED BARRIER', '#9ff4ff');
+    }
+    if (d.restoreMp) {
+      f.gainMp(d.restoreMp);
+      this.repairBarrier(f, d.restoreMp);
+      this.tag(f, `MP +${d.restoreMp}`, '#7de0ff');
+    }
+    this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
+  }
+
+  private repairBarrier(f: Fighter, mp: number): void {
+    const full = SKILLS.enchanted_barrier.barrier!.hp;
+    if (f.barrier) f.barrier.hp = Math.min(full, f.barrier.hp + mp);
   }
 
   private spawnEcho(f: Fighter, delay: number, damage: number, range: number, lifesteal: number): void {
@@ -523,7 +584,9 @@ export class Match {
   }
 
   private recoverMp(f: Fighter, amount: number): void {
-    f.gainMp(amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1));
+    const gained = amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1);
+    f.gainMp(gained);
+    this.repairBarrier(f, gained);
   }
 
   private inReach(f: Fighter, foe: Fighter, range: number): boolean {
@@ -571,8 +634,28 @@ export class Match {
       return 'deflect';
     }
 
+    const warded = target.inBarrier;
+    const steady = warded && !!target.action;
+    let incoming = atk.damage;
+    if (warded && incoming > 0) {
+      const barrier = target.barrier!;
+      const soaked = Math.min(barrier.hp, incoming * (origin === undefined ? 0.5 : 1));
+      barrier.hp -= soaked;
+      incoming -= soaked;
+      if (barrier.hp <= 0) {
+        target.barrier = null;
+        this.tag(target, 'BARRIER BROKEN', '#ff9a3c');
+      }
+      // Fully soaked: no damage, flinch or posture.
+      if (incoming <= 0) {
+        this.tag(target, 'BARRIER', '#9ff4ff');
+        this.events.push({ type: 'block', x: target.x, y: target.y - 58, target: target.id, dir: target.x >= sourceX ? 1 : -1 });
+        return 'hit';
+      }
+    }
+
     const shield = target.shieldDef;
-    if (target.blocking && shield && inFront) {
+    if (target.blocking && shield && inFront && !atk.breaksBlock) {
       const armor = target.armorBroken > 0 ? 0.5 : 1;
       const reduction = Math.min(0.95, (shield.reduction + target.equipment.guard.blockReductionBonus) * armor);
       this.heal(attacker, this.damage(attacker, target, atk.damage * (1 - reduction)) * atk.lifesteal);
@@ -592,7 +675,7 @@ export class Match {
     }
 
     const armor = target.superArmor;
-    let damage = atk.damage * (1 - armor);
+    let damage = incoming * (1 - armor);
     let guarded = false;
     const guard = target.def.autoGuard;
     if (guard && !target.dummy && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
@@ -625,7 +708,7 @@ export class Match {
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return 'hit';
     target.posture += atk.posture * (guarded ? 0.5 : 1);
-    if (!guarded && !armor && !(atk.light && target.action)) {
+    if (!guarded && !armor && !steady && !(atk.light && target.action)) {
       target.interrupt();
       target.stun = Math.max(target.stun, atk.stun);
       target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;

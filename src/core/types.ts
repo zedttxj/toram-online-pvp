@@ -186,6 +186,19 @@ export interface SkillDef {
   repeatBoost?: { frames: number; damage: number; label: string };
   wind?: WindDef;
   ward?: WardDef;
+  /** A magic skill: it has a cast circle and speeds up a Magic Cannon charge. */
+  spell?: boolean;
+  /** Hits on both sides of the caster. */
+  around?: boolean;
+  /** Hits a circle fixed where the foe stood (at most `reach` ahead) and drags them in. */
+  area?: { radius: number; reach: number };
+  /** Halves the next skill's MP. Used again before then, it does half damage. */
+  halvesNextMp?: boolean;
+  /** Begins a Magic Cannon charge. */
+  startsCharge?: boolean;
+  /** A shield left on the ground with its own durability. */
+  barrier?: { hp: number; radius: number; frames: number };
+  restoreMp?: number;
   /** May walk during recovery. */
   moveInRecovery?: boolean;
 }
