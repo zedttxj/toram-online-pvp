@@ -33,6 +33,8 @@ export interface ButtonOptions {
   fontSize?: number;
   /** Vertical offset for the label, to leave room for art above it. */
   textY?: number;
+  /** Horizontal offset for the label, to leave room for an icon beside it. */
+  textX?: number;
 }
 
 export function button(
@@ -44,9 +46,9 @@ export function button(
   const lit = opts.selected || opts.primary;
   bevel(g, x - w / 2, y - h / 2, w, h, fill, 0.95, lit ? 0xffe3a0 : GOLD, opts.disabled ? 0.2 : lit ? 1 : 0.55);
   if (!opts.disabled) g.fillStyle(0xffffff, 0.07).fillRect(x - w / 2 + 10, y - h / 2 + 3, w - 20, 4);
-  const text = scene.add.text(x, y + (opts.textY ?? 0), label, {
+  const text = scene.add.text(x + (opts.textX ?? 0), y + (opts.textY ?? 0), label, {
     fontFamily: FONT, fontSize: `${opts.fontSize ?? 16}px`, color: opts.disabled ? '#77748a' : '#fff6dd',
-    align: 'center', wordWrap: { width: w - 12 },
+    align: 'center', wordWrap: { width: w - 12 - 2 * (opts.textX ?? 0) },
   }).setOrigin(0.5);
   parent.add([g, text]);
   if (!opts.disabled) {
