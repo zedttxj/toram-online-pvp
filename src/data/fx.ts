@@ -71,7 +71,12 @@ export const SKILL_FX: Record<string, SkillFx> = {
   poison_reception: { style: 'cross', theme: t(0x5fd13a, 0xdcffb0), heavy: true, linger: 'poison' },
 
   cleaver: { style: 'cleave', heavy: true },
-  titan: { style: 'cleave', theme: t(0xff3b1f, 0xfff0a0), heavy: true },
+  hammer_slam: { style: 'cleave', theme: t(0xffb02a, 0xfff3c4), heavy: true },
+  lunar_slash: { style: 'blade', theme: t(0x9fb4ff, 0xffffff), heavy: true },
+  sonic_blade: { style: 'thrust', theme: t(0x8fd0ff, 0xffffff), lunge: true },
+  storm_blaze: { style: 'sweep', theme: t(0x6fe8b0, 0xeafff4) },
+  gladiate: { theme: t(0xffd36b, 0xfff6d8) },
+  meteor_breaker: { style: 'cleave', theme: t(0xff3b1f, 0xfff0a0), heavy: true, lunge: true },
 
   crescent: { style: 'sweep' },
   lance: { style: 'lance', theme: t(0x22e0c0, 0xffffff), heavy: true, lunge: true },

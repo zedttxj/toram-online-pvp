@@ -6,7 +6,7 @@ import { SKILLS } from '../data/skills';
 import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { type ChainStep, Fighter } from './Fighter';
-import { activeCombo, hotbar, sanitize, specialSkill, usableSlots } from './loadout';
+import { activeCombo, hotbar, sanitize, skillPool, specialSkill, usableSlots } from './loadout';
 import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
@@ -27,6 +27,20 @@ export interface Projectile {
   punishFrames: number;
   hit: boolean;
   smite: boolean;
+  /** Distance left before it fades; unset flies to the wall. */
+  travel?: number;
+}
+
+/** A delayed hit fixed in place: it lands even if its owner has moved or been interrupted. */
+export interface Echo {
+  owner: 0 | 1;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  delay: number;
+  damage: number;
+  range: number;
+  lifesteal: number;
 }
 
 interface Attack {
@@ -48,6 +62,7 @@ type Outcome = 'miss' | 'deflect' | 'block' | 'hit';
 export class Match {
   readonly fighters: [Fighter, Fighter];
   projectiles: Projectile[] = [];
+  echoes: Echo[] = [];
   events: GameEvent[] = [];
   hitstop = 0;
   timeLeft = ROUND_FRAMES;
@@ -78,6 +93,7 @@ export class Match {
     const first = this.timeLeft % 2;
     for (const i of [first, 1 - first]) this.updateFighter(this.fighters[i], this.fighters[1 - i], inputs[i]);
     this.updateProjectiles();
+    this.updateEchoes();
     this.timeLeft--;
     this.checkEnd();
   }
@@ -147,6 +163,12 @@ export class Match {
     if (f.ransei.frames > 0 && --f.ransei.frames === 0) f.ransei.stacks = 0;
     if (f.buffs.speedFrames > 0 && --f.buffs.speedFrames === 0) f.buffs.speed = 1;
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
+    if (f.moonFrames > 0) f.moonFrames--;
+    if (f.boost && --f.boost.frames <= 0) f.boost = null;
+    if (f.ward && --f.ward.frames <= 0) {
+      f.gainMp(f.ward.charges * f.ward.def.mpPerUnused);
+      f.ward = null;
+    }
     f.posture = Math.max(0, f.posture - 0.12);
     f.gainMp(0.08);
     const shield = f.shieldDef;
@@ -250,7 +272,7 @@ export class Match {
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
     const mods = tag.mods(index);
     const recast = def.id === 'tenryu' && f.ransei.frames > 0;
-    const cost = Math.round((recast ? 10 : def.mp) * mods.mp);
+    const cost = def.freeRepeat && f.freeRepeat === def.id ? 0 : Math.round((recast ? 10 : def.mp) * mods.mp);
     if (f.mp < cost) {
       this.tag(f, 'NO MP', '#8899aa');
       return false;
@@ -266,7 +288,17 @@ export class Match {
     } else if (def.entersKnife) f.knife = true;
     else if (def.id !== KNIFE_FLURRY) f.knife = false;
     const plan = this.plan(f, def);
-    f.action = { def, mods, plan, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain };
+    f.freeRepeat = def.freeRepeat && cost > 0 ? def.id : null;
+    let wind = 0;
+    if (def.wind) {
+      wind = f.wind;
+      f.wind = 0;
+      f.gainMp(wind * def.wind.mpPerStack);
+    }
+    // The charge is spent by the next attack skill other than the one that granted it.
+    const moon = f.moonFrames > 0 && def.damage > 0 && !def.echo;
+    if (moon) f.moonFrames = 0;
+    f.action = { def, mods, plan, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain, wind, moon };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll) this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, '#7de0ff');
     const feel = feelFor(f.def.id);
@@ -280,6 +312,13 @@ export class Match {
   /** Works out this use's hits, and spends or builds the Katana's stacks and buff. */
   private plan(f: Fighter, def: SkillDef): { at: number; damage: number }[] {
     let damage = def.damage;
+    if (def.repeatBoost) {
+      if (f.boost?.skill === def.id) {
+        damage *= def.repeatBoost.damage;
+        this.tag(f, def.repeatBoost.label, '#bfe4ff');
+      }
+      f.boost = { skill: def.id, frames: def.repeatBoost.frames };
+    }
     if (def.id === 'tenryu') {
       // A recast adds power but never refreshes the timer.
       if (f.ransei.frames > 0) f.ransei.stacks = Math.min(4, f.ransei.stacks + 1);
@@ -317,7 +356,9 @@ export class Match {
       if (!a.dash) {
         const ahead = (foe.x - f.x) * f.facing;
         const found = ahead > -30 && ahead <= dash.reach && Math.abs(foe.y - f.y) < REACH_Y;
-        const goal = found ? foe.x + f.facing * dash.past : f.x + f.facing * dash.miss;
+        // Stopping short never drags the user backward.
+        const stop = dash.past >= 0 ? foe.x + f.facing * dash.past : f.x + f.facing * Math.max(0, ahead + dash.past);
+        const goal = found ? stop : f.x + f.facing * dash.miss;
         a.dash = { from: f.x, to: Math.max(WALL_L, Math.min(WALL_R, goal)) };
       }
       // Momentum: fast through the foe, then slowing to a stop beyond them.
@@ -338,6 +379,12 @@ export class Match {
       this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
       this.tag(f, d.name.toUpperCase(), '#a0ffcf');
     }
+    // Recasting while a ward is up changes nothing, so it can't be refreshed for free.
+    if (d.ward && a.frame === d.startup && !f.ward) {
+      f.ward = { charges: d.ward.charges, frames: d.ward.frames, def: d.ward };
+      this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
+      this.tag(f, d.name.toUpperCase(), '#ffd98a');
+    }
     const t = a.frame - d.startup;
     if (d.damage > 0 && t >= 0 && t < d.active) {
       if (d.projectile) {
@@ -347,22 +394,26 @@ export class Match {
             type: 'cast', x: f.x + f.facing * 46, y: f.y - 60, dir: f.facing,
             src: this.source(f, d.id, a.mods.punishFrames > 0),
           });
+          this.spawnMoon(f, a);
           this.projectiles.push({
             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
-            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
+            def: d, proj: d.projectile,
+            travel: d.wind && d.wind.travel + a.wind * d.wind.travelPerStack,
+            damage: (d.damage + a.wind * (d.wind?.damagePerStack ?? 0)) * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
           });
         }
       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
         const bonus = foe.armorBroken > 0 ? (d.breakBonus ?? 0) : 0;
         const venom = foe.poison ? d.consumesPoison : undefined;
-        const damage = a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0);
+        const damage = (a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0)) * (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
         a.hitsDone++;
         const src = this.source(f, d.id, a.mods.punishFrames > 0);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
         const flurry = d.id === KNIFE_FLURRY;
         if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range)) {
           const outcome = this.resolve(f, foe, {
-            damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
+            damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, 
+            knockback: d.knockbackOnLast && a.hitsDone < a.plan.length ? 0 : d.knockback,
             pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
             // Like other auto attacks, a flurry never interrupts a skill.
             light: flurry,
@@ -375,6 +426,11 @@ export class Match {
           if (outcome === 'block') a.blocked = true;
           if (outcome === 'deflect') return;
         }
+        if (d.echo) {
+          this.spawnEcho(f, d.echo.delay, d.echo.damage * a.mods.damage, d.echo.range, a.mods.lifesteal);
+          f.moonFrames = d.echo.chargeFrames ?? 0;
+        }
+        this.spawnMoon(f, a);
       }
     }
     // A deflect counter or posture break may have cancelled us.
@@ -404,6 +460,36 @@ export class Match {
     }
   }
 
+  private spawnEcho(f: Fighter, delay: number, damage: number, range: number, lifesteal: number): void {
+    this.echoes.push({ owner: f.id, x: f.x, y: f.y, facing: f.facing, delay, damage, range, lifesteal });
+  }
+
+  /** The follow-up owed by an earlier Lunar Slash, once per skill. */
+  private spawnMoon(f: Fighter, a: NonNullable<Fighter['action']>): void {
+    if (!a.moon) return;
+    a.moon = false;
+    const echo = SKILLS.lunar_slash.echo!;
+    this.spawnEcho(f, echo.delay, echo.damage * a.mods.damage, echo.range, a.mods.lifesteal);
+  }
+
+  private updateEchoes(): void {
+    this.echoes = this.echoes.filter((e) => {
+      if (--e.delay > 0) return true;
+      const owner = this.fighters[e.owner];
+      const target = this.fighters[1 - e.owner];
+      if (owner.hp <= 0) return false;
+      const src = this.source(owner, 'lunar_slash', false);
+      this.events.push({ type: 'slash', x: e.x, y: e.y - 55, facing: e.facing, range: e.range, color: owner.def.color, src, hit: 1 });
+      const dx = (target.x - e.x) * e.facing;
+      if (dx > -30 && dx <= e.range && Math.abs(target.y - e.y) < REACH_Y) {
+        this.resolve(owner, target, {
+          damage: e.damage, posture: 10, stun: 12, knockback: 6, pierce: false, armorBreak: 0, lifesteal: e.lifesteal, src,
+        }, e.x);
+      }
+      return false;
+    });
+  }
+
   /** One auto attack: a single swing, or a flurry in Knife Combat. Out of reach, it whiffs. */
   private autoAttack(f: Fighter, foe: Fighter): void {
     const sub = SUBS[f.loadout.sub];
@@ -428,7 +514,11 @@ export class Match {
       });
       if (outcome !== 'hit') break;
       // MP is restored once per swing, however many strikes it has.
-      if (i === 0) this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit + f.arcaneBonus);
+      if (i === 0) {
+        this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit + f.arcaneBonus);
+        const wind = skillPool(f.loadout.cls, f.loadout.sub).map((id) => SKILLS[id].wind).find(Boolean);
+        if (wind) f.wind = Math.min(wind.max, f.wind + 1);
+      }
     }
   }
 
@@ -442,12 +532,13 @@ export class Match {
   }
 
   /** Priority: i-frames > Deflect > Block > Auto-Guard > clean hit. */
-  private resolve(attacker: Fighter, target: Fighter, atk: Attack, projectile?: Projectile): Outcome {
+  /** `origin` is set for hits that don't come from the attacker's body: projectiles and echoes. */
+  private resolve(attacker: Fighter, target: Fighter, atk: Attack, origin?: number): Outcome {
     if (target.hp <= 0 || target.invulnerable) {
-      if (target.invulnerable && !projectile) this.tag(target, 'EVADE', '#cccccc');
+      if (target.invulnerable && origin === undefined) this.tag(target, 'EVADE', '#cccccc');
       return 'miss';
     }
-    const sourceX = projectile ? projectile.x - projectile.vx * 3 : attacker.x;
+    const sourceX = origin ?? attacker.x;
     const inFront = (sourceX - target.x) * target.facing >= 0;
 
     if (target.deflecting && inFront) {
@@ -461,13 +552,13 @@ export class Match {
       // Zantei nullifies a single hit.
       if (followUp) parry.parried = true;
       // An Invincible attacker is negated but cannot be countered.
-      if (!projectile && !attacker.invulnerable && followUp) {
+      if (origin === undefined && !attacker.invulnerable && followUp) {
         attacker.interrupt();
         attacker.stun = 36;
         const queue = target.queue;
         this.startSkill(target, { skill: followUp, tag: 'none' }, 0, parry.chain);
         target.queue = queue;
-      } else if (!projectile && !attacker.invulnerable) {
+      } else if (origin === undefined && !attacker.invulnerable) {
         const countered = this.damage(target, attacker, counterDamage);
         attacker.interrupt();
         attacker.stun = 36;
@@ -512,6 +603,13 @@ export class Match {
         this.tag(target, 'GUARD', '#b8f5c8');
         this.events.push({ type: 'guard', x: target.x, y: target.y - 58, target: target.id });
       }
+    }
+    const ward = target.ward;
+    if (ward && damage > 0) {
+      damage *= 1 - ward.def.reduction;
+      target.gainMp(ward.def.mpPerHit);
+      if (--ward.charges <= 0) target.ward = null;
+      this.tag(target, 'GLADIATE', '#ffd98a');
     }
     const dealt = this.damage(attacker, target, damage);
     this.heal(attacker, dealt * atk.lifesteal);
@@ -573,7 +671,8 @@ export class Match {
   private updateProjectiles(): void {
     this.projectiles = this.projectiles.filter((p) => {
       p.x += p.vx;
-      if (p.x < 0 || p.x > WALL_R + 60) {
+      if (p.travel !== undefined) p.travel -= Math.abs(p.vx);
+      if (p.x < 0 || p.x > WALL_R + 60 || (p.travel !== undefined && p.travel < 0)) {
         if (!p.hit) this.punish(p);
         return false;
       }
@@ -583,7 +682,7 @@ export class Match {
         damage: p.damage, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
         pierce: p.proj.pierce, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
         src: this.source(this.fighters[p.owner], p.def.id, p.smite),
-      }, p);
+      }, p.x - p.vx * 3);
       if (outcome === 'miss') return true;
       if (outcome === 'deflect') {
         p.owner = target.id;

@@ -69,8 +69,11 @@ function reach(root: Point, target: Point, a: number, b: number, bend: 1 | -1): 
   return [upper, Math.atan2(target.x - joint.x, target.y - joint.y)];
 }
 
-/** `grip` is how far behind the main hand the off hand holds; null = free arm. */
-export function solve(p: Pose, look: Appearance, grip: number | null): Joints {
+/**
+ * `grip` is how far behind the main hand the off hand holds; null = free arm.
+ * `bind` pulls the main hand in until the off hand can really reach the weapon.
+ */
+export function solve(p: Pose, look: Appearance, grip: number | null, bind = false): Joints {
   const height = HEIGHT_SCALES[look.height];
   const width = BULK_SCALES[look.bulk];
   const [thigh, shin] = [BONES.thigh * height, BONES.shin * height];
@@ -84,9 +87,23 @@ export function solve(p: Pose, look: Appearance, grip: number | null): Joints {
   const [upperArm, forearm] = [BONES.upperArm * height, BONES.forearm * height];
   // Turning the shoulders brings the far one forward and takes the near one back.
   const shoulder = onTorso(5 - p.twist * 4, 26);
-  const elbow = along(shoulder, p.shoulder, upperArm);
-  const hand = along(elbow, p.shoulder + p.elbow, forearm);
+  let elbow = along(shoulder, p.shoulder, upperArm);
+  let hand = along(elbow, p.shoulder + p.elbow, forearm);
   const shoulderB = onTorso(-5 + p.twist * 4, 26);
+  if (bind && grip !== null) {
+    const span = upperArm + forearm - 0.1;
+    // Alternate between the two arms' limits; a few passes satisfy both.
+    for (let i = 0; i < 12; i++) {
+      const dx = hand.x - Math.cos(p.blade) * grip - shoulderB.x;
+      const dy = hand.y - Math.sin(p.blade) * grip - shoulderB.y;
+      const d = Math.hypot(dx, dy);
+      if (d <= span) break;
+      const pulled = { x: hand.x - (dx / d) * (d - span), y: hand.y - (dy / d) * (d - span) };
+      const [upper, lower] = reach(shoulder, pulled, upperArm, forearm, -1);
+      elbow = along(shoulder, upper, upperArm);
+      hand = along(elbow, lower, forearm);
+    }
+  }
   let [upperB, forearmB] = [p.shoulderB, p.shoulderB + p.elbowB];
   if (grip !== null) {
     const target = { x: hand.x - Math.cos(p.blade) * grip, y: hand.y - Math.sin(p.blade) * grip };

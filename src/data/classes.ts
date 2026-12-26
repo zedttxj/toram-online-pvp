@@ -16,7 +16,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'twohand', name: 'Two-Hand Sword', blurb: 'Heavy hitter with a Shield HP block.', color: 0xf2a33c,
     hp: 1150, mp: 90, speed: 4.0, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: null, shield: { max: 300, regenPerFrame: 0.45, reduction: 0.9, mpRefund: 8 },
-    autoDamage: 36, autoRange: 120, skillU: 'cleaver', skillI: 'titan',
+    autoDamage: 36, autoRange: 120, skillU: 'cleaver', skillI: 'meteor_breaker',
+    extraSkills: ['hammer_slam', 'lunar_slash', 'sonic_blade', 'storm_blaze', 'gladiate'],
   },
   halberd: {
     id: 'halberd', name: 'Halberd', blurb: 'Long reach, sturdy auto-guard.', color: 0x59c98a,

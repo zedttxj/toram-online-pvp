@@ -129,7 +129,7 @@ export function buildRig(
     const grip = cls === 'marksman' ? (pose.pull > 0.05 ? 4 + pose.pull * 15 : null) : (GRIP[cls] ?? null);
     // Punches need both arms free.
     const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4 || pose.draw > 0.5;
-    const joints = solve(pose, look, free ? null : grip);
+    const joints = solve(pose, look, free ? null : grip, cls === 'twohand');
     for (const place of placers) place(joints, pose);
     if (offhand) sheathe(pose.stow > 0.5, joints.neck);
     if (hilt) {

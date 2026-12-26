@@ -74,6 +74,9 @@ export class Hud {
     const guard = f.dummy ? 'No guard' : f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
     this.stats[i].setText(`HP ${f.dummy?.infiniteHealth ? '∞' : Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
     const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', f.knife ? 'Knife Combat' : '', f.armorBroken ? 'Armor Break' : ''];
+    if (f.wind) flags.push(`Wind ${f.wind}`);
+    if (f.ward) flags.push(`Gladiate ${f.ward.charges}`);
+    if (f.moonFrames) flags.push('Moon');
     if (f.def.id === 'katana') {
       flags.push(`Garyou ${f.stacks}/${MAX_STACKS}`);
       if (f.ransei.frames) flags.push(`Ransei x${f.ransei.stacks} ${Math.ceil(f.ransei.frames / FPS)}s`);

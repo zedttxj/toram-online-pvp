@@ -52,6 +52,13 @@ export class ClassFx {
       if (e.src.skill === 'divine_slash') for (const angle of [-52, -18, 14, 48]) this.kit.streak(mid, e.y, e.facing, theme.core, e.range / 45, 1.6, angle, 340);
     },
     blade: ({ e, theme, big }) => {
+      // The delayed moon blade stands up as a pillar of light, as in the footage.
+      if (e.src.skill === 'lunar_slash' && e.hit === 1) {
+        const x = e.x + e.facing * e.range * 0.6;
+        this.kit.streak(x, e.y - 30, e.facing, theme.edge, 3.4, 3, -84, 340);
+        this.kit.streak(x, e.y - 30, e.facing, theme.core, 3, 1.4, -84, 280);
+        return;
+      }
       const x = e.x + e.facing * e.range * 0.55;
       this.kit.streak(x, e.y, e.facing, theme.edge, e.range / 55, big ? 3 : 2, 34);
       this.kit.streak(x, e.y, e.facing, theme.core, e.range / 70, 1, 34);
@@ -104,12 +111,12 @@ export class ClassFx {
       const x = e.x + e.facing * e.range * 0.75;
       this.kit.burst('puff', x, FLOOR_Y - 4, e.facing, 0xb8a68a, big ? 14 : 5);
       if (!big) return;
-      this.kit.burst('debris', x, FLOOR_Y - 6, e.facing, 0x8a7766, e.src.skill === 'titan' ? 22 : 12);
+      this.kit.burst('debris', x, FLOOR_Y - 6, e.facing, 0x8a7766, e.src.skill === 'meteor_breaker' ? 22 : 12);
       const crack = this.kit.image(x, FLOOR_Y + 8, 'fxCrack', theme.core).setDepth(9)
-        .setScale(e.src.skill === 'titan' ? 1.6 : 1, 1);
+        .setScale(e.src.skill === 'meteor_breaker' ? 1.6 : 1, 1);
       this.kit.fade(crack, 900, { ease: 'Cubic.in' });
-      this.kit.ring(x, FLOOR_Y - 8, theme.edge, e.src.skill === 'titan' ? 5 : 3);
-      this.scene.cameras.main.shake(110, e.src.skill === 'titan' ? 0.006 : 0.003);
+      this.kit.ring(x, FLOOR_Y - 8, theme.edge, e.src.skill === 'meteor_breaker' ? 5 : 3);
+      this.scene.cameras.main.shake(110, e.src.skill === 'meteor_breaker' ? 0.006 : 0.003);
     },
     fist: ({ e, theme }) => {
       const x = e.x + e.facing * e.range * (0.65 + e.hit * 0.15);
