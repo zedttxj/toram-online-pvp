@@ -12,9 +12,10 @@ export const SUBS: Record<SubId, SubDef> = {
     skill: 'arrow_shot', autoDamageMultiplier: 1, autoHits: 1,
   },
   dualsword: {
-    id: 'dualsword', name: 'Sword (Dual Sword)', blurb: 'Sword only. Double autos and Twin Blades.',
+    id: 'dualsword', name: 'Sword (Dual Sword)', blurb: 'Sword only. Double autos and a full set of twin blade skills.',
     skill: 'twin_blades', autoDamageMultiplier: 0.65, autoHits: 2,
     autoSwingFrames: 24, amprMultiplier: 2,
+    extraSkills: ['spinning_slash', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'storm_reaper', 'saber_aura'],
   },
   daggers: {
     id: 'daggers', name: 'Daggers', blurb: 'Weak autos, dagger skills. L enters Knife Combat: long flurries, fast MP.',

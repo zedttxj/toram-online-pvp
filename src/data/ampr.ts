@@ -7,8 +7,8 @@ import type { ClassId } from '../core/types';
 export const AUTO = {
   /** Frames between auto attacks. */
   cooldown: 48,
-  /** True also swings on its own when idle and in range, as before the V key. */
-  automatic: false,
+  /** Swing when idle and in range. V still attacks by hand, including while moving. */
+  automatic: true,
 };
 
 /** MP restored by one auto attack that lands. SubDef.amprMultiplier scales it. */

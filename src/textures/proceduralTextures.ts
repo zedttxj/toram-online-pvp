@@ -197,6 +197,14 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xdfe7f2).fillTriangle(26, 3, 37, 5, 26, 7);
   });
 
+  // Lunar Misfortune's flying crescent, facing right.
+  bake('moon', 30, 44, () => {
+    const horn = (t: number, bulge: number) => ({ x: 6 + Math.sin(t * Math.PI) * bulge, y: 2 + t * 40 });
+    const outer = Array.from({ length: 13 }, (_, i) => horn(i / 12, 22));
+    const inner = Array.from({ length: 13 }, (_, i) => horn(1 - i / 12, 10));
+    g.fillStyle(0xffffff).fillPoints([...outer, ...inner] as Phaser.Math.Vector2[], true);
+  });
+
   // Weapons point right; the grip is at the left end.
   bake('wpn-katana', 96, 20, () => {
     g.fillStyle(0x3b2030).fillRect(0, 8, 20, 6);

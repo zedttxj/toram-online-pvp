@@ -10,7 +10,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'sword', name: 'Sword', blurb: 'Balanced. Only class that can Dual Sword.', color: 0x4aa8ff,
     hp: 1050, mp: 100, speed: 4.8, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: { chance: 0.15, reduction: 0.5 }, shield: null, autoDamage: 24, autoRange: 100,
-    skillU: 'riposte', skillI: 'arcane_cross',
+    skillU: 'trigger_slash', skillI: 'arcane_cross',
   },
   twohand: {
     id: 'twohand', name: 'Two-Hand Sword', blurb: 'Heavy hitter with a Shield HP block.', color: 0xf2a33c,

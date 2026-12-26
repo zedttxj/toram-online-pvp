@@ -6,7 +6,7 @@ import { skillFx } from '../data/fx';
 import { SKILLS } from '../data/skills';
 import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
-import { type ChainStep, Fighter } from './Fighter';
+import { type ActiveSkill, type ChainStep, Fighter } from './Fighter';
 import { activeCombo, hotbar, sanitize, skillPool, specialSkill, usableSlots } from './loadout';
 import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Interrupt, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
 
@@ -109,6 +109,8 @@ export class Match {
       if (action === 'toggleChain') {
         f.chainOn = !f.chainOn;
         f.queue = [];
+      } else if (action === 'toggleAuto') {
+        f.autoOn = !f.autoOn;
       } else if (this.hasEffect(f, action)) {
         // Empty hotbar slots and an empty sub-weapon must not overwrite a buffered press.
         f.buffer = { action, ttl: 8 };
@@ -137,6 +139,11 @@ export class Match {
       else if (--f.autoWait === 0) this.autoStrike(f, foe);
     }
 
+    const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    const tapped = dir !== f.held ? dir : 0;
+    f.held = dir;
+    if (tapped && f.action) this.readDirection(f, f.action, tapped * f.facing);
+
     let move = 0;
     const a = f.action;
     const sheathing = !!a?.def.moveInRecovery && a.frame >= a.def.startup + a.def.active;
@@ -157,7 +164,7 @@ export class Match {
     f.x = Math.max(WALL_L, Math.min(WALL_R, f.x));
 
     if (f.action) this.updateAction(f, foe);
-    else if (AUTO.automatic && !f.dummy && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
+    else if (AUTO.automatic && f.autoOn && !f.dummy && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
       this.autoAttack(f, foe);
     }
   }
@@ -171,8 +178,27 @@ export class Match {
     if (f.autoCooldown > 0) f.autoCooldown--;
     if (f.autoSwing > 0) f.autoSwing--;
     if (f.guardFlash > 0) f.guardFlash--;
-    if (f.buffer && --f.buffer.ttl <= 0) f.buffer = null;
+    // Automatic flurries follow each other closely, so a skill pressed during one waits
+    // for it to end instead of expiring.
+    const waiting = f.action?.def.id === KNIFE_FLURRY && !!f.buffer && /^(slot\d|skill|special|sub)$/.test(f.buffer.action);
+    if (f.buffer && !waiting && --f.buffer.ttl <= 0) f.buffer = null;
     if (f.ransei.frames > 0 && --f.ransei.frames === 0) f.ransei.stacks = 0;
+    if (f.empower.frames > 0) f.empower.frames--;
+    if (f.regen.frames > 0) {
+      f.regen.frames--;
+      this.heal(f, f.regen.perSecond / 60);
+    }
+    if (f.aura.frames > 0) {
+      f.aura.frames--;
+      f.hp -= f.aura.drain / 60;
+      // It never kills: at 10% HP the aura goes out.
+      if (f.hp <= f.def.hp * 0.1) {
+        f.aura.frames = 0;
+        f.buffs.speedFrames = 0;
+        f.buffs.speed = 1;
+        this.tag(f, 'AURA FADES', '#ffd27a');
+      }
+    }
     if (f.buffs.speedFrames > 0 && --f.buffs.speedFrames === 0) f.buffs.speed = 1;
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
     if (f.moonFrames > 0) f.moonFrames--;
@@ -286,7 +312,8 @@ export class Match {
     // Magic Cannon fires only once something is stored; before that it starts storing.
     const def = SKILLS[slot.skill === 'magic_cannon' && f.charge === null ? 'cannon_charge' : slot.skill];
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
-    const mods = tag.mods(index);
+    // A copy: untagged skills share one object, and buffs change it below.
+    const mods = { ...tag.mods(index) };
     const recast = def.id === 'tenryu' && f.ransei.frames > 0;
     const full = def.freeRepeat && f.freeRepeat === def.id ? 0 : Math.round((recast ? 10 : def.mp) * mods.mp);
     const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
@@ -309,6 +336,7 @@ export class Match {
       f.knife = true;
     } else if (def.entersKnife) f.knife = true;
     else if (def.id !== KNIFE_FLURRY) f.knife = false;
+    if (f.aura.frames > 0) mods.damage *= f.aura.damage;
     const plan = this.plan(f, def);
     f.freeRepeat = def.freeRepeat && cost > 0 ? def.id : null;
     let wind = 0;
@@ -323,7 +351,7 @@ export class Match {
     const charge = def.id === 'magic_cannon' ? (f.charge ?? 0) : 0;
     const ahead = Math.max(0, Math.min(def.area?.reach ?? 0, (foe.x - f.x) * f.facing));
     const areaX = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
-    f.action = { def, mods, plan, charge, areaX, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain, wind, moon };
+    f.action = { def, mods, plan, next: null, castGap: Math.abs(foe.x - f.x), charge, areaX, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain, wind, moon };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll) this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, '#7de0ff');
     const feel = feelFor(f.def.id);
@@ -361,6 +389,11 @@ export class Match {
       damage += def.perStack * f.stacks;
       f.stacks = 0;
     }
+    if (damage > 0 && !def.projectile && !def.empowers && def.id !== KNIFE_FLURRY && f.empower.frames > 0) {
+      damage *= 1 + f.empower.bonus;
+      f.empower.frames = 0;
+      this.tag(f, 'EMPOWERED', '#ffe38a');
+    }
     const plan = Array.from({ length: def.hits }, (_, i) => ({
       at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits),
       damage: def.id === KNIFE_FLURRY ? f.def.autoDamage * KNIFE.damagePerHit : damage,
@@ -377,9 +410,12 @@ export class Match {
   private updateAction(f: Fighter, foe: Fighter): void {
     const a = f.action!;
     const d = a.def;
-    if (d.teleportAt === a.frame) {
+    const front = d.teleportGap !== undefined;
+    if (d.teleportAt === a.frame && (!front || Math.abs(foe.x - f.x) <= (d.teleportReach ?? Infinity))) {
       this.events.push({ type: 'blink', x: f.x, y: f.y, src: this.source(f, d.id, false) });
-      f.x = Math.max(WALL_L, Math.min(WALL_R, foe.x - foe.facing * 70));
+      // In front: on the side the user came from. Otherwise: behind the foe.
+      const goal = front ? foe.x - (Math.sign(foe.x - f.x) || f.facing) * d.teleportGap! : foe.x - foe.facing * 70;
+      f.x = Math.max(WALL_L, Math.min(WALL_R, goal));
       f.facing = foe.x >= f.x ? 1 : -1;
       this.events.push({ type: 'blink', x: f.x, y: f.y, src: this.source(f, d.id, false) });
     }
@@ -399,7 +435,11 @@ export class Match {
       // Turn round only once the slide has stopped.
       if (a.frame === dash.to) f.facing = foe.x >= f.x ? 1 : -1;
     }
+    if (d.lunge?.at === a.frame) f.vx = f.facing * d.lunge.speed;
     if (d.buff && a.frame === d.startup) {
+      const { frames, damageMultiplier, regenPerSecond, drainPerSecond } = d.buff;
+      if (damageMultiplier) f.aura = { frames, damage: damageMultiplier, drain: drainPerSecond ?? 0 };
+      if (regenPerSecond) f.regen = { frames, perSecond: regenPerSecond };
       if (d.buff.speedMultiplier) {
         f.buffs.speed = d.buff.speedMultiplier;
         f.buffs.speedFrames = d.buff.frames;
@@ -431,7 +471,7 @@ export class Match {
           this.projectiles.push({
             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
             def: d, proj: d.projectile,
-            travel: d.wind && d.wind.travel + a.wind * d.wind.travelPerStack,
+            travel: d.wind ? d.wind.travel + a.wind * d.wind.travelPerStack : d.projectile.travel,
             damage: (d.damage + a.wind * (d.wind?.damagePerStack ?? 0)) * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
           });
         }
@@ -454,7 +494,7 @@ export class Match {
           const outcome = this.resolve(f, foe, {
             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, 
             knockback: d.knockbackOnLast && a.hitsDone < a.plan.length ? 0 : d.knockback,
-            pierce: a.charge > 100, breaksBlock: a.charge > 100,
+            pierce: a.charge > 100 || (d.sureHitFrom !== undefined && a.castGap >= d.sureHitFrom), breaksBlock: a.charge > 100,
             armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
             // Like other auto attacks, a flurry never interrupts a skill.
             light: flurry,
@@ -465,6 +505,7 @@ export class Match {
             this.recoverMp(f, KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit));
           }
           if (outcome === 'hit') a.connected = true;
+          if (outcome === 'hit' && d.empowers) f.empower = { frames: 480, bonus: d.empowers };
           if (outcome === 'block') a.blocked = true;
           if (outcome === 'deflect') return;
         }
@@ -485,6 +526,17 @@ export class Match {
       if (this.startSkill(f, { skill: 'divine_slash', tag: 'none' }, 0, a.chain)) {
         f.queue = queue;
         this.tag(f, 'DIVINE SLASH', '#e8d4ff');
+        return;
+      }
+    }
+    if (a.next && a.hitsDone >= a.plan.length) {
+      const skill = a.next;
+      a.next = null;
+      const queue = f.queue;
+      // Without the MP, the first skill simply finishes.
+      if (this.startSkill(f, { skill, tag: 'none' }, 0, a.chain)) {
+        f.queue = queue;
+        this.tag(f, SKILLS[skill].name.toUpperCase(), '#e8d4ff');
         return;
       }
     }
@@ -584,7 +636,7 @@ export class Match {
     if (!this.inReach(f, foe, f.def.autoRange)) return;
     for (let i = 0; i < sub.autoHits; i++) {
       const outcome = this.resolve(f, foe, {
-        damage: f.def.autoDamage * sub.autoDamageMultiplier, posture: 6, stun: 8, knockback: 2,
+        damage: f.def.autoDamage * sub.autoDamageMultiplier * (f.aura.frames > 0 ? f.aura.damage : 1), posture: 6, stun: 8, knockback: 2,
         pierce: false, armorBreak: 0, lifesteal: 0, light: true, src,
       });
       if (outcome !== 'hit') break;
@@ -601,6 +653,17 @@ export class Match {
     const gained = amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1);
     f.gainMp(gained);
     this.repairBarrier(f, gained);
+  }
+
+  /** A fresh direction press during a skill; `toward` is 1 for forward, -1 for back. */
+  private readDirection(f: Fighter, a: ActiveSkill, toward: number): void {
+    const { followUp, moveCancel, startup, active } = a.def;
+    if (followUp && a.frame < startup + active && toward === (followUp.press === 'forward' ? 1 : -1)) {
+      a.next = followUp.skill;
+    } else if (moveCancel && a.plan.length > 0 && a.hitsDone >= a.plan.length) {
+      f.action = null;
+      this.startNext(f);
+    }
   }
 
   private inReach(f: Fighter, foe: Fighter, range: number): boolean {

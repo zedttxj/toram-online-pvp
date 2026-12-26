@@ -76,7 +76,6 @@ export class ClassFx {
       const x = e.x + e.facing * e.range * 0.55;
       this.kit.streak(x, e.y, e.facing, theme.edge, e.range / 55, big ? 3 : 2, 34);
       this.kit.streak(x, e.y, e.facing, theme.core, e.range / 70, 1, 34);
-      if (e.src.skill === 'riposte') this.kit.ring(e.x + e.facing * 40, e.y, theme.core, 1.8, 20, 3);
     },
     cross: ({ e, theme }) => {
       const x = e.x + e.facing * e.range * 0.6;

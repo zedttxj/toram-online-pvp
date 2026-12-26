@@ -2,7 +2,7 @@ import * as Phaser from 'phaser';
 import { STEP_MS } from '../config';
 import { hotbar } from '../core/loadout';
 import { Match } from '../core/Match';
-import { recordResult, session } from '../core/session';
+import { recordResult, saveAutoAttack, session } from '../core/session';
 import { AIController } from '../input/AIController';
 import type { Controller } from '../input/Controller';
 import { HumanController } from '../input/HumanController';
@@ -21,6 +21,7 @@ import { bevel, FONT } from '../ui/widgets';
 const BUTTONS: [string, Control, number, number][] = [
   ['<', 'left', 60, 670], ['>', 'right', 150, 670], ['JUMP\nW', 'jump', 105, 596], ['DODGE\nShift', 'dodge', 245, 670],
   ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670], ['ATTACK\nV', 'auto', 560, 670],
+  ['AUTO\nG', 'toggleAuto', 650, 670],
 ];
 
 export class BattleScene extends Phaser.Scene {
@@ -53,6 +54,7 @@ export class BattleScene extends Phaser.Scene {
     this.ending = false;
     addArena(this, session.theme);
     this.match = this.createMatch();
+    this.match.fighters[0].autoOn = session.autoAttack;
     const human = new HumanController(this, bindingsFor(session.hotbarKeys));
     this.controllers = [human, this.createOpponent()];
     this.views = this.match.fighters.map((f) => new FighterView(this, f));
@@ -78,6 +80,8 @@ export class BattleScene extends Phaser.Scene {
     this.frame++;
     const m = this.match;
     m.step([this.controllers[0].read(m, 0), this.controllers[1].read(m, 1)]);
+    // Remember the player's choice for the next match.
+    if (m.fighters[0].autoOn !== session.autoAttack) saveAutoAttack(m.fighters[0].autoOn);
     for (const e of m.events.splice(0)) {
       this.effects.play(e);
       this.onEvent(e);

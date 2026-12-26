@@ -8,6 +8,16 @@ const KEY = 'arena-fighter-wins';
 const LOOK_KEY = 'arena-fighter-look';
 const KEYS_KEY = 'arena-fighter-keys';
 const BARS_KEY = 'arena-fighter-hotbars';
+const AUTO_KEY = 'arena-fighter-auto';
+
+/** Off unless the player has turned it on. */
+function loadAutoAttack(): boolean {
+  try {
+    return localStorage.getItem(AUTO_KEY) === 'on';
+  } catch {
+    return false;
+  }
+}
 
 function loadHotbars(): Loadout['hotbars'] {
   try {
@@ -60,6 +70,7 @@ export const session: {
   /** Null until customized, so each class keeps its own default look. */
   look: Appearance | null;
   hotbarKeys: HotbarKeys;
+  autoAttack: boolean;
 } = {
   player: { ...makeLoadout('katana', 'daggers'), hotbars: loadHotbars() },
   opponent: makeLoadout('twohand', 'none'),
@@ -68,6 +79,7 @@ export const session: {
   theme: 'shrine',
   look: loadLook(),
   hotbarKeys: loadHotbarKeys(),
+  autoAttack: loadAutoAttack(),
 };
 
 export function recordResult(result: MatchSummary): void {
@@ -110,5 +122,14 @@ export function savePlayerHotbars(player: Loadout): void {
     localStorage.setItem(BARS_KEY, JSON.stringify(player.hotbars ?? {}));
   } catch {
     /* storage unavailable: the layout lasts for this tab only */
+  }
+}
+
+export function saveAutoAttack(on: boolean): void {
+  session.autoAttack = on;
+  try {
+    localStorage.setItem(AUTO_KEY, on ? 'on' : 'off');
+  } catch {
+    /* storage unavailable: the choice lasts for this tab only */
   }
 }
