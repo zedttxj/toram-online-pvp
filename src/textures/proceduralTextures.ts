@@ -43,6 +43,8 @@ function torso(g: G, id: ClassId): void {
 /** Belts, sashes and plates, tinted with the trim dye. */
 function torsoTrim(g: G, id: ClassId): void {
   g.fillStyle(0xffffff).fillRect(14, 33, 16, 5);
+  // Buckle.
+  g.fillStyle(0x8f8f8f).fillRect(23, 34, 4, 3);
   if (id === 'katana') poly(g, 0xffffff, [17, 6, 22, 6, 30, 32, 25, 32]);
   if (id === 'sword') { g.fillCircle(27, 15, 6); poly(g, 0xffffff, [17, 6, 27, 6, 22, 13]); }
   if (id === 'twohand') poly(g, 0xffffff, [13, 10, 31, 10, 27, 24, 17, 24]);
@@ -57,6 +59,10 @@ function skirt(g: G, id: ClassId): void {
   else if (id === 'katana') inkPoly(g, 0xdddddd, [15, 2, 32, 2, 39, 25, 26, 22, 24, 14, 21, 22, 8, 25]);
   else if (id === 'sword') inkPoly(g, 0xdddddd, [15, 2, 31, 2, 33, 18, 24, 13, 13, 18]);
   else inkPoly(g, 0xdddddd, [15, 2, 31, 2, 32, 11, 14, 11]);
+  // Hems and pleats in a deeper shade of the same dye.
+  if (id === 'mage') { poly(g, 0x9a9a9a, [9, 33, 39, 33, 40, 38, 8, 38]); g.fillStyle(0xa8a8a8).fillRect(23, 5, 2, 27); }
+  if (id === 'katana') g.lineStyle(1.5, 0x9a9a9a).lineBetween(17, 6, 12, 21).lineBetween(21, 6, 19, 18).lineBetween(28, 6, 32, 20);
+  if (id === 'sword') g.lineStyle(2.5, 0xa4a4a4).lineBetween(14, 15, 23, 11).lineBetween(25, 11, 32, 15);
 }
 
 /** Head layer, tinted with the cloth dye. */
@@ -168,7 +174,20 @@ export function createTextures(scene: Phaser.Scene): void {
   bake('boot', 20, 14, () => {
     g.fillStyle(INK).fillRoundedRect(0, 0, 18, 12, 4);
     g.fillStyle(0x5a4636).fillRoundedRect(2, 2, 14, 6, 3);
+    g.fillStyle(0x2c221c).fillRect(2, 9, 14, 2);
   });
+  // Plates and cuffs worn over the limbs, on the same canvases so they line up.
+  bake('greave', 16, 30, () => {
+    inkPoly(g, 0xaeb9cc, [3, 9, 13, 9, 12, 23, 4, 23]);
+    g.fillStyle(INK).fillEllipse(8, 8, 11, 7);
+    g.fillStyle(0xc9d2e2).fillEllipse(8, 8, 8, 4.5);
+  });
+  const bracer = (color: number, band: number) => () => {
+    inkPoly(g, color, [2, 9, 12, 9, 12, 17, 2, 17]);
+    g.fillStyle(band).fillRect(3, 12, 8, 2);
+  };
+  bake('bracer-metal', 14, 28, bracer(0xaeb9cc, 0x76829a));
+  bake('bracer-leather', 14, 28, bracer(0x6e4a32, 0x3f2a20));
   bake('hand', 12, 12, () => g.fillStyle(INK).fillCircle(6, 6, 5.5).fillStyle(0xffffff).fillCircle(6, 6, 4.2));
   bake('pauldron', 22, 18, () => g.fillStyle(INK).fillEllipse(11, 9, 20, 16).fillStyle(0xffffff).fillEllipse(11, 9, 17, 13));
   bake('scabbard', 66, 8, () => g.fillStyle(INK).fillRect(0, 1, 66, 6).fillStyle(0x4a2630).fillRect(1, 2, 64, 3));
@@ -176,7 +195,11 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(INK).fillRect(0, 4, 22, 8).fillStyle(0x3b2030).fillRect(1, 5, 20, 6);
     g.fillStyle(0xd9a441).fillEllipse(2, 8, 4, 14);
   });
-  bake('cape', 40, 70, () => poly(g, 0xffffff, [26, 0, 40, 0, 34, 70, 22, 58, 10, 68, 0, 52]));
+  bake('cape', 40, 70, () => {
+    poly(g, 0xffffff, [26, 0, 40, 0, 34, 70, 22, 58, 10, 68, 0, 52]);
+    // Hem band.
+    poly(g, 0xb4b4b4, [2, 46, 10, 61, 22, 51, 34, 62, 34.5, 56, 22, 45, 11, 55, 5, 40]);
+  });
   bake('shadow', 90, 20, () => {
     for (let i = 4; i > 0; i--) g.fillStyle(0x000000, 0.14).fillEllipse(45, 10, i * 22, i * 5);
   });

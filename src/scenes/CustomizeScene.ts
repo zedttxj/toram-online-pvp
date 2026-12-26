@@ -8,6 +8,7 @@ import { CLASS_FX } from '../data/fx';
 import { Animator, type AnimState } from '../render/animation';
 import { ReactionTracker, TIMING } from '../render/reactions';
 import { buildRig, type Rig } from '../render/rig';
+import { type Lit, lightRig } from '../render/lighting/LitRig';
 import { drawStars } from '../render/stars';
 import { addArena } from '../textures/backdrops';
 import { button, label, panel } from '../ui/widgets';
@@ -17,6 +18,7 @@ const title = (s: string) => s[0].toUpperCase() + s.slice(1);
 export class CustomizeScene extends Phaser.Scene {
   private ui!: Phaser.GameObjects.Container;
   private rig!: Rig;
+  private lit!: Lit;
   private animator!: Animator;
   private frame = 0;
   private stars!: Phaser.GameObjects.Graphics;
@@ -65,6 +67,7 @@ export class CustomizeScene extends Phaser.Scene {
     for (const layer of [this.rig.parts, this.stars]) {
       layer.setPosition(150 + 135 * tilt, 560).setScale(scale).setAngle(-85 * tilt);
     }
+    this.lit.render();
     this.stars.clear();
     if (reaction?.kind === 'stun') drawStars(this.stars, joints.neck, this.frame);
   }
@@ -92,7 +95,9 @@ export class CustomizeScene extends Phaser.Scene {
     this.rig = buildRig(this, cls, look, undefined, session.player.sub);
     this.rig.parts.setPosition(150, 560).setScale(2.6);
     this.stars = this.add.graphics();
-    this.ui.add([this.rig.parts, this.stars]);
+    this.lit = lightRig(this, this.rig, 2.6);
+    this.lit.render();
+    this.ui.add([this.lit.view, this.stars]);
     (['flinch', 'stun', 'tumble'] as const).forEach((kind, i) =>
       button(this, this.ui, 72 + i * 110, 718, 100, 46, title(kind), () => this.preview(kind)));
 

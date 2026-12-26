@@ -3,6 +3,7 @@ import { WIDTH } from '../config';
 import { lookFor, session } from '../core/session';
 import { CLASSES } from '../data/classes';
 import { buildRig } from '../render/rig';
+import { lightRig } from '../render/lighting/LitRig';
 import { addArena } from '../textures/backdrops';
 import { button, FONT, label, panel } from '../ui/widgets';
 
@@ -27,7 +28,9 @@ export class ResultScene extends Phaser.Scene {
       rig.parts.setPosition(x, 318).setScale(i === 0 ? 1 : -1, 1);
       // The loser is dimmed.
       if (r.winner !== 'draw' && r.winner !== i) rig.parts.setAlpha(0.4);
-      ui.add(rig.parts);
+      const lit = lightRig(this, rig);
+      lit.render({ mirrored: i === 1 });
+      ui.add(lit.view);
       center(338, `${i === 0 ? 'You' : 'AI'} · ${CLASSES[side.cls].name}`, 17, '#eee8ff').setX(x);
     });
     const rows: [string, number, number][] = [

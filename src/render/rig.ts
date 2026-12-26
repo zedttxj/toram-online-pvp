@@ -64,7 +64,7 @@ export function buildRig(
       return [a, -Math.atan2(b.x - a.x, b.y - a.y)];
     });
     const far = from.endsWith('B');
-    const arm = key === 'upperArm' || key === 'forearm';
+    const arm = key === 'upperArm' || key === 'forearm' || key.startsWith('bracer');
     placers.push((j, p) => {
       // An arm turned toward the viewer is shorter and thicker.
       const near = arm ? 1 + 0.18 * Math.sin(far ? p.yawB : p.yaw) : 1;
@@ -77,6 +77,10 @@ export function buildRig(
     // Boots tip with the shin only partly, so planted feet stay flat.
     part('boot', tint, 0.3, 0.4, (j) => [j[ankle], -Math.atan2(j[ankle].x - j[knee].x, j[ankle].y - j[knee].y) * 0.35]);
 
+  /** Armored classes wear steel at the shins and wrists; the rest wear leather there. */
+  const plated = cls === 'sword' || cls === 'twohand' || cls === 'halberd';
+  const bracer = cls === 'mage' ? null : plated ? 'bracer-metal' : 'bracer-leather';
+  const dim = shade(0xffffff);
   const hasCape = cls === 'sword' || cls === 'twohand' || cls === 'halberd' || cls === 'katana';
   const cape = !hasCape ? null : part('cape', cls === 'halberd' ? palette.cloth : palette.trim, 0.8, 0,
     (j) => [j.neck, 0], cls === 'katana' ? 0.6 : 0.95);
@@ -85,9 +89,11 @@ export function buildRig(
   limb('upperArm', shade(palette.cloth), 'shoulderB', 'elbowB');
   limb('thigh', 0x2b2a3c, 'hipB', 'kneeB');
   limb('shin', 0x353449, 'kneeB', 'ankleB');
+  if (plated) limb('greave', dim, 'kneeB', 'ankleB');
   boot('ankleB', 'kneeB', 0x8f8f9c);
   limb('thigh', 0x3d3b55, 'hipF', 'knee');
   limb('shin', 0x4a4866, 'knee', 'ankle');
+  if (plated) limb('greave', 0xffffff, 'knee', 'ankle');
   boot('ankle', 'knee', 0xffffff);
   // Long enough to hold the blade, with its mouth just ahead of the hip.
   if (cls === 'katana') part('scabbard', 0xffffff, 0.88, 0.5, (j) => [j.hip, -0.25]);
@@ -127,6 +133,7 @@ export function buildRig(
   };
   const farPiece = carried ? piece(carried.texture, shade(0xffffff)) : null;
   limb('forearm', shade(palette.cloth), 'elbowB', 'handB');
+  if (bracer) limb(bracer, dim, 'elbowB', 'handB');
   part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
   const weapon = sword('hand', 'blade');
   const weaponHome = order.length - 1;
@@ -135,6 +142,7 @@ export function buildRig(
   limb('upperArm', palette.cloth, 'shoulder', 'elbow');
   if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
   limb('forearm', palette.cloth, 'elbow', 'hand');
+  if (bracer) limb(bracer, 0xffffff, 'elbow', 'hand');
   part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
   const nearPiece = carried ? piece(carried.texture, 0xffffff) : null;
 
