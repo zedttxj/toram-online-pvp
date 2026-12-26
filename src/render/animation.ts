@@ -22,6 +22,8 @@ export interface AnimState {
   autoSwing: number;
   /** Frames the whole auto-attack animation lasts. */
   autoLength?: number;
+  /** Frames of the auto attack before it lands. */
+  autoWindup?: number;
   /** The current skill draws the sub-weapon into the hands. */
   drawsSub?: boolean;
   blocking: boolean;
@@ -37,7 +39,7 @@ export interface AnimState {
 const STANCE: Pose = {
   lean: 0.08, head: 0, thighF: 0.38, kneeF: 0.4, thighB: -0.34, kneeB: 0.25,
   shoulder: 0.45, elbow: 0.85, shoulderB: 0.2, elbowB: 0.9, blade: -0.35, dx: 0, pull: 0, sway: 0, twist: 0,
-  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0, float: 0,
+  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0, float: 0, yaw: 0, yawB: 0, bladeYaw: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -72,6 +74,16 @@ const LAG: Partial<Record<keyof Pose, number>> = {
   twist: 0.08, lean: 0.1, dx: 0.06, shoulder: 0.16, shoulderB: 0.16, elbow: 0.26, elbowB: 0.26, blade: 0.22, head: 0.3,
 };
 
+/**
+ * A swing travels around the body, not flat across the screen: halfway through, the
+ * blade and sword arm point partly at the viewer. Bigger sweeps turn further.
+ */
+export function depth(from: Pose, to: Pose, t: number, pose: Pose): Partial<Pose> {
+  const sweep = Math.min(1, Math.abs(to.blade - from.blade) / 2.5);
+  const out = Math.sin(clamp(t) * Math.PI) * sweep;
+  return { bladeYaw: pose.bladeYaw + out * 1.0, yaw: pose.yaw + out * 0.7, yawB: pose.yawB - out * 0.4 };
+}
+
 /** Like mix, but every part runs on its own delayed clock and all arrive together. */
 function chain(a: Pose, b: Pose, t: number): Pose {
   const out = { ...a };
@@ -79,6 +91,7 @@ function chain(a: Pose, b: Pose, t: number): Pose {
     const lag = LAG[key] ?? 0;
     out[key] = a[key] + (b[key] - a[key]) * easeOut((t - lag) / (1 - lag));
   }
+  Object.assign(out, depth(a, b, easeOut(t), out));
   return out;
 }
 
@@ -158,7 +171,7 @@ export class Animator {
     this.current = readyPose(cls);
     // The Katana starts the match sheathed.
     if (cls === 'katana') {
-      this.calm = katana.SHEATHE_AFTER + 1;
+      this.calm = katana.SHEATHE_AFTER + 60;
       this.current = { ...this.current, ...katana.sheathed(0) };
     }
   }
@@ -190,8 +203,15 @@ export class Animator {
     if (s.autoSwing > 0) {
       const list = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
       const [windup, strike] = list[this.swingCount % list.length];
-      const t = 12 - s.autoSwing;
       const wound = { ...ready, ...windup };
+      if (s.autoWindup) {
+        // Raise, hang at the top, then swing so contact falls on the damage frame.
+        const t = (s.autoLength ?? 12) - s.autoSwing;
+        const release = s.autoWindup - 3;
+        if (t < release) return { pose: mix(ready, wound, easeInOut(t / (release * 0.7))), snap: 0.55, cutting: false };
+        return { pose: chain(wound, { ...ready, ...strike }, (t - release + 1) / 5), snap: 0.8, cutting: t < s.autoWindup + 5 };
+      }
+      const t = 12 - s.autoSwing;
       return { pose: t < 2 ? wound : chain(wound, { ...ready, ...strike }, (t - 1) / 5), snap: 0.75, cutting: t >= 2 && t < 8 };
     }
     if (s.dodging && s.dual) return key(dual.DODGE, 0.55);
@@ -240,7 +260,9 @@ export class Animator {
     const squat = this.landing / 10;
     const brake = Math.sin((this.braking / 14) * Math.PI);
     if (s.dual && this.calm > dual.SHEATHE_AFTER) return key(dual.sheathed(breath), 0.14);
-    if (s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER) return key(katana.sheathed(breath), 0.14);
+    if (s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER) {
+      return key(katana.resheathe((this.calm - katana.SHEATHE_AFTER) / 45, breath), 0.3);
+    }
     return key({
       lean: ready.lean + breath * 0.025 + squat * 0.2 + brake * 0.14,
       sway: Math.sin(this.clock / 67) * 2.2 * style.shift + brake * 5,

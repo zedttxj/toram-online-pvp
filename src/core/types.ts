@@ -46,6 +46,8 @@ export interface ClassDef {
   shield: ShieldDef | null;
   autoDamage: number;
   autoRange: number;
+  /** Frames between an auto attack starting and landing. Unset lands at once. */
+  autoWindup?: number;
   skillU: string;
   skillI: string;
   /** Class skills beyond U and I. They sit between the two on the hotbar. */
@@ -242,7 +244,7 @@ export interface FxSource {
 export type GameEvent =
   | { type: 'tag'; amount?: number; x: number; y: number; text: string; color: string }
   | { type: 'slash'; x: number; y: number; facing: number; range: number; color: number; src: FxSource; hit: number }
-  | { type: 'hit'; amount: number; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1; dir: 1 | -1 }
+  | { type: 'hit'; resisted?: boolean; amount: number; x: number; y: number; heavy: boolean; src: FxSource; target: 0 | 1; dir: 1 | -1 }
   | { type: 'cast'; x: number; y: number; src: FxSource; dir: 1 | -1 }
   | { type: 'buff'; x: number; y: number; src: FxSource }
   | { type: 'block'; x: number; y: number; target: 0 | 1; dir: 1 | -1 }
@@ -266,3 +268,6 @@ export interface MatchRules {
   /** Turns the second fighter into a training dummy. */
   dummy?: DummyConfig;
 }
+
+/** The ways a hit can take control away. Each has its own immunity on the victim. */
+export type Interrupt = 'flinch' | 'tumble' | 'stun';

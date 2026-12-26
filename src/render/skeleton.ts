@@ -37,6 +37,13 @@ export interface Pose {
   lift: number;
   /** 0 weapons in hand, 1 sheathed on the back. */
   stow: number;
+  /**
+   * Depth, in radians out of the screen plane: positive is toward the viewer. A limb or
+   * blade turned this way draws shorter, which is what gives the flat rig its 2.5D look.
+   */
+  yaw: number;
+  yawB: number;
+  bladeYaw: number;
   /** 0 held in the hand, 1 hovering on its own in front of the caster. */
   float: number;
   /** 0 sub-weapon at rest on the body, 1 drawn into the hands. */
@@ -56,7 +63,12 @@ export interface Joints {
   /** Angles after solving, used to rotate the art. */
   forearmB: number; upperB: number;
   width: number; height: number;
+  /** Drawn length of each arm and of the weapon, 1 = square to the viewer. */
+  armScale: number; armScaleB: number; bladeScale: number;
 }
+
+/** How much of its length something shows when turned out of the screen plane. */
+export const foreshorten = (yaw: number): number => Math.max(0.3, Math.abs(Math.cos(yaw)));
 
 const along = (from: Point, angle: number, length: number): Point =>
   ({ x: from.x + Math.sin(angle) * length, y: from.y + Math.cos(angle) * length });
@@ -86,14 +98,17 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
     x: hip.x + x * width * Math.cos(p.lean) + up * height * Math.sin(p.lean),
     y: hip.y + x * width * Math.sin(p.lean) - up * height * Math.cos(p.lean),
   });
-  const [upperArm, forearm] = [BONES.upperArm * height, BONES.forearm * height];
+  const [armScale, armScaleB, bladeScale] = [foreshorten(p.yaw), foreshorten(p.yawB), foreshorten(p.bladeYaw)];
+  const [upperArm, forearm] = [BONES.upperArm * height * armScale, BONES.forearm * height * armScale];
+  const [upperArmB, forearmLengthB] = [BONES.upperArm * height * armScaleB, BONES.forearm * height * armScaleB];
   // Turning the shoulders brings the far one forward and takes the near one back.
-  const shoulder = onTorso(5 - p.twist * 4, 26);
+  const shoulder = onTorso(5 - p.twist * 4, 26 - p.twist * 1.5);
   let elbow = along(shoulder, p.shoulder, upperArm);
   let hand = along(elbow, p.shoulder + p.elbow, forearm);
-  const shoulderB = onTorso(-5 + p.twist * 4, 26);
+  const shoulderB = onTorso(-5 + p.twist * 4, 26 + p.twist * 1.5);
+  if (grip !== null) grip *= bladeScale;
   if (bind && grip !== null) {
-    const span = upperArm + forearm - 0.1;
+    const span = upperArmB + forearmLengthB - 0.1;
     // Alternate between the two arms' limits; a few passes satisfy both.
     for (let i = 0; i < 12; i++) {
       const dx = hand.x - Math.cos(p.blade) * grip - shoulderB.x;
@@ -109,9 +124,9 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   let [upperB, forearmB] = [p.shoulderB, p.shoulderB + p.elbowB];
   if (grip !== null) {
     const target = { x: hand.x - Math.cos(p.blade) * grip, y: hand.y - Math.sin(p.blade) * grip };
-    [upperB, forearmB] = reach(shoulderB, target, upperArm, forearm, -1);
+    [upperB, forearmB] = reach(shoulderB, target, upperArmB, forearmLengthB, -1);
   }
-  const elbowB = along(shoulderB, upperB, upperArm);
+  const elbowB = along(shoulderB, upperB, upperArmB);
   // Legs are posed first, then the hips shift while the feet stay where they were put.
   const leg = (offset: number, t: number, k: number) => {
     const from = { x: hip.x + offset * width, y: hip.y };
@@ -127,10 +142,10 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   return {
     hip: shift(hip), neck: shift(onTorso(0, BONES.torso)),
     shoulder: shift(shoulder), elbow: shift(elbow), hand: shift(hand),
-    shoulderB: shift(shoulderB), elbowB: shift(elbowB), handB: shift(along(elbowB, forearmB, forearm)),
+    shoulderB: shift(shoulderB), elbowB: shift(elbowB), handB: shift(along(elbowB, forearmB, forearmLengthB)),
     hipF: front.from, knee: front.knee, ankle: front.ankle,
     hipB: back.from, kneeB: back.knee, ankleB: back.ankle,
-    upperB, forearmB, width, height,
+    upperB, forearmB, width, height, armScale, armScaleB, bladeScale,
   };
 }
 

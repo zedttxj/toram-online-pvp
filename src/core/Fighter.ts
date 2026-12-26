@@ -1,6 +1,6 @@
 import { FLOOR_Y } from '../config';
 import { CLASSES, NO_EQUIPMENT } from '../data/classes';
-import type { Action, DummyConfig, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef, WardDef } from './types';
+import type { Action, DummyConfig, Interrupt, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef, WardDef } from './types';
 import type { TagMods } from '../data/tags';
 
 export interface ChainStep {
@@ -50,11 +50,15 @@ export class Fighter {
   shield: number;
   posture = 0;
   stun = 0;
+  /** Frames of immunity left to each kind of interruption. */
+  immune: Record<Interrupt, number> = { flinch: 0, tumble: 0, stun: 0 };
   armorBroken = 0;
   dodge = 0;
   dodgeCooldown = 0;
   autoCooldown = 0;
   autoSwing = 0;
+  /** Frames until a wound-up auto attack lands. */
+  autoWait = 0;
   guardFlash = 0;
   blocking = false;
   chainOn = true;
@@ -138,6 +142,7 @@ export class Fighter {
     this.mp = Math.min(this.def.mp, this.mp + amount);
   }
   interrupt(): void {
+    if (this.autoWait > 0) this.autoWait = this.autoSwing = 0;
     this.action = null;
     this.queue = [];
     this.blocking = false;

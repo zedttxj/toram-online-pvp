@@ -6,7 +6,7 @@
  * Blade angle: 0 forward, -1.57 up, 1.57 down, 3.14 back.
  */
 import { CLASS_LOOKS } from '../core/appearance';
-import type { AnimState, Target } from './animation';
+import { type AnimState, depth, type Target } from './animation';
 import { type Pose, solve } from './skeleton';
 
 type Keys = Partial<Pose>;
@@ -47,6 +47,7 @@ function play(beats: Beat[], frame: number, ready: Pose): Target {
       const b: Pose = { ...ready, ...keys };
       const pose = { ...a };
       for (const key of Object.keys(pose) as (keyof Pose)[]) pose[key] = a[key] + (b[key] - a[key]) * k;
+      if (cut) Object.assign(pose, depth(a, b, k, pose));
       return { pose, snap: cut ? 0.9 : 0.55, cutting: !!cut };
     }
     from = beat;

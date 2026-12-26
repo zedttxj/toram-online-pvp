@@ -1,13 +1,14 @@
 import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
 import { AMPR, AUTO, KNIFE, KNIFE_COMBAT, KNIFE_FLURRY } from '../data/ampr';
 import { feelFor } from '../data/feel';
+import { IMMUNITY, STUN_FROM } from '../data/interrupts';
 import { skillFx } from '../data/fx';
 import { SKILLS } from '../data/skills';
 import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { type ChainStep, Fighter } from './Fighter';
 import { activeCombo, hotbar, sanitize, skillPool, specialSkill, usableSlots } from './loadout';
-import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
+import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Interrupt, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
 const REACH_Y = 90;
@@ -130,6 +131,11 @@ export class Match {
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
     if (f.stun === 0) this.consumeBuffer(f, foe, input);
+    if (f.autoWait > 0) {
+      // Being hit, or doing anything else, abandons the wind-up.
+      if (f.stun > 0 || f.action || f.dodge > 0 || f.blocking) f.autoWait = f.autoSwing = 0;
+      else if (--f.autoWait === 0) this.autoStrike(f, foe);
+    }
 
     let move = 0;
     const a = f.action;
@@ -158,6 +164,7 @@ export class Match {
 
   private tickTimers(f: Fighter): void {
     if (f.stun > 0) f.stun--;
+    for (const kind of Object.keys(f.immune) as Interrupt[]) if (f.immune[kind] > 0) f.immune[kind]--;
     if (f.armorBroken > 0) f.armorBroken--;
     if (f.dodge > 0) f.dodge--;
     if (f.dodgeCooldown > 0) f.dodgeCooldown--;
@@ -564,7 +571,14 @@ export class Match {
       return;
     }
     f.autoCooldown = AUTO.cooldown;
-    f.autoSwing = sub.autoSwingFrames ?? AUTO_SWING_FRAMES;
+    f.autoSwing = (sub.autoSwingFrames ?? AUTO_SWING_FRAMES) + (f.def.autoWindup ?? 0);
+    if (f.def.autoWindup) f.autoWait = f.def.autoWindup;
+    else this.autoStrike(f, foe);
+  }
+
+  /** The moment an auto attack connects or misses. */
+  private autoStrike(f: Fighter, foe: Fighter): void {
+    const sub = SUBS[f.loadout.sub];
     const src = this.source(f, null, false);
     this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: f.def.autoRange, color: 0xffffff, src, hit: 0 });
     if (!this.inReach(f, foe, f.def.autoRange)) return;
@@ -667,7 +681,7 @@ export class Match {
       this.hitstop = 3;
       if (target.shield <= 0) {
         target.blocking = false;
-        target.stun = 70;
+        if (this.tryInterrupt(target, 'stun')) target.stun = 70;
         this.tag(target, 'SHIELD BREAK', '#ff9a3c');
         this.breakEvent(target, 'shield');
       }
@@ -699,28 +713,44 @@ export class Match {
     const heavy = dealt >= 90;
     const feel = feelFor(atk.src.cls);
     this.hitstop = heavy ? feel.heavyHit : feel.hit;
-    this.events.push({
+    const hit: GameEvent = {
       type: 'hit', x: target.x, y: target.y - 55, amount: dealt, heavy, src: atk.src, target: target.id,
       dir: target.x >= sourceX ? 1 : -1,
-    });
+    };
+    this.events.push(hit);
     if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return 'hit';
     target.posture += atk.posture * (guarded ? 0.5 : 1);
     if (!guarded && !armor && !steady && !(atk.light && target.action)) {
-      target.interrupt();
-      target.stun = Math.max(target.stun, atk.stun);
-      target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;
+      // While immune the hit still hurts, but takes no control away.
+      if (this.tryInterrupt(target, atk.stun >= STUN_FROM ? 'stun' : 'flinch')) {
+        target.interrupt();
+        target.stun = Math.max(target.stun, atk.stun);
+        target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;
+      } else hit.resisted = true;
     }
     if (target.posture >= 100) {
-      target.posture = 0;
-      target.interrupt();
-      target.stun = 75;
-      this.tag(target, 'POSTURE BREAK', '#ffb347');
-      this.breakEvent(target, 'posture');
+      if (this.tryInterrupt(target, 'tumble')) {
+        target.posture = 0;
+        target.interrupt();
+        target.stun = 75;
+        this.tag(target, 'POSTURE BREAK', '#ffb347');
+        this.breakEvent(target, 'posture');
+      } else {
+        // Posture stays full, so the first hit after the immunity ends breaks it.
+        target.posture = 100;
+      }
     }
     return 'hit';
+  }
+
+  /** Grants the interruption if the victim isn't immune to it, and starts the immunity. */
+  private tryInterrupt(f: Fighter, kind: Interrupt): boolean {
+    if (f.immune[kind] > 0) return false;
+    f.immune[kind] = IMMUNITY[kind];
+    return true;
   }
 
   private breakArmor(f: Fighter, frames: number): void {
