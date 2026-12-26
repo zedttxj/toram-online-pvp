@@ -37,6 +37,9 @@ export class ProjectileViews {
       // A Storm Blaze grows with the Wind spent on it.
       const gust = p.def.wind ? 1 + (p.damage / p.def.damage - 1) * 0.5 : 1;
       view.image.setPosition(p.x, p.y).setFlipX(p.vx < 0).setScale(big ? 1.35 : gust).setAngle(spell ? frame * 14 : 0);
+      // Lances fly point first instead of spinning like orbs.
+      if (p.def.id === 'magic_lances') view.image.setAngle(0).setScale(2.4, 0.6);
+      if (p.def.id === 'magic_arrows') view.image.setScale(0.65);
       if (frame - view.trailedAt >= 2) {
         view.trailedAt = frame;
         this.fx.projectileTrail({ id: p.owner, cls, skill: p.def.id, smite: p.smite }, p.x, p.y, p.vx);

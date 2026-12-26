@@ -34,6 +34,20 @@ export class ClassFx {
 
   slash(e: Of<'slash'>): void {
     const swing: Swing = { e, theme: this.theme(e.src), big: this.big(e.src) };
+    if (e.src.skill === 'magic_impact') {
+      // Rings leaving the caster, so the spell reads as coming from them.
+      this.kit.ring(e.x, e.y, swing.theme.edge, e.range / 30, 30, 7);
+      this.kit.ring(e.x, e.y, swing.theme.core, e.range / 45, 30, 3);
+      this.kit.flare(e.x, e.y, swing.theme.core, 1.6);
+    }
+    if (e.src.skill === 'magic_cannon') {
+      // Outer glow and hot core; thin enough to leave both fighters visible.
+      const mid = e.x + e.facing * (e.range / 2 + 40);
+      this.kit.streak(mid, e.y - 4, e.facing, swing.theme.edge, e.range / 62, 6, 0, 240);
+      this.kit.streak(mid, e.y - 4, e.facing, swing.theme.core, e.range / 66, 2.2, 0, 200);
+      this.kit.flare(e.x + e.facing * 46, e.y - 4, swing.theme.core, 1.8);
+      this.kit.ring(e.x + e.facing * 46, e.y - 4, swing.theme.edge, 2.2, 20, 4);
+    }
     this.swings[this.style(e.src)](swing);
   }
 

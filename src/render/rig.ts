@@ -132,6 +132,11 @@ export function buildRig(
     const joints = solve(pose, look, free ? null : grip, cls === 'twohand');
     for (const place of placers) place(joints, pose);
     if (offhand) sheathe(pose.stow > 0.5, joints.neck);
+    // A Mage's staff can leave the hand and hang in the air.
+    if (cls === 'mage' && pose.float > 0) {
+      const at = { x: joints.neck.x + 34, y: joints.neck.y - 26 + Math.sin(frame / 9) * 4 };
+      weapon.setPosition(weapon.x + (at.x - weapon.x) * pose.float, weapon.y + (at.y - weapon.y) * pose.float);
+    }
     if (hilt) {
       hilt.setVisible(pose.stow > 0.5);
       weapon.setVisible(pose.stow <= 0.5);

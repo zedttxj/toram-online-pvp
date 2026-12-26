@@ -37,6 +37,8 @@ export interface Pose {
   lift: number;
   /** 0 weapons in hand, 1 sheathed on the back. */
   stow: number;
+  /** 0 held in the hand, 1 hovering on its own in front of the caster. */
+  float: number;
   /** 0 sub-weapon at rest on the body, 1 drawn into the hands. */
   draw: number;
 }

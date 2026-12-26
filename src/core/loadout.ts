@@ -69,7 +69,8 @@ export function resetHotbar(loadout: Loadout): Loadout {
 
 export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
   const u = CLASSES[cls].skillU;
-  const special = specialSkill(cls, sub);
+  // A default combo shouldn't fire a half-charged Magic Cannon by itself.
+  const special = cls === 'mage' ? 'magic_lances' : specialSkill(cls, sub);
   const subSkill = SUBS[sub].skill;
   const fallback = cls === 'katana' ? 'tenryu' : 'shadow_step';
   return [

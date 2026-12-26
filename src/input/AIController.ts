@@ -49,7 +49,8 @@ export class AIController implements Controller {
       // Hotbar skills that attack, or that open an enabled combo.
       const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
-        id && (id !== 'garyou' || me.stacks >= 3) && (SKILLS[id].damage > 0 || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
+        id && (id !== 'garyou' || me.stacks >= 3) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
+          && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && !me.barrier) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;

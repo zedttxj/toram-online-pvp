@@ -81,8 +81,14 @@ export const SKILL_FX: Record<string, SkillFx> = {
   crescent: { style: 'sweep' },
   lance: { style: 'lance', theme: t(0x22e0c0, 0xffffff), heavy: true, lunge: true },
 
-  arc_bolt: { style: 'cast' },
-  nova: { style: 'cast', theme: t(0x4fc8ff, 0xffffff), heavy: true },
+  magic_arrows: { style: 'cast' },
+  magic_lances: { style: 'cast', theme: t(0x6f8cff, 0xffffff), heavy: true },
+  magic_impact: { style: 'cast', theme: t(0xd98cff, 0xffffff) },
+  magic_storm: { style: 'cast', theme: t(0x6fe8d0, 0xeafffb), heavy: true },
+  magic_cannon: { style: 'cast', theme: t(0xffa63a, 0xfff4d0), heavy: true },
+  cannon_charge: { style: 'cast', theme: t(0xffa63a, 0xfff4d0) },
+  enchanted_barrier: { theme: t(0x7fd4ff, 0xffffff) },
+  maximizer: { theme: t(0x4a93ff, 0xd6ecff) },
 
   pierce_shot: { style: 'bow', theme: t(0x7fe8ff, 0xffffff) },
   volley: { style: 'bow' },
