@@ -95,16 +95,19 @@ export class Hud {
   private drawCombo(f: Fighter, i: number): void {
     const chain = f.action?.chain ?? null;
     const combo = chain?.combo ?? [];
+    // Long chains scroll, keeping the live skill in view.
+    const first = Math.max(0, Math.min((chain?.step ?? 0) - 1, combo.length - 3));
     for (let slot = 0; slot < 3; slot++) {
-      const entry = combo[slot];
+      const index = first + slot;
+      const entry = combo[index];
       const chip = this.chips[i][slot];
       chip.setText('');
       if (!entry) continue;
-      const active = chain?.step === slot;
-      const off = !f.chainOn && slot > 0;
+      const active = chain?.step === index;
+      const off = !f.chainOn && index > 0;
       bevel(this.g, this.chipX(i, slot), 130, CHIP_W, 36, active ? 0x6a4a1e : 0x141226, off ? 0.4 : 0.85, GOLD, active ? 1 : 0.35, 8);
-      const tag = slot > 0 && entry.tag !== 'none' ? TAGS[entry.tag] : null;
-      chip.setText(`${SKILLS[entry.skill].name.replace('Poison Death Reception', 'Poison Reception')}\n${tag?.label ?? (slot === 0 ? 'opener' : '-')}`)
+      const tag = index > 0 && entry.tag !== 'none' ? TAGS[entry.tag] : null;
+      chip.setText(`${SKILLS[entry.skill].name.replace('Poison Death Reception', 'Poison Reception')}\n${index + 1}/${combo.length} ${tag?.label ?? (index === 0 ? 'opener' : '')}`)
         .setAlign('center').setColor(tag?.color ?? '#eee8ff').setAlpha(off ? 0.4 : 1);
     }
   }

@@ -122,7 +122,7 @@ export class FighterView {
     const theme = themeFor(f.def.id, f.id, a?.def.id ?? null);
     const fx = skillFx(a?.def.id ?? null);
     const windup = !!a && a.def.damage > 0 && a.frame < a.def.startup;
-    const heavy = !!a && (!!fx.heavy || a.mods.punishFrames > 0);
+    const heavy = !!a && (!!fx.heavy || a.mods.smite);
 
     const charge = windup ? 2 + (a!.frame / a!.def.startup) * (heavy ? 8 : 4) : 0;
     const idle = CLASS_FX[f.def.id].idleGlow;
@@ -352,7 +352,7 @@ export class FighterView {
     if (f.deflecting) g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, -58, 64);
     if (f.blocking) g.fillStyle(0x6fb7ff, 0.3).fillEllipse(32, -58, 26, 120);
     if (f.guardFlash > 0) g.lineStyle(3, 0x9dffb4, f.guardFlash / 12).strokeCircle(0, -58, 58);
-    if (f.action?.mods.invincible) g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
+    if (f.grace > 0) g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
     if (f.aura.frames > 0) g.lineStyle(3, 0xffd23f, 0.55 + Math.sin(frame / 6) * 0.25).strokeEllipse(0, -56, 74, 128);
     if (f.buffs.speedFrames > 0) g.fillStyle(0x66ffcc, 0.35).fillEllipse(0, 0, 70, 14);
     if (f.buffs.mpFrames > 0) g.lineStyle(2, 0x4aa8ff, 0.5 + Math.sin(frame / 8) * 0.3).strokeCircle(0, -112, 9);

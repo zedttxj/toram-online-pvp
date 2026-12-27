@@ -5,6 +5,7 @@ import type { Loadout } from '../core/types';
 import { CLASSES, CLASS_IDS } from '../data/classes';
 import { SKILLS } from '../data/skills';
 import { SUBS, SUB_IDS } from '../data/subweapons';
+import { cpCost } from '../core/combo';
 import { TAGS } from '../data/tags';
 import { buildRig } from '../render/rig';
 import { lightRig } from '../render/lighting/LitRig';
@@ -116,8 +117,9 @@ export class LoadoutScene extends Phaser.Scene {
       const x = 264 + (c % 2) * 496;
       const y = 522 + Math.floor(c / 2) * 54;
       const text = combo
-        ? `${openerBlocked(combo) ? "BLOCKED (can't open)" : combo.enabled ? 'ON' : 'OFF'}: ` + combo.slots.map((slot, i) =>
+        ? `${openerBlocked(combo) ? "BLOCKED (can't open)" : combo.enabled ? 'ON' : 'OFF'} ${cpCost(combo.slots)}CP: ` + combo.slots.slice(0, 3).map((slot, i) =>
           SKILLS[slot.skill].name + (i > 0 && slot.tag !== 'none' ? ` [${TAGS[slot.tag].label}]` : '')).join(' → ')
+          + (combo.slots.length > 3 ? ` +${combo.slots.length - 3} more` : '')
         : 'empty';
       button(this, this.ui, x, y, 484, 48, text, () => this.openCombos(), { fontSize: 13, selected: !!combo && combo.enabled && !openerBlocked(combo) });
     }
