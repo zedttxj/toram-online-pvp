@@ -1,9 +1,12 @@
+import { AI_COMBOS } from '../data/aiCombos';
 import { KNIFE_COMBAT } from '../data/ampr';
 import { CLASSES } from '../data/classes';
 import { COMPATIBLE_SUBS } from '../data/compatibility';
 import { SKILLS, SUPPORT_SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
-import type { ClassId, Combo, ComboConfig, Loadout, SubId } from './types';
+import { TAGS } from '../data/tags';
+import { cpCost, MAX_CP, withinBudget } from './combo';
+import type { ClassId, Combo, ComboConfig, Loadout, SubId, TagId } from './types';
 
 export const HOTBAR_SIZE = 10;
 export const MAX_COMBOS = 6;
@@ -51,9 +54,30 @@ function defaultHotbar(loadout: Loadout): string[] {
 }
 
 /** The AI enters Knife Combat without a slot, so it keeps all ten slots for skills. */
-export const aiLoadout = (loadout: Loadout): Loadout => ({
-  ...loadout, hotbars: { [kitKey(loadout)]: hotbarChoices(loadout).slice(0, HOTBAR_SIZE) },
-});
+export function aiLoadout(loadout: Loadout): Loadout {
+  const combos = aiCombos(loadout.cls, loadout.sub);
+  // Openers go on the bar first, so every combo can be started.
+  const bar = [...new Set([...combos.map(openerOf), ...hotbarChoices(loadout)])].slice(0, HOTBAR_SIZE);
+  return { ...loadout, combos, hotbars: { [kitKey(loadout)]: bar } };
+}
+
+/** The AI presets this kit can actually run, under the same rules as a player's. */
+export function aiCombos(cls: ClassId, sub: SubId): ComboConfig[] {
+  const pool = skillPool(cls, sub);
+  const taken = new Set<string>();
+  const combos: ComboConfig[] = [];
+  for (const preset of AI_COMBOS[cls]) {
+    const slots = preset.slots
+      .map((entry) => entry.split(':'))
+      .map(([skill, tag]) => ({ skill: skill === 'SUB' ? SUBS[sub].skill ?? '' : skill, tag: (tag ?? 'none') as TagId }))
+      .filter((slot) => pool.includes(slot.skill));
+    if (!slots.length || !canOpenCombo(slots[0].skill) || taken.has(slots[0].skill)) continue;
+    taken.add(slots[0].skill);
+    slots[0].tag = 'none';
+    combos.push({ id: combos.length + 1, enabled: true, role: preset.role, slots: withinBudget(slots) });
+  }
+  return combos.slice(0, MAX_COMBOS);
+}
 
 /** The combat hotbar: the player's layout for this kit, or the default one. */
 export function hotbar(loadout: Loadout): (string | null)[] {
@@ -92,7 +116,7 @@ export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
       enabled: true,
       slots: [{ skill: u, tag: 'none' }, { skill: special, tag: 'consecutive' }, { skill: subSkill ?? u, tag: 'smite' }],
     },
-    { id: 2, enabled: true, slots: [{ skill: subSkill ?? fallback, tag: 'none' }, { skill: u, tag: 'blood' }] },
+    { id: 2, enabled: true, slots: [{ skill: subSkill ?? fallback, tag: 'none' }, { skill: u, tag: 'bloodsucker' }] },
   ];
 }
 
@@ -138,7 +162,7 @@ export function setComboEnabled(loadout: Loadout, id: number, enabled: boolean):
  */
 export function setComboSlots(loadout: Loadout, id: number, slots: Combo): Loadout {
   const target = loadout.combos.find((c) => c.id === id);
-  if (!target || !slots.length) return loadout;
+  if (!target || !slots.length || cpCost(slots) > MAX_CP) return loadout;
   // A prohibited opener can't be chosen. One saved earlier may stay while follow-ups are edited.
   if (slots[0].skill !== openerOf(target) && !canOpenCombo(slots[0].skill)) return loadout;
   const taken = loadout.combos.some((c) => c.id !== id && c.enabled && openerOf(c) === slots[0].skill);
@@ -168,10 +192,10 @@ export function sanitize(input: Loadout): Loadout {
     .map((c) => ({
       id: c.id,
       enabled: c.enabled,
-      slots: c.slots
+      slots: withinBudget(c.slots
         .filter((slot) => slot.skill in SKILLS)
-        .slice(0, 3)
-        .map((slot, i) => ({ skill: slot.skill, tag: i === 0 ? ('none' as const) : slot.tag })),
+        .map((slot, i) => ({ skill: slot.skill, tag: i > 0 && slot.tag in TAGS ? slot.tag : ('none' as const) }))),
+      ...(c.role ? { role: c.role } : {}),
     }));
   // One enabled combo per opener: the lowest id keeps it.
   const owned = new Set<string>();

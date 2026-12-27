@@ -1,17 +1,34 @@
 import { FLOOR_Y } from '../config';
 import { CLASSES, NO_EQUIPMENT } from '../data/classes';
 import type { Action, DummyConfig, Interrupt, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef, WardDef } from './types';
-import type { TagMods } from '../data/tags';
+import type { ComboRun } from './combo';
+
+/** What the combo's tags do to one skill. */
+export interface Mods {
+  damage: number;
+  lifesteal: number;
+  /** A Smite-boosted skill, for heavier effects. */
+  smite: boolean;
+  swift: boolean;
+  /** Mind's Eye: Auto-Guard can't reduce it. */
+  sureHit: boolean;
+  tough: boolean;
+  /** Invincibility granted once the skill completes. */
+  graceAfter: boolean;
+}
 
 export interface ChainStep {
   /** The slots being played. */
   combo: Combo;
   step: number;
+  run: ComboRun;
 }
 
 export interface ActiveSkill {
   def: SkillDef;
-  mods: TagMods;
+  mods: Mods;
+  /** Fraction of an extra frame owed by Swift. */
+  swiftDebt: number;
   frame: number;
   hitsDone: number;
   /** Every melee hit of this use: frame after startup and damage. */
@@ -29,7 +46,6 @@ export interface ActiveSkill {
   dash?: { from: number; to: number };
   connected: boolean;
   blocked: boolean;
-  punished: boolean;
   /** Which combo slot is playing, for the HUD. Null for single skills. */
   chain: ChainStep | null;
   /** Wind stacks spent on this cast. */
@@ -74,6 +90,12 @@ export class Fighter {
   arcaneBonus = 0;
   action: ActiveSkill | null = null;
   queue: { slot: ComboSlot; index: number; combo: Combo }[] = [];
+  /** Tag state of the combo being played. */
+  run: ComboRun | null = null;
+  /** Frames of invincibility left from an Invincible tag. */
+  grace = 0;
+  /** Frames left of Bloodsucker's Spirit. */
+  spirit = 0;
   buffer: { action: Exclude<Action, 'toggleChain' | 'toggleAuto'>; ttl: number } | null = null;
   buffs: { speed: number; speedFrames: number; mpOnHit: number; mpFrames: number } = {
     speed: 1, speedFrames: 0, mpOnHit: 0, mpFrames: 0,
@@ -135,7 +157,7 @@ export class Fighter {
     const a = this.action;
     const skill = a?.def.invulnerableFrom !== undefined && a.frame >= a.def.invulnerableFrom
       && a.frame < (a.def.invulnerableUntil ?? Infinity);
-    return dodging || skill || (a?.mods.invincible ?? false);
+    return dodging || skill || this.grace > 0;
   }
   get moveSpeed(): number {
     return this.def.speed * this.def.motionSpeedMultiplier * this.equipment.motionSpeedMultiplier * this.buffs.speed;

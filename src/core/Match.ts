@@ -6,11 +6,14 @@ import { skillFx } from '../data/fx';
 import { SKILLS } from '../data/skills';
 import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
-import { type ActiveSkill, type ChainStep, Fighter } from './Fighter';
+import { comboStep, MP_UNIT, newRun } from './combo';
+import { type ActiveSkill, type ChainStep, Fighter, type Mods } from './Fighter';
 import { activeCombo, hotbar, sanitize, skillPool, specialSkill, usableSlots } from './loadout';
 import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Interrupt, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
+/** Swift can't speed up dashes, blinks, parries or a charge. */
+const canSwift = (d: SkillDef): boolean => !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge;
 const REACH_Y = 90;
 export const MAX_STACKS = 5;
 export const DIVINE_STACKS = 4;
@@ -29,7 +32,7 @@ export interface Projectile {
   proj: ProjectileDef;
   damage: number;
   lifesteal: number;
-  punishFrames: number;
+  sureHit: boolean;
   hit: boolean;
   smite: boolean;
   /** Distance left before it fades; unset flies to the wall. */
@@ -163,7 +166,18 @@ export class Match {
     if (f.y >= FLOOR_Y) f.vy = 0;
     f.x = Math.max(WALL_L, Math.min(WALL_R, f.x));
 
-    if (f.action) this.updateAction(f, foe);
+    if (f.action) {
+      const a = f.action;
+      this.updateAction(f, foe);
+      // Swift: every other frame plays twice. A spell's cast time is not motion.
+      if (a.mods.swift && f.action === a && (!a.def.spell || a.frame > a.def.startup)) {
+        a.swiftDebt += 0.5;
+        if (a.swiftDebt >= 1) {
+          a.swiftDebt--;
+          this.updateAction(f, foe);
+        }
+      }
+    }
     else if (AUTO.automatic && f.autoOn && !f.dummy && f.stun === 0 && f.dodge === 0 && !f.blocking && move === 0 && this.inReach(f, foe, f.def.autoRange)) {
       this.autoAttack(f, foe);
     }
@@ -171,6 +185,8 @@ export class Match {
 
   private tickTimers(f: Fighter): void {
     if (f.stun > 0) f.stun--;
+    if (f.grace > 0) f.grace--;
+    if (f.spirit > 0) f.spirit--;
     for (const kind of Object.keys(f.immune) as Interrupt[]) if (f.immune[kind] > 0) f.immune[kind]--;
     if (f.armorBroken > 0) f.armorBroken--;
     if (f.dodge > 0) f.dodge--;
@@ -298,13 +314,15 @@ export class Match {
     }
     const slots = usableSlots(f.loadout, combo);
     // Chain OFF: only the opener is performed.
-    f.queue = (f.chainOn ? slots : slots.slice(0, 1)).map((slot, index) => ({ slot, index, combo: slots }));
+    f.queue = (f.chainOn ? slots : slots.slice(0, 1)).map((slot, index, list) => ({ slot, index, combo: list }));
+    f.run = newRun();
     this.startNext(f);
   }
 
   private startNext(f: Fighter): void {
     const next = f.queue.shift();
-    if (next && !this.startSkill(f, next.slot, next.index, { combo: next.combo, step: next.index })) f.queue = [];
+    const run = f.run ?? newRun();
+    if (next && !this.startSkill(f, next.slot, next.index, { combo: next.combo, step: next.index, run })) f.queue = [];
   }
 
   private startSkill(f: Fighter, slot: ComboSlot, index: number, chain: ChainStep | null = null): boolean {
@@ -312,19 +330,53 @@ export class Match {
     // Magic Cannon fires only once something is stored; before that it starts storing.
     const def = SKILLS[slot.skill === 'magic_cannon' && f.charge === null ? 'cannon_charge' : slot.skill];
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
-    // A copy: untagged skills share one object, and buffs change it below.
-    const mods = { ...tag.mods(index) };
-    const recast = def.id === 'tenryu' && f.ransei.frames > 0;
-    const full = def.freeRepeat && f.freeRepeat === def.id ? 0 : Math.round((recast ? 10 : def.mp) * mods.mp);
-    const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
-    const cost = discounted ? Math.round(full / 2) : full;
-    if (f.mp < cost) {
-      this.tag(f, 'NO MP', '#8899aa');
+    // Mind's Eye gives up the combo rather than waste a skill on an immune foe.
+    if (tag.id === 'mindseye' && this.resists(foe, def)) {
+      this.tag(f, 'RESISTED', '#c9a2ff');
       return false;
     }
+    const recast = def.id === 'tenryu' && f.ransei.frames > 0;
+    const full = def.freeRepeat && f.freeRepeat === def.id ? 0 : (recast ? 10 : def.mp);
+    const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
+    const base = discounted ? Math.round(full / 2) : full;
+    // Skills a combo adds by itself (counters, follow-ups) start at place 0 and carry no tag.
+    const step = chain ? comboStep(chain.run, tag.id, index, chain.combo.length, base) : null;
+    const cost = step ? Math.round(step.cost) : base;
+    let hpCost = 0;
+    if (f.mp < cost) {
+      if (tag.id === 'tenacity') hpCost = Math.ceil((cost - f.mp) / MP_UNIT) * Math.round(f.def.hp * 0.1);
+      if (!hpCost || f.hp <= hpCost) {
+        this.tag(f, 'NO MP', '#8899aa');
+        return false;
+      }
+    }
     // Arcane Strike takes everything, unless a tag makes it free.
-    const spent = def.spendsAll && cost > 0 ? f.mp : cost;
+    const spent = def.spendsAll && cost > 0 ? f.mp : Math.min(cost, f.mp);
     f.mp -= spent;
+    f.hp -= hpCost;
+    const place = index + 1;
+    const run = step?.run;
+    const mods: Mods = {
+      damage: step?.damage ?? 1, lifesteal: 0, smite: !!run && run.smitePenalty, swift: tag.id === 'swift' && canSwift(def),
+      sureHit: tag.id === 'mindseye', tough: tag.id === 'tough' || !!run?.toughNext, graceAfter: false,
+    };
+    if (run) {
+      // Tough carries to the next skill, unless that one is Tough itself.
+      run.toughNext = tag.id === 'tough' && !run.toughNext;
+      if (tag.id === 'invincible' && !run.invincibleUsed) {
+        run.invincibleUsed = true;
+        mods.graceAfter = this.random() < 0.1 * place;
+      }
+      chain!.run = f.run = run;
+    }
+    if (tag.id === 'bloodsucker') {
+      mods.lifesteal = (place - 1) / 100;
+      if (f.spirit > 0) {
+        f.hp = Math.max(1, f.hp - Math.round((f.def.hp * Math.max(0, 10 - place)) / 100));
+        mods.damage *= 1 + (10 + place) / 100;
+      }
+      f.spirit = 600;
+    }
     if (discounted) f.halfMp = false;
     if (def.spell && !def.startsCharge && f.charge !== null && def.id !== 'magic_cannon') {
       f.charge = Math.min(MAX_CHARGE, f.charge + CAST_CHARGE);
@@ -351,11 +403,11 @@ export class Match {
     const charge = def.id === 'magic_cannon' ? (f.charge ?? 0) : 0;
     const ahead = Math.max(0, Math.min(def.area?.reach ?? 0, (foe.x - f.x) * f.facing));
     const areaX = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
-    f.action = { def, mods, plan, next: null, castGap: Math.abs(foe.x - f.x), charge, areaX, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, punished: false, chain, wind, moon };
+    f.action = { def, mods, plan, next: null, castGap: Math.abs(foe.x - f.x), charge, areaX, frame: 0, hitsDone: 0, shotsFired: 0, parried: false, follow: false, connected: false, blocked: false, swiftDebt: 0, chain, wind, moon };
     if (tag.id !== 'none') this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll) this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, '#7de0ff');
     const feel = feelFor(f.def.id);
-    if (tag.id === 'smite' || skillFx(def.id).heavy) this.hitstop = Math.max(this.hitstop, feel.windup);
+    if (mods.smite || skillFx(def.id).heavy) this.hitstop = Math.max(this.hitstop, feel.windup);
     if (tag.id === 'smite') {
       this.events.push({ type: 'flash' }, { type: 'shake', power: 0.006 });
     }
@@ -465,14 +517,14 @@ export class Match {
           a.shotsFired++;
           this.events.push({
             type: 'cast', x: f.x + f.facing * 46, y: f.y - 60, dir: f.facing,
-            src: this.source(f, d.id, a.mods.punishFrames > 0),
+            src: this.source(f, d.id, a.mods.smite),
           });
           this.spawnMoon(f, a);
           this.projectiles.push({
             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
             def: d, proj: d.projectile,
             travel: d.wind ? d.wind.travel + a.wind * d.wind.travelPerStack : d.projectile.travel,
-            damage: (d.damage + a.wind * (d.wind?.damagePerStack ?? 0)) * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
+            damage: (d.damage + a.wind * (d.wind?.damagePerStack ?? 0)) * a.mods.damage, lifesteal: a.mods.lifesteal, sureHit: a.mods.sureHit, hit: false, smite: a.mods.smite,
           });
         }
       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
@@ -483,7 +535,7 @@ export class Match {
         // The charge is kept if the cast is broken before the beam leaves.
         if (d.id === 'magic_cannon') f.charge = null;
         if (d.halvesNextMp) f.halfMp = true;
-        const src = this.source(f, d.id, a.mods.punishFrames > 0);
+        const src = this.source(f, d.id, a.mods.smite);
         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
         const flurry = d.id === KNIFE_FLURRY;
         const near = Math.abs(foe.y - f.y) < REACH_Y;
@@ -494,7 +546,7 @@ export class Match {
           const outcome = this.resolve(f, foe, {
             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, 
             knockback: d.knockbackOnLast && a.hitsDone < a.plan.length ? 0 : d.knockback,
-            pierce: a.charge > 100 || (d.sureHitFrom !== undefined && a.castGap >= d.sureHitFrom), breaksBlock: a.charge > 100,
+            pierce: a.mods.sureHit || a.charge > 100 || (d.sureHitFrom !== undefined && a.castGap >= d.sureHitFrom), breaksBlock: a.charge > 100,
             armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
             // Like other auto attacks, a flurry never interrupts a skill.
             light: flurry,
@@ -542,12 +594,9 @@ export class Match {
     }
     const end = d.startup + d.active + d.recovery;
     if (a.frame >= end) {
-      const isAttack = d.damage > 0 && !d.projectile;
-      if (!a.punished && a.mods.punishFrames && (a.blocked || (isAttack && !a.connected))) {
-        a.punished = true;
-        f.stun = a.mods.punishFrames;
-        f.interrupt();
-        return;
+      if (a.mods.graceAfter) {
+        f.grace = 120;
+        this.tag(f, 'INVINCIBLE', '#fff3a0');
       }
       f.action = null;
       this.startNext(f);
@@ -752,7 +801,7 @@ export class Match {
     }
 
     const armor = target.superArmor;
-    let damage = incoming * (1 - armor);
+    let damage = incoming * (1 - armor) * (target.action?.mods.tough ? 0.7 : 1);
     let guarded = false;
     const guard = target.def.autoGuard;
     if (guard && !target.dummy && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
@@ -809,7 +858,10 @@ export class Match {
     return 'hit';
   }
 
-  /** Grants the interruption if the victim isn't immune to it, and starts the immunity. */
+  private resists(foe: Fighter, def: SkillDef): boolean {
+    return def.damage > 0 && foe.immune[def.stun >= STUN_FROM ? 'stun' : 'flinch'] > 0;
+  }
+
   private tryInterrupt(f: Fighter, kind: Interrupt): boolean {
     if (f.immune[kind] > 0) return false;
     f.immune[kind] = IMMUNITY[kind];
@@ -849,14 +901,13 @@ export class Match {
       p.x += p.vx;
       if (p.travel !== undefined) p.travel -= Math.abs(p.vx);
       if (p.x < 0 || p.x > WALL_R + 60 || (p.travel !== undefined && p.travel < 0)) {
-        if (!p.hit) this.punish(p);
         return false;
       }
       const target = this.fighters[1 - p.owner];
       if (p.hit || Math.abs(p.x - target.x) > 30 || Math.abs(p.y - (target.y - 55)) > 60) return true;
       const outcome = this.resolve(this.fighters[p.owner], target, {
         damage: p.damage, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
-        pierce: p.proj.pierce, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
+        pierce: p.proj.pierce || p.sureHit, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
         src: this.source(this.fighters[p.owner], p.def.id, p.smite),
       }, p.x - p.vx * 3);
       if (outcome === 'miss') return true;
@@ -865,20 +916,11 @@ export class Match {
         p.vx = -p.vx;
         return true;
       }
-      if (outcome === 'block') this.punish(p);
       p.hit = true;
       return p.proj.pierce && outcome === 'hit';
     });
   }
 
-  /** Smite endlag for a blocked or whiffed projectile. */
-  private punish(p: Projectile): void {
-    const owner = this.fighters[p.owner];
-    if (!p.punishFrames || owner.invulnerable) return;
-    owner.interrupt();
-    owner.stun = Math.max(owner.stun, p.punishFrames);
-    p.punishFrames = 0;
-  }
 
   private checkEnd(): void {
     // Practice never ends. The clock still cycles, as it decides who acts first.

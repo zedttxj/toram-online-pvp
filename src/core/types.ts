@@ -1,6 +1,9 @@
 export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman';
 export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'none';
-export type TagId = 'none' | 'save' | 'consecutive' | 'smite' | 'blood' | 'invincible';
+export type TagId =
+  | 'none' | 'consecutive' | 'save' | 'smite' | 'swift' | 'mindseye' | 'tenacity' | 'invincible' | 'tough' | 'bloodsucker';
+/** What the AI keeps a combo for. */
+export type ComboRole = 'damage' | 'gapClose' | 'punish' | 'resource' | 'defense';
 /** A press of hotbar slot 0-9. */
 export type SlotAction = `slot${number}`;
 export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | 'toggleAuto' | 'auto' | SlotAction;
@@ -237,6 +240,8 @@ export interface ComboConfig {
   enabled: boolean;
   /** slots[0] is the opener: using that skill runs the combo. */
   slots: Combo;
+  /** Set on AI combos only. */
+  role?: ComboRole;
 }
 export interface Loadout {
   cls: ClassId;

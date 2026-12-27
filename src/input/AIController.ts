@@ -1,7 +1,7 @@
 import { activeCombo, hotbar } from '../core/loadout';
 import { DIVINE_STACKS, type Match } from '../core/Match';
 import { SKILLS } from '../data/skills';
-import type { Action, InputFrame } from '../core/types';
+import type { Action, ComboRole, InputFrame } from '../core/types';
 import type { Controller } from './Controller';
 
 export class AIController implements Controller {
@@ -38,6 +38,14 @@ export class AIController implements Controller {
     const threatened = (!!foe.action && foe.action.def.damage > 0 && dist < 220) || match.projectiles.some((p) => p.owner !== self);
     const roll = this.rng();
 
+    // Start the combo made for this moment, when its opener can be used.
+    const combo = !me.action && me.stun === 0 ? this.pickCombo(match, self, dist, threatened) : null;
+    if (combo) {
+      press(combo);
+      this.plan = plan;
+      return plan;
+    }
+
     if (me.loadout.sub === 'daggers' && !me.knife && me.mp < me.def.mp * 0.45) press('sub');
 
     if (threatened && roll < 0.5) {
@@ -60,6 +68,28 @@ export class AIController implements Controller {
     }
     this.plan = plan;
     return plan;
+  }
+
+  private pickCombo(match: Match, self: 0 | 1, dist: number, threatened: boolean): Action | null {
+    const me = match.fighters[self];
+    const foe = match.fighters[1 - self];
+    const combos = me.loadout.combos.filter((c) => c.enabled && c.role);
+    if (!combos.length || !me.chainOn) return null;
+    const role: ComboRole = foe.stun > 0 ? 'punish' : threatened ? 'defense'
+      : dist > me.def.autoRange * 1.6 ? 'gapClose' : me.mp < me.def.mp * 0.35 ? 'resource' : 'damage';
+    // A chain can't be dodged out of, so start one mostly on an opening: a foe
+    // stunned or recovering. Now and then it takes the risk anyway.
+    const open = foe.stun > 12 || (!!foe.action && foe.action.frame >= foe.action.def.startup + foe.action.def.active);
+    if (!open && this.rng() > 0.2) return null;
+    const bar = hotbar(me.loadout);
+    for (const c of combos) {
+      const def = SKILLS[c.slots[0].skill];
+      const slot = bar.indexOf(def.id);
+      if (c.role !== role || slot < 0 || me.mp < def.mp) continue;
+      const reaches = def.damage === 0 || !!def.projectile || role === 'gapClose' || dist <= def.range;
+      if (reaches) return `slot${slot}`;
+    }
+    return null;
   }
 
   destroy(): void {}
