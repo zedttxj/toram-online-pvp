@@ -33,7 +33,7 @@ The new defaults are untested for balance. Replacing the Mage's kit will change 
 - Impact: hits both sides; the next skill costs half MP; used again before that, it does half damage.
 - Barrier: fixed where cast. Soaks all of a projectile, half of a melee hit. Inside it, casting is not flinched. Recasting moves it without repairing. MP from Maximizer and auto attacks repairs it.
 - Default combos use Lances as the second skill, so no combo fires a weak Cannon by accident.
-- With Knuckles or Arrows there are 11 choices for 10 hotbar slots, so Focus Stance is off the default bar. It can be assigned on the loadout screen.
+- With Knuckles or Arrows there are 11 choices for 10 hotbar slots, so Focus Stance is off the default bar. It can be assigned under Skills → Hotbar.
 
 ## Left out
 | Skill | Reason |

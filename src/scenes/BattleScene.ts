@@ -97,7 +97,7 @@ export class BattleScene extends Phaser.Scene {
       this.ending = true;
       const [a, b] = m.fighters;
       recordResult({ winner: m.winner, damage: [a.damageDealt, b.damageDealt], deflects: [a.deflects, b.deflects] });
-      this.time.delayedCall(1200, () => this.scene.start('Result'));
+      this.time.delayedCall(1200, () => this.scene.start('Menu', { screen: 'result' }));
     }
   }
 

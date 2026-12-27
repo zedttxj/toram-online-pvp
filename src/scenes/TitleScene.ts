@@ -35,7 +35,7 @@ export class TitleScene extends Phaser.Scene {
       .setOrigin(0.5).setDepth(57);
     this.tweens.add({ targets: hint, alpha: 0.45, duration: 700, yoyo: true, repeat: -1 });
 
-    const go = () => this.scene.start('Loadout');
+    const go = () => this.scene.start('Menu');
     this.input.once('pointerdown', go);
     this.input.keyboard!.once('keydown-ENTER', go);
     this.input.keyboard!.once('keydown-SPACE', go);

@@ -20,12 +20,12 @@ const FOLDERS = {
   dualsword: ['twin_blades', 'spinning_slash', 'aerial_cut', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'lunar_retreat', 'storm_reaper', 'saber_aura'],
   mage: ['magic_arrows', 'magic_lances', 'magic_impact', 'magic_storm', 'enchanted_barrier', 'maximizer', 'magic_cannon', 'cannon_charge'],
 };
-const ASSETS: Record<string, string> = Object.fromEntries(
+export const ICON_FILES: Record<string, string> = Object.fromEntries(
   Object.entries(FOLDERS).flatMap(([folder, ids]) => ids.map((id) => [id, `assets/icons/${folder}/${id}.png`])),
 );
 
 export function loadSkillIcons(scene: Phaser.Scene): void {
-  for (const [id, path] of Object.entries(ASSETS)) scene.load.image(`icon-${id}`, path);
+  for (const [id, path] of Object.entries(ICON_FILES)) scene.load.image(`icon-${id}`, path);
 }
 
 /** Adds the skill's image, or the code-drawn icon if it has none or the file failed to load. */

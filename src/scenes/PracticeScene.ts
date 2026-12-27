@@ -24,7 +24,7 @@ export class PracticeScene extends BattleScene {
   create(): void {
     super.create();
     this.numbers = 0;
-    // The "AI opponent" picked on the loadout screen is what the dummy looks like.
+    // The "AI opponent" picked on the Battle screen is what the dummy looks like.
     const ui = this.add.container(0, 0).setDepth(62);
     button(this, ui, WIDTH / 2, 94, 116, 34, 'Reset (Bksp)', () => this.reset(), { fontSize: 13 });
     button(this, ui, WIDTH / 2, 134, 116, 34, 'Exit (Esc)', () => this.leave(), { fontSize: 13 });
@@ -71,6 +71,6 @@ export class PracticeScene extends BattleScene {
   }
 
   private leave(): void {
-    this.scene.start('Loadout');
+    this.scene.start('Menu');
   }
 }
