@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test:combo": "esbuild scripts/combo-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/combo-test.cjs && node node_modules/.tmp/combo-test.cjs"
   },
   "dependencies": {
     "phaser": "4.3.0"

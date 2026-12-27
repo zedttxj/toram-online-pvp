@@ -9,7 +9,8 @@ Rules: `src/core/combo.ts`. Tags: `src/data/tags.ts`. AI presets: `src/data/aiCo
 - The official game guide (information_id=6891) gives no numbers. The potum.id guide could not be opened.
 
 ## Budget and setup
-- 6 presets, 20 CP each. A skill costs 1 CP, a tag costs 1 CP [S2]. The opener costs 1 CP and takes no tag. So at most 20 skills, or 10 with 9 tags (19 CP).
+- **Each skill at most once per combo**, whatever the tag. Another preset may use it again. The editor offers only unused skills, edits with a repeat are refused, saved data keeps the first use, and combat skips repeats. So a chain is also limited by how many skills the kit has.
+- 6 configurable preset slots, 20 CP each. Two come filled by default; the rest are added by the player. A skill costs 1 CP, a tag costs 1 CP [S2]. The opener costs 1 CP and takes no tag. So at most 20 skills, or 10 with 9 tags (19 CP).
 - One source counts the opener as free; the other two count it, and that is what is used.
 - One enabled preset per opener. Skills that can't open combos keep that rule.
 
@@ -39,7 +40,7 @@ Newer tags than these sources may exist; none were found.
 - Counters and follow-ups that skills add by themselves take no tag.
 
 ## AI
-Each preset has a role: damage, gap closing, punish, resource or defense. The AI picks by situation, mostly starting a chain when the foe is stunned or recovering. Presets that a kit can't open are dropped, so some kits have 2 or 3, others 5.
+Each preset has a role: damage, gap closing, punish, resource or defense. The AI picks by situation, mostly starting a chain when the foe is stunned or recovering. Presets a kit can't open, or that would leave a single skill, are dropped, so kits have 3 to 6. Each sub-weapon of Sword, Halberd and Mage gets a different set. Marksman can only equip Arrows, so it has one set.
 
 ## Behaviour changes
 - The old SAVE (0 MP, 0-10% damage), SMITE (+50% MP and whiff endlag), BLOOD (35% heal) and INVINCIBLE (i-frames all skill) are replaced by the rules above.
@@ -49,6 +50,9 @@ Each preset has a role: damage, gap closing, punish, resource or defense. The AI
 | | Katana | Sword | Two-Hand | Halberd | Mage | Marksman |
 |---|---|---|---|---|---|---|
 | Before | 30% | 46% | 73% | 29% | 49% | 73% |
-| After | 35% | 31% | 78% | 35% | 58% | 63% |
+| After | 38% | 31% | 74% | 29% | 56% | 72% |
 
-Average match length went from 23.8 s to 21.5 s. No damage or HP values were changed. Sword's AI is weaker with chains than with single skills and needs tuning after its planned rework.
+Average match length went from 23.8 s to 20.7 s. No damage or HP values were changed. Sword's AI is weaker with chains than with single skills and needs tuning after its planned rework.
+
+## Checks
+`npm run test:combo` (exits 1 on any failure), then `npm run build`.

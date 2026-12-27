@@ -12,6 +12,7 @@ export const AI_COMBOS: Record<ClassId, { role: ComboRole; slots: string[] }[]> 
     { role: 'punish', slots: ['shadowless', 'garyou:smite', 'tenryu:consecutive'] },
     { role: 'resource', slots: ['SUB', 'tenryu:consecutive', 'triple_thrust:save', 'zantei'] },
     { role: 'defense', slots: ['zantei', 'tenryu:tough', 'kasumisetsu:consecutive'] },
+    { role: 'resource', slots: ['poison_dagger', 'tenryu:consecutive', 'kasumisetsu:consecutive'] },
   ],
   // A preset whose opener the sub-weapon doesn't grant is simply dropped.
   sword: [
@@ -19,6 +20,9 @@ export const AI_COMBOS: Record<ClassId, { role: ComboRole; slots: string[] }[]> 
     { role: 'gapClose', slots: ['phantom_slash', 'twin_blades:swift', 'shining_cross:consecutive'] },
     { role: 'punish', slots: ['arcane_cross', 'trigger_slash:smite'] },
     { role: 'punish', slots: ['poison_reception', 'trigger_slash:smite'] },
+    // Arrows: poison first, then cash it in; Arrow Shot covers distance.
+    { role: 'damage', slots: ['trigger_slash', 'poison_reception:smite'] },
+    { role: 'gapClose', slots: ['arrow_shot', 'trigger_slash:consecutive'] },
     { role: 'resource', slots: ['SUB', 'arcane_cross:consecutive'] },
     { role: 'defense', slots: ['spinning_slash', 'trigger_slash:tough'] },
     { role: 'defense', slots: ['poison_dagger', 'trigger_slash:tough', 'arcane_cross:bloodsucker'] },
@@ -42,9 +46,14 @@ export const AI_COMBOS: Record<ClassId, { role: ComboRole; slots: string[] }[]> 
     { role: 'punish', slots: ['magic_storm', 'magic_lances:smite'] },
     { role: 'resource', slots: ['magic_impact', 'magic_storm:consecutive', 'maximizer'] },
     { role: 'defense', slots: ['enchanted_barrier', 'maximizer:swift'] },
+    // One per sub-weapon; only the matching one can be opened.
+    { role: 'punish', slots: ['knuckle_rush', 'magic_impact:consecutive', 'magic_lances:smite'] },
+    { role: 'gapClose', slots: ['arrow_shot', 'magic_lances:consecutive', 'magic_storm:consecutive'] },
+    { role: 'punish', slots: ['flincher_knife', 'magic_lances:smite', 'magic_arrows:consecutive'] },
   ],
   marksman: [
     { role: 'damage', slots: ['pierce_shot', 'volley:smite', 'pierce_shot:consecutive'] },
     { role: 'resource', slots: ['volley', 'pierce_shot:consecutive'] },
+    { role: 'gapClose', slots: ['arrow_shot', 'pierce_shot:consecutive', 'volley:consecutive'] },
   ],
 };

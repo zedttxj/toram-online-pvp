@@ -5,7 +5,7 @@ import { COMPATIBLE_SUBS } from '../data/compatibility';
 import { SKILLS, SUPPORT_SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
-import { cpCost, MAX_CP, withinBudget } from './combo';
+import { cpCost, hasRepeatedSkill, MAX_CP, withinBudget, withoutRepeats } from './combo';
 import type { ClassId, Combo, ComboConfig, Loadout, SubId, TagId } from './types';
 
 export const HOTBAR_SIZE = 10;
@@ -71,10 +71,11 @@ export function aiCombos(cls: ClassId, sub: SubId): ComboConfig[] {
       .map((entry) => entry.split(':'))
       .map(([skill, tag]) => ({ skill: skill === 'SUB' ? SUBS[sub].skill ?? '' : skill, tag: (tag ?? 'none') as TagId }))
       .filter((slot) => pool.includes(slot.skill));
-    if (!slots.length || !canOpenCombo(slots[0].skill) || taken.has(slots[0].skill)) continue;
+    // A single skill left over isn't a combo.
+    if (slots.length < 2 || !canOpenCombo(slots[0].skill) || taken.has(slots[0].skill)) continue;
     taken.add(slots[0].skill);
     slots[0].tag = 'none';
-    combos.push({ id: combos.length + 1, enabled: true, role: preset.role, slots: withinBudget(slots) });
+    combos.push({ id: combos.length + 1, enabled: true, role: preset.role, slots: withinBudget(withoutRepeats(slots)) });
   }
   return combos.slice(0, MAX_COMBOS);
 }
@@ -110,11 +111,13 @@ export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
   const special = cls === 'mage' ? 'magic_lances' : specialSkill(cls, sub);
   const subSkill = SUBS[sub].skill;
   const fallback = cls === 'katana' ? 'tenryu' : 'shadow_step';
+  // The finisher: the sub-weapon's skill, or else another attack this kit has.
+  const third = [subSkill, ...skillPool(cls, sub)].find((id) => id && id !== u && id !== special && SKILLS[id].damage > 0);
   return [
     {
       id: 1,
       enabled: true,
-      slots: [{ skill: u, tag: 'none' }, { skill: special, tag: 'consecutive' }, { skill: subSkill ?? u, tag: 'smite' }],
+      slots: [{ skill: u, tag: 'none' }, { skill: special, tag: 'consecutive' }, { skill: third!, tag: 'smite' }],
     },
     { id: 2, enabled: true, slots: [{ skill: subSkill ?? fallback, tag: 'none' }, { skill: u, tag: 'bloodsucker' }] },
   ];
@@ -142,7 +145,8 @@ export function activeCombo(loadout: Loadout, skill: string): ComboConfig | null
 /** Follow-up slots the current kit can't use are skipped, but stay saved. */
 export function usableSlots(loadout: Loadout, combo: ComboConfig): Combo {
   const pool = skillPool(loadout.cls, loadout.sub);
-  return combo.slots.filter((slot) => pool.includes(slot.skill));
+  // Combat reads combos through here, so the rules hold even for one never sanitized.
+  return withinBudget(withoutRepeats(combo.slots.filter((slot) => pool.includes(slot.skill))));
 }
 
 /** Enabling a combo disables every other combo with the same opener. */
@@ -162,7 +166,7 @@ export function setComboEnabled(loadout: Loadout, id: number, enabled: boolean):
  */
 export function setComboSlots(loadout: Loadout, id: number, slots: Combo): Loadout {
   const target = loadout.combos.find((c) => c.id === id);
-  if (!target || !slots.length || cpCost(slots) > MAX_CP) return loadout;
+  if (!target || !slots.length || hasRepeatedSkill(slots) || cpCost(slots) > MAX_CP) return loadout;
   // A prohibited opener can't be chosen. One saved earlier may stay while follow-ups are edited.
   if (slots[0].skill !== openerOf(target) && !canOpenCombo(slots[0].skill)) return loadout;
   const taken = loadout.combos.some((c) => c.id !== id && c.enabled && openerOf(c) === slots[0].skill);
@@ -192,8 +196,7 @@ export function sanitize(input: Loadout): Loadout {
     .map((c) => ({
       id: c.id,
       enabled: c.enabled,
-      slots: withinBudget(c.slots
-        .filter((slot) => slot.skill in SKILLS)
+      slots: withinBudget(withoutRepeats(c.slots.filter((slot) => slot.skill in SKILLS))
         .map((slot, i) => ({ skill: slot.skill, tag: i > 0 && slot.tag in TAGS ? slot.tag : ('none' as const) }))),
       ...(c.role ? { role: c.role } : {}),
     }));
