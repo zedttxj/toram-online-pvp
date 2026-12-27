@@ -110,7 +110,8 @@ export function lightRig(scene: Phaser.Scene, rig: Rig, scale = 1): Lit {
     list.forEach((img, i) => {
       const key = img.texture.key;
       if (!part || !joinsPrevious(key)) part++;
-      saved[i] = [img.tintTopLeft, img.tintMode];
+      // A Mesh2D has one tint; an Image reports its corners.
+      saved[i] = [img.tintTopLeft ?? (img as unknown as Phaser.GameObjects.Mesh2D).tint, img.tintMode];
       const code = ((MATERIAL[materialOf(key)] * 32 + 16) << 16) | (Math.min(part, 50) * 5 << 8);
       img.setTint(code).setTintMode(Phaser.TintModes.FILL);
     });

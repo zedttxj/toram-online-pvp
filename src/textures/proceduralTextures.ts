@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { createBodyTextures } from '../render/body/textures';
 import { CLASS_IDS } from '../data/classes';
 import type { ClassId } from '../core/types';
 import { EYE_SHAPES, HAIR_STYLES, MARKINGS } from '../core/appearance';
@@ -140,6 +141,7 @@ function hairBack(g: G, style: HairStyle): void {
 
 /** Every character and effect texture is drawn here; no asset files. */
 export function createTextures(scene: Phaser.Scene): void {
+  createBodyTextures(scene);
   const g = scene.make.graphics({ x: 0, y: 0 }, false);
   const bake = (key: string, w: number, h: number, draw: () => void) => {
     if (scene.textures.exists(key)) return;
