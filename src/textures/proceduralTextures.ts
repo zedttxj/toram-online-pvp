@@ -3,6 +3,7 @@ import { createBodyTextures } from '../render/body/textures';
 import { CLASS_IDS } from '../data/classes';
 import type { ClassId } from '../core/types';
 import { EYE_SHAPES, HAIR_STYLES, MARKINGS } from '../core/appearance';
+import { ACCESSORIES, COMPLEXIONS } from '../data/cosmetics';
 
 /** Head canvas: facing right, neck at (40, 44). */
 const RIG_W = 80;
@@ -79,6 +80,57 @@ function hatTrim(g: G, id: ClassId): void {
   if (id === 'twohand') { inkPoly(g, 0xffffff, [31, 16, 20, 2, 36, 12]); inkPoly(g, 0xffffff, [49, 16, 62, 2, 44, 12]); }
   if (id === 'halberd') inkPoly(g, 0xffffff, [30, 16, 40, 0, 44, 2, 38, 16]);
   if (id === 'mage') g.fillRect(27, 20, 28, 4);
+}
+
+/** Head layers of the sets that aren't tied to a class: cloth dyed, then trim dyed. */
+function setHat(g: G, id: 'traveler' | 'shinobi' | 'paladin', trim: boolean): void {
+  if (id === 'traveler') {
+    // A knotted headscarf.
+    if (!trim) inkPoly(g, 0xffffff, [26, 24, 29, 14, 41, 9, 52, 13, 56, 21, 42, 20, 31, 26, 20, 34, 23, 24]);
+    else g.fillStyle(0xffffff).fillRect(31, 19, 24, 3);
+  }
+  if (id === 'shinobi') {
+    // Hood, and a mask below the eyes.
+    if (!trim) {
+      inkPoly(g, 0xffffff, [24, 40, 23, 22, 31, 12, 43, 9, 54, 15, 57, 25, 45, 21, 37, 25, 34, 38, 37, 46, 29, 46]);
+      inkPoly(g, 0xdddddd, [37, 36, 46, 35, 53, 34, 49, 42, 43, 44, 38, 42]);
+    } else g.lineStyle(2, 0xffffff).lineBetween(30, 17, 54, 19);
+  }
+  if (id === 'paladin') {
+    // An open helm with a cheek guard and a plume.
+    if (!trim) inkPoly(g, 0xd7deea, [27, 36, 26, 22, 32, 13, 43, 10, 53, 15, 57, 25, 47, 23, 42, 26, 40, 41, 32, 42]);
+    else {
+      inkPoly(g, 0xffffff, [40, 11, 34, 3, 20, 4, 10, 14, 24, 11, 32, 15]);
+      g.fillStyle(0xffffff).fillRect(31, 20, 25, 2.5);
+    }
+  }
+}
+
+function accessory(g: G, id: 'glasses' | 'eyepatch' | 'earring' | 'scarf'): void {
+  if (id === 'glasses') {
+    g.lineStyle(1.5, INK).strokeRoundedRect(42, 26, 11, 10, 3).lineBetween(42, 29, 36, 31);
+    g.fillStyle(0x9fd8ff, 0.25).fillRect(43, 27, 9, 8);
+  }
+  if (id === 'eyepatch') {
+    g.lineStyle(2, INK).lineBetween(29, 22, 54, 34);
+    g.fillStyle(INK).fillEllipse(48, 31, 11, 10);
+    g.fillStyle(0x3a3550).fillEllipse(48, 31, 8, 7);
+  }
+  if (id === 'earring') {
+    g.lineStyle(1.5, 0xd9a441).strokeCircle(37, 39, 2.5);
+    g.fillStyle(0x6fe8ff).fillCircle(37, 43, 1.8);
+  }
+  if (id === 'scarf') inkPoly(g, 0xffffff, [30, 42, 40, 45, 50, 43, 52, 49, 43, 54, 31, 51]);
+}
+
+/** Skin detail on the face, translucent so it sits on any tone. */
+function complexion(g: G, id: 'freckles' | 'blush' | 'mole'): void {
+  if (id === 'freckles') {
+    g.fillStyle(0x7a3f28, 0.7);
+    for (const [x, y] of [[43, 36], [46, 37], [49, 36], [45, 39], [48, 39]]) g.fillCircle(x, y, 0.9);
+  }
+  if (id === 'blush') g.fillStyle(0xe0607a, 0.4).fillEllipse(46, 37, 9, 4);
+  if (id === 'mole') g.fillStyle(0x3a2018).fillCircle(45, 40, 1.2);
 }
 
 /** Head and neck, drawn near-white so the skin tone is a tint. */
@@ -158,6 +210,12 @@ export function createTextures(scene: Phaser.Scene): void {
     layer(`hat-${id}`, () => hat(g, id));
     layer(`hattrim-${id}`, () => hatTrim(g, id));
   }
+  for (const id of ['traveler', 'shinobi', 'paladin'] as const) {
+    layer(`hat-${id}`, () => setHat(g, id, false));
+    layer(`hattrim-${id}`, () => setHat(g, id, true));
+  }
+  for (const id of ACCESSORIES) if (id !== 'none') layer(`acc-${id}`, () => accessory(g, id));
+  for (const id of COMPLEXIONS) if (id !== 'clear') layer(`complexion-${id}`, () => complexion(g, id));
   layer('face', () => face(g));
   for (const shape of EYE_SHAPES) {
     layer(`eye-${shape}`, () => eye(g, shape));
