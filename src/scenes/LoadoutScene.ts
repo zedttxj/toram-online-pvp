@@ -7,6 +7,7 @@ import { SKILLS } from '../data/skills';
 import { SUBS, SUB_IDS } from '../data/subweapons';
 import { TAGS } from '../data/tags';
 import { buildRig } from '../render/rig';
+import { lightRig } from '../render/lighting/LitRig';
 import { addArena, THEME_IDS, THEMES } from '../textures/backdrops';
 import { openComboModal } from '../ui/comboModal';
 import { openHotbarModal } from '../ui/hotbarModal';
@@ -62,7 +63,9 @@ export class LoadoutScene extends Phaser.Scene {
       rig.weapon.setScale(0.6);
       rig.offhand?.setScale(0.6);
       rig.parts.setPosition(x - 14, 214).setScale(0.82);
-      this.ui.add(rig.parts);
+      const lit = lightRig(this, rig);
+      lit.render();
+      this.ui.add(lit.view);
     });
     this.subRow(player, 286, 'player');
 

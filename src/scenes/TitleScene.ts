@@ -4,6 +4,7 @@ import { session } from '../core/session';
 import { CLASS_IDS } from '../data/classes';
 import { CLASS_LOOKS } from '../core/appearance';
 import { buildRig } from '../render/rig';
+import { lightRig } from '../render/lighting/LitRig';
 import { addArena } from '../textures/backdrops';
 import { bevel, FONT } from '../ui/widgets';
 
@@ -25,6 +26,7 @@ export class TitleScene extends Phaser.Scene {
       const rig = buildRig(this, id, CLASS_LOOKS[id]);
       rig.weapon.setScale(0.85);
       rig.parts.setPosition(x, FLOOR_Y);
+      lightRig(this, rig).render();
     });
     bevel(g, WIDTH / 2 - 170, 620, 340, 58, 0x9a5a22, 0.95, 0xffe3a0, 1, 18);
     g.setDepth(56);

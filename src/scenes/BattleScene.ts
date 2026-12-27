@@ -11,6 +11,7 @@ import { Effects } from '../render/effects';
 import { SKILLS } from '../data/skills';
 import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
+import { LightField } from '../render/lighting/LightField';
 import { ClassFx } from '../render/fx/ClassFx';
 import { ProjectileViews } from '../render/ProjectileViews';
 import { Hud } from '../render/Hud';
@@ -29,6 +30,7 @@ export class BattleScene extends Phaser.Scene {
   protected views!: FighterView[];
   private hud!: Hud;
   private effects!: Effects;
+  private lightField!: LightField;
   private shots!: ProjectileViews;
   private accumulator = 0;
   private frame = 0;
@@ -56,7 +58,8 @@ export class BattleScene extends Phaser.Scene {
     this.match.fighters[0].autoOn = session.autoAttack;
     const human = new HumanController(this, bindingsFor(session.keys));
     this.controllers = [human, this.createOpponent()];
-    this.views = this.match.fighters.map((f) => new FighterView(this, f));
+    this.lightField = new LightField(this);
+    this.views = this.match.fighters.map((f) => new FighterView(this, f, this.lightField));
     this.hud = new Hud(this, this.match);
     const fx = new ClassFx(this);
     this.effects = new Effects(this, fx);
@@ -83,6 +86,7 @@ export class BattleScene extends Phaser.Scene {
     if (m.fighters[0].autoOn !== session.autoAttack) saveAutoAttack(m.fighters[0].autoOn);
     for (const e of m.events.splice(0)) {
       this.effects.play(e);
+      this.lightField.play(e);
       this.onEvent(e);
       if (e.type === 'hit' && !e.resisted) this.views[e.target].react('hit');
       if (e.type === 'break' && e.kind === 'posture') this.views[e.target].react('knockDown');
@@ -101,6 +105,7 @@ export class BattleScene extends Phaser.Scene {
   protected onEvent(_e: GameEvent): void {}
 
   private render(): void {
+    this.lightField.collect(this.match);
     this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame));
     this.shots.sync(this.match, this.frame);
     this.hud.update(this.match);

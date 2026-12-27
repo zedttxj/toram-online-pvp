@@ -8,6 +8,9 @@ import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
 import { Animator } from './animation';
 import { ReactionTracker } from './reactions';
 import { buildRig, type Rig } from './rig';
+import { LIGHTING } from '../data/lighting';
+import { type LightField, windupEnergy } from './lighting/LightField';
+import { type Lit, type LightState, lightRig } from './lighting/LitRig';
 import { type SubVisual, subVisual } from './subVisuals';
 import { drawStars } from './stars';
 import type { Point, Pose } from './skeleton';
@@ -26,6 +29,9 @@ export class FighterView {
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly aura: Phaser.GameObjects.Graphics;
   private readonly rig: Rig;
+  private readonly lit: Lit;
+  /** What the shader should add this frame, besides the lights around. */
+  private effects: LightState = {};
   private lastX: number;
   private readonly animator: Animator;
   private readonly legScale: number;
@@ -51,7 +57,7 @@ export class FighterView {
   private glowB: Phaser.Filters.Glow | null = null;
   private readonly trail: Phaser.GameObjects.Particles.ParticleEmitter;
 
-  constructor(private readonly scene: Phaser.Scene, fighter: Fighter) {
+  constructor(private readonly scene: Phaser.Scene, fighter: Fighter, private readonly lights: LightField) {
     const id = fighter.def.id;
     const palette = fighter.id === 0 ? PALETTES[id] : { ...PALETTES[id], trim: RIVAL_TRIM };
     this.lastX = fighter.x;
@@ -68,17 +74,19 @@ export class FighterView {
     this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
     this.ribbonB = this.dual ? new WeaponTrail(scene, reach * 0.3, reach * 0.86) : null;
     this.knives = SUBS[this.sub].knifeCombat ? [new WeaponTrail(scene, 6, 26), new WeaponTrail(scene, 6, 26)] : null;
-    this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.rig.parts]).setDepth(10);
+    this.lit = lightRig(scene, this.rig);
+    this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.lit.view]).setDepth(10);
     this.stars = scene.add.graphics();
     this.ground = scene.add.graphics().setDepth(9);
     this.root.add(this.stars);
 
     const theme = themeFor(id, fighter.id);
-    this.rig.weapon.enableFilters();
+    // The character shader draws the blade glow itself.
+    if (!this.lit.shaded) this.rig.weapon.enableFilters();
     // `filters` stays null without WebGL, so the blade just renders plain.
     this.glow = this.rig.weapon.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
     this.glow?.setPaddingOverride(null);
-    this.rig.offhand?.enableFilters();
+    if (!this.lit.shaded) this.rig.offhand?.enableFilters();
     this.glowB = this.rig.offhand?.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
     this.glowB?.setPaddingOverride(null);
     const glowKey = isWebGL(scene) ? 'fxGlow' : inked(scene, 'fxGlow', theme.edge);
@@ -116,11 +124,16 @@ export class FighterView {
     const windup = !!a && a.def.damage > 0 && a.frame < a.def.startup;
     const heavy = !!a && (!!fx.heavy || a.mods.punishFrames > 0);
 
+    const charge = windup ? 2 + (a!.frame / a!.def.startup) * (heavy ? 8 : 4) : 0;
+    const idle = CLASS_FX[f.def.id].idleGlow;
+    const strength = f.deflecting ? 7 : a ? Math.max(charge, 3) : f.autoSwing > 0 ? 3 : idle;
+    this.effects = {
+      glow: { color: theme.edge, strength: strength / 4 },
+      energy: windup ? windupEnergy(a!.def.id, a!.frame / a!.def.startup, theme.edge) : undefined,
+    };
     if (this.glow) {
       this.glow.color = theme.edge;
-      const charge = windup ? 2 + (a!.frame / a!.def.startup) * (heavy ? 8 : 4) : 0;
-      const idle = CLASS_FX[f.def.id].idleGlow;
-      this.glow.outerStrength = f.deflecting ? 7 : a ? Math.max(charge, 3) : f.autoSwing > 0 ? 3 : idle;
+      this.glow.outerStrength = strength;
       // Skip the filter pass entirely when there's nothing to draw.
       this.glow.setActive(this.glow.outerStrength > 0);
       if (this.glowB) {
@@ -228,6 +241,26 @@ export class FighterView {
     }
   }
 
+  /** Hands this frame's lights and effects to the character shader. */
+  private shade(f: Fighter, wash: number | null, flashing: boolean): void {
+    const matrix = this.root.getLocalTransformMatrix();
+    const local = (x: number, y: number) => matrix.applyInverse(x, y);
+    const lights = this.lights.near(f.x, f.y - PIVOT).map((l) => ({ ...l, ...local(l.x, l.y) }));
+    const hit = this.lights.impactOn(f.id);
+    const flash = flashing ? (this.flashUntil - this.frame) / 5 : 0;
+    this.lit.render({
+      ...this.effects,
+      // The floor under the feet, which a somersault leaves well below the rig's origin.
+      feet: -this.pose.lift,
+      lights,
+      wash,
+      impact: hit ? { ...hit, ...local(hit.x, hit.y) } : undefined,
+      // White as it lands, then the color of whatever hit.
+      flash: flashing ? { color: flash > 0.6 || !hit ? 0xffffff : hit.color, amount: Math.min(0.85, flash) } : undefined,
+      jitter: hit && hit.power === 3 && hit.age < 8 ? LIGHTING.jitter : 0,
+    });
+  }
+
   sync(f: Fighter, frame: number): void {
     const previousX = this.lastX;
     this.lastX = f.x;
@@ -295,7 +328,10 @@ export class FighterView {
 
     const wash = f.stun > 0 ? 0xff8888 : f.poison ? 0x99ff88 : null;
     const flashing = frame < this.flashUntil;
-    for (const [img, tint, key] of rig.tinted) paint(img, key, flashing ? 0xffffff : (wash ?? tint), flashing);
+    // The shader washes and flashes over the real colors; without it, parts are repainted.
+    for (const [img, tint, key] of rig.tinted) {
+      paint(img, key, this.lit.shaded ? tint : flashing ? 0xffffff : (wash ?? tint), flashing && !this.lit.shaded);
+    }
     this.attackFx(f, frame, previousX);
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     // Sonic Blade all but vanishes while it travels, leaving only afterimages.
@@ -309,6 +345,8 @@ export class FighterView {
     this.root.y = f.y - 9 * lying;
     this.stars.clear();
     if (reaction?.kind === 'stun' && f.hp > 0) drawStars(this.stars, joints.neck, now);
+
+    if (this.lit.shaded) this.shade(f, wash, flashing);
 
     const g = this.aura.clear();
     if (f.deflecting) g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, -58, 64);
