@@ -1,0 +1,26 @@
+{
+  "number": 59,
+  "repository": "zedttxj/toram-online-pvp",
+  "url": "https://github.com/zedttxj/toram-online-pvp/issues/59",
+  "title": "Character Model Refinement: Body Anatomy, Skin, Clothing, and Skeletal Deformation",
+  "state": "closed",
+  "stateReason": "completed",
+  "author": "zedttxj",
+  "labels": [
+    "enhancement"
+  ],
+  "createdAt": "2026-12-26T21:45:21Z",
+  "updatedAt": "2026-12-27T03:27:05Z",
+  "closedAt": "2026-12-27T03:27:05Z",
+  "body": "## Objective\n\nImprove the underlying character models so they look more natural, proportionate, and visually polished.\n\nThe current character models rely heavily on rigid, squared body parts. Clothing and armor also appear stiff and disconnected from the character's anatomy.\n\nWe want characters whose body geometry, skin, clothing, and equipment follow the underlying skeleton naturally during animations.\n\nThis task focuses on improving the character model and deformation system, not simply adding more lighting or visual effects.\n\n## 1. Body Anatomy and Geometry\n\nImprove the shape and proportions of the existing character models.\n\nFocus on:\n- More natural torso, chest, waist, and shoulder shapes.\n- Better arm and leg contours.\n- More natural elbows, knees, wrists, and ankles.\n- Improved hands, feet, neck, and head proportions.\n- Smoother transitions between connected body parts.\n- Avoid visible gaps, sharp intersections, and block-like joints.\n\nThe characters should retain the game's stylized anime/RPG appearance rather than becoming photorealistic.\n\n## 2. Skin and Body Appearance\n\nImprove exposed skin and the underlying body geometry.\n\nRequirements:\n- Skin should follow the character's anatomy.\n- Body parts should connect naturally when animated.\n- Exposed skin should remain visible where clothing does not cover the body.\n- Avoid skin clipping through clothing or armor.\n- Character customization should support the improved body geometry.\n\n## 3. Clothing and Armor\n\nImprove how clothing and armor fit the character.\n\nRequirements:\n- Clothing should follow the underlying body shape.\n- Avoid oversized rectangular or rigid-looking clothing pieces.\n- Improve the shape of sleeves, pants, boots, gloves, collars, and other wearable parts.\n- Clothing should remain properly positioned during movement.\n- Armor should preserve its intended rigid shape while following the appropriate skeleton joints.\n- Flexible clothing should support appropriate deformation where necessary.\n\nDifferent clothing materials should have appropriate behavior. Cloth should not behave like metal armor.\n\n## 4. Skeleton-Driven Deformation\n\nThe body, skin, clothing, and equipment should follow the character's skeleton.\n\nTest deformation during:\n- Walking and running.\n- Jumping and landing.\n- Normal attacks.\n- Weapon-specific attack animations.\n- Blocking and evasion.\n- Skill casting and charging.\n- Deep bends and crouching movements.\n\nPay particular attention to shoulders, elbows, hips, knees, and other joints.\n\nAvoid:\n- Clothing stretching unnaturally.\n- Body parts separating during movement.\n- Visible gaps between connected geometry.\n- Clothing passing through the body.\n- Armor becoming distorted when joints bend.\n\n## 5. Character Customization Compatibility\n\nEnsure that improved body geometry works with future customization options.\n\nConsider:\n- Skin color and appearance.\n- Body proportions.\n- Different hairstyles.\n- Clothing and armor variations.\n- Equipment combinations.\n\nThe underlying skeleton and body system should be reusable across characters and outfits.\n\n## 6. Technical Considerations\n\nInvestigate appropriate approaches such as:\n- Improved mesh topology.\n- Smooth skeletal skinning and vertex weights.\n- Shared skeletons between body and clothing.\n- Separate rigid attachment for armor pieces.\n- Limited secondary motion for flexible clothing where appropriate.\n\nAvoid adding expensive physics simulations everywhere. Prioritize reliable skeletal deformation and visual quality.\n\n## Deliverables\n\n1. Improved character body geometry.\n2. More natural skin and body proportions.\n3. Better-fitting clothing and armor.\n4. Improved skeletal deformation during animations.\n5. Before-and-after comparisons.\n6. Testing across several weapon animations and character poses.\n7. Performance measurements and recommendations.\n\n## Out of Scope\n\n- Reworking combat mechanics.\n- Changing weapon damage or skill behavior.\n- Adding a complete character customization interface.\n- Replacing all character animations.\n\nThe goal is to establish a better underlying character model that future animations, clothing, armor, and customization can build upon.",
+  "comments": [],
+  "subIssues": [],
+  "pullRequests": [
+    {
+      "number": 56,
+      "title": "update character shaders",
+      "state": "merged",
+      "closes": true
+    }
+  ]
+}
