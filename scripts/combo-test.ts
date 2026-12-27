@@ -2,8 +2,8 @@
  * Combo rule checks. Run:
  *   npx esbuild scripts/combo-test.ts --bundle --platform=node --outfile=/tmp/combo.js && node /tmp/combo.js
  */
-import { comboStep, cpCost, MAX_CP, newRun, withinBudget } from '../src/core/combo';
-import { aiCombos, aiLoadout, canEquip, hotbar, makeLoadout, sanitize, setComboSlots, skillPool } from '../src/core/loadout';
+import { comboStep, cpCost, hasRepeatedSkill, MAX_CP, newRun, withinBudget } from '../src/core/combo';
+import { aiCombos, aiLoadout, canEquip, hotbar, makeLoadout, MAX_COMBOS, addCombo, setComboEnabled, sanitize, setComboSlots, skillPool, usableSlots } from '../src/core/loadout';
 import { Match } from '../src/core/Match';
 import type { ClassId, Combo, InputFrame, SubId, TagId } from '../src/core/types';
 import { AIController } from '../src/input/AIController';
@@ -29,16 +29,46 @@ function run(tags: TagId[], base = 30) {
 }
 const is = (got: unknown, want: unknown, what: string) => ok(JSON.stringify(got) === JSON.stringify(want), `${what} ${JSON.stringify(got)}`);
 
-// Budget
-const long = Array.from({ length: 30 }, () => 'tenryu');
-ok(cpCost(chain('tenryu', 'tenryu:save', 'tenryu')) === 4, 'skill 1 CP, tag 1 CP');
-ok(withinBudget(chain(...long)).length === MAX_CP, '20 untagged skills fill the budget');
-ok(cpCost(withinBudget(chain('tenryu', ...long.map((s) => `${s}:smite`)))) <= MAX_CP, 'tagged chain stays within 20');
+// Budget. Katana with Daggers has enough different skills to fill it.
 const kat = makeLoadout('katana', 'daggers');
-const edited = setComboSlots(kat, 1, chain(...long));
-ok(edited === kat, 'an over-budget edit is refused');
-ok(sanitize({ ...kat, combos: [{ id: 1, enabled: true, slots: chain(...long) }] }).combos[0].slots.length === 20, 'saved combos are trimmed to 20');
-ok(setComboSlots(kat, 1, chain(...long.slice(0, 20))).combos[0].slots.length === 20, 'a 20-skill combo is allowed');
+const all = skillPool('katana', 'daggers');
+const tagged = (n: number, tag: string) => chain('tenryu', ...all.filter((id) => id !== 'tenryu').slice(0, n - 1).map((id) => `${id}:${tag}`));
+ok(cpCost(chain('tenryu', 'zantei:save', 'garyou')) === 4, 'skill 1 CP, tag 1 CP');
+const over = tagged(12, 'smite');
+ok(cpCost(over) === 23 && cpCost(withinBudget(over)) <= MAX_CP, 'a tagged chain is cut to 20 CP');
+ok(setComboSlots(kat, 1, over) === kat, 'an over-budget edit is refused');
+const fits = tagged(10, 'smite');
+ok(cpCost(fits) === 19 && setComboSlots(kat, 1, fits).combos[0].slots.length === 10, 'ten skills with nine tags fit');
+ok(sanitize({ ...kat, combos: [{ id: 1, enabled: true, slots: over }] }).combos[0].slots.length === 10, 'saved combos are trimmed to 20 CP');
+
+// One use per skill in a combo
+const twice = chain('tenryu', 'zantei', 'tenryu');
+const retagged = chain('tenryu', 'zantei:smite', 'zantei:consecutive');
+for (const [slots, what] of [[twice, 'repeating the opener'], [retagged, 'repeating with another tag']] as const) {
+  ok(hasRepeatedSkill(slots) && setComboSlots(kat, 1, slots) === kat, `editing refused: ${what}`);
+  const saved = { ...kat, combos: [{ id: 1, enabled: true, slots }] };
+  is(sanitize(saved).combos[0].slots.map((e) => `${e.skill}:${e.tag}`), slots.slice(0, 2).map((e) => `${e.skill}:${e.tag}`), `saved data keeps the first use (${what})`);
+  is(usableSlots(saved, saved.combos[0]).map((e) => e.skill), ['tenryu', 'zantei'], `combat skips the repeat (${what})`);
+}
+ok(setComboSlots(setComboSlots(kat, 1, chain('tenryu', 'zantei')), 2, chain('zantei', 'tenryu')).combos[1].slots.length === 2,
+  'another preset may reuse the same skills');
+
+// Six preset slots
+let six = kat;
+while (six.combos.length < MAX_COMBOS) six = addCombo(six);
+six.combos.map((c) => c.id).forEach((id, i) => {
+  six = setComboSlots(six, id, chain(['zantei', 'shadowless', 'triple_thrust', 'tenryu', 'kasumisetsu', 'garyou'][i]));
+  six = setComboEnabled(six, id, true);
+});
+ok(six.combos.length === 6 && six.combos.every((c) => c.enabled), 'six presets can be configured and enabled');
+ok(addCombo(six) === six, 'there is no seventh');
+for (const cls of ['katana', 'sword', 'twohand', 'halberd', 'mage', 'marksman'] as ClassId[]) {
+  for (const sub of (['none', 'knuckles', 'arrows', 'dualsword', 'daggers'] as SubId[]).filter((x) => canEquip(cls, x))) {
+    const bad = [...makeLoadout(cls, sub).combos, ...aiCombos(cls, sub)].filter((c) => hasRepeatedSkill(c.slots) || cpCost(c.slots) > MAX_CP);
+    if (bad.length) ok(false, `${cls}/${sub}: a default or AI preset breaks the rules`);
+  }
+}
+ok(makeLoadout('twohand', 'none').combos[0].slots.length === 3, 'Two-Hand default keeps three different skills');
 
 // Tag maths: [MP, damage %]
 is(run(['none', 'consecutive', 'consecutive', 'consecutive']), [[30, 100], [20, 90], [10, 80], [0, 70]], 'consecutive');
@@ -63,6 +93,8 @@ function fight(entries: string[], opts: { mp?: number; hp?: number; immune?: boo
   k.x = 420;
   t.x = 500;
   m.fighters[1].dummy = { infiniteHealth: true };
+  // MP is clamped to the class maximum, so a long chain needs a higher one.
+  if (opts.mp !== undefined && opts.mp > k.def.mp) Object.assign(k, { def: { ...k.def, mp: opts.mp } });
   if (opts.mp !== undefined) k.mp = opts.mp;
   if (opts.hp !== undefined) k.hp = opts.hp;
   if (opts.immune) t.immune = { flinch: 9999, tumble: 9999, stun: 9999 };
@@ -80,34 +112,44 @@ function fight(entries: string[], opts: { mp?: number; hp?: number; immune?: boo
   }
   return { m, k, t, used, tags, frames };
 }
-is(fight(['tenryu', 'zantei', 'kasumisetsu', 'triple_thrust', 'tenryu']).used.length, 5, 'a five-skill chain runs in order');
-ok(fight(['tenryu', 'tenryu']).frames > fight(['tenryu', 'tenryu:swift']).frames, 'swift shortens the skill');
-ok(fight(['triple_thrust', 'triple_thrust']).frames === fight(['triple_thrust', 'triple_thrust:swift']).frames, 'swift does nothing to a blink');
-is(fight(['tenryu', 'kasumisetsu', 'tenryu'], { mp: 24 }).used, ['tenryu'], 'no MP ends the combo');
+const five = ['tenryu', 'zantei', 'kasumisetsu', 'triple_thrust', 'shadowless'];
+is(fight(five, { mp: 999 }).used, five, 'a five-skill chain runs in order');
+is(fight(['tenryu', 'zantei', 'tenryu:smite']).used, ['tenryu', 'zantei'], 'a match never runs the repeat');
+ok(fight(['tenryu', 'kasumisetsu']).frames > fight(['tenryu', 'kasumisetsu:swift']).frames, 'swift shortens the skill');
+ok(fight(['tenryu', 'triple_thrust']).frames === fight(['tenryu', 'triple_thrust:swift']).frames, 'swift does nothing to a blink');
+is(fight(['tenryu', 'kasumisetsu', 'zantei'], { mp: 24 }).used, ['tenryu'], 'no MP ends the combo');
 const ten = fight(['tenryu', 'kasumisetsu:tenacity'], { mp: 24 });
 ok(ten.used.length === 2 && ten.k.hp < ten.k.def.hp, `tenacity pays HP (${ten.k.def.hp - ten.k.hp})`);
 is(fight(['tenryu', 'kasumisetsu:tenacity'], { mp: 24, hp: 50 }).used, ['tenryu'], 'tenacity needs the HP');
-is(fight(['tenryu', 'zantei:mindseye', 'tenryu'], { immune: true }).used, ['tenryu'], "mind's eye ends on an immune foe");
+is(fight(['tenryu', 'zantei:mindseye', 'garyou'], { immune: true }).used, ['tenryu'], "mind's eye ends on an immune foe");
 is(fight(['tenryu', 'zantei:mindseye']).used.length, 1, "mind's eye respects the flinch this combo caused");
-let graced = false;
-for (let i = 0; i < 1 && !graced; i++) {
-  graced = fight(['tenryu', 'tenryu', 'tenryu', 'tenryu', 'tenryu', 'tenryu', 'tenryu', 'tenryu', 'tenryu', 'tenryu:invincible'], { mp: 999 }).tags.includes('INVINCIBLE');
-}
+// The tenth different skill, tagged.
+const nine = all.filter((id) => SKILLS[id].damage > 0 && !SKILLS[id].spendsAll && id !== 'tenryu').slice(0, 8);
+const graced = fight(['tenryu', ...nine, 'haste:invincible'], { mp: 999, hp: 9999, frames: 1500 }).tags.includes('INVINCIBLE');
 ok(graced, 'invincible is certain from the 10th place');
-ok(fight(['tenryu', 'tenryu:bloodsucker'], { hp: 500 }).k.hp >= 500, 'bloodsucker never costs HP the first time');
+ok(fight(['tenryu', 'kasumisetsu:bloodsucker'], { hp: 500 }).k.hp >= 500, 'bloodsucker never costs HP the first time');
 {
-  const f = fight(['tenryu', 'kasumisetsu', 'tenryu'], { frames: 25 });
+  const f = fight(['tenryu', 'kasumisetsu', 'zantei'], { frames: 25 });
   f.k.interrupt();
   ok(f.k.queue.length === 0 && !f.k.action, 'an interrupted combo does not continue');
 }
 
 // AI: every class and legal sub-weapon
+const plans = (cls: ClassId, sub: SubId) => JSON.stringify(aiCombos(cls, sub).map((c) => c.slots));
+for (const cls of ['sword', 'halberd', 'mage'] as ClassId[]) {
+  const kits = (['knuckles', 'arrows', 'dualsword', 'daggers'] as SubId[]).filter((x) => canEquip(cls, x));
+  ok(new Set(kits.map((x) => plans(cls, x))).size === kits.length, `${cls}: each sub-weapon has its own AI strategy`);
+}
+for (const [cls, sub] of [['marksman', 'arrows'], ['sword', 'arrows'], ['mage', 'arrows']] as [ClassId, SubId][]) {
+  ok(aiCombos(cls, sub).some((c) => c.slots.some((e) => e.skill === 'arrow_shot' || e.skill === 'poison_reception')),
+    `${cls}/${sub}: AI uses the sub-weapon's skill`);
+}
 const classes: ClassId[] = ['katana', 'sword', 'twohand', 'halberd', 'mage', 'marksman'];
 const subs: SubId[] = ['none', 'knuckles', 'arrows', 'dualsword', 'daggers'];
 for (const cls of classes) {
   for (const sub of subs.filter((s) => canEquip(cls, s))) {
     const list = aiCombos(cls, sub);
-    const legal = list.length >= 1 && list.length <= 6 && list.every((c) => cpCost(c.slots) <= MAX_CP
+    const legal = list.length >= 2 && list.length <= 6 && list.every((c) => c.slots.length >= 2 && cpCost(c.slots) <= MAX_CP
       && SKILLS[c.slots[0].skill].comboOpener === 'allowed' && c.slots.every((s) => skillPool(cls, sub).includes(s.skill)));
     let chained = 0;
     for (let seed = 1; seed <= 6; seed++) {
@@ -125,3 +167,4 @@ for (const cls of classes) {
   }
 }
 console.log('failed', failed);
+process.exitCode = failed ? 1 : 0;

@@ -9,6 +9,13 @@ export const MP_UNIT = 10;
 export const cpCost = (slots: Combo): number =>
   slots.reduce((sum, slot, i) => sum + (i > 0 && slot.tag !== 'none' ? 2 : 1), 0);
 
+/** A skill may appear only once in a combo, whatever its tag. */
+export const hasRepeatedSkill = (slots: Combo): boolean => new Set(slots.map((s) => s.skill)).size !== slots.length;
+
+/** Keeps the first use of each skill. */
+export const withoutRepeats = (slots: Combo): Combo =>
+  slots.filter((slot, i) => slots.findIndex((s) => s.skill === slot.skill) === i);
+
 /** The longest prefix that fits the budget. */
 export function withinBudget(slots: Combo): Combo {
   let end = slots.length;

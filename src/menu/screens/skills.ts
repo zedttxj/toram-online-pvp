@@ -98,9 +98,11 @@ function combos(m: Menu): [Node, Node] {
       h('b', { class: used >= MAX_CP ? 'cp full' : 'cp' }, `CP ${used} / ${MAX_CP}`)));
     if (blocked) editor.push(h('p', { class: 'warn' }, "This skill can't open a combo."));
     else if (!pool.includes(combo.slots[0].skill)) editor.push(h('p', { class: 'warn' }, 'Opener unavailable to this kit.'));
+    // Each skill once per combo, so only unused ones are offered.
+    const unused = pool.filter((id) => !combo.slots.some((s) => s.skill === id));
     editor.push(h('ol', { class: 'slots' }, combo.slots.map((slot, i) => {
       const replace = (patch: Partial<ComboSlot>) => edit(combo.slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
-      const choices = i === 0 ? openers : pool;
+      const choices = (i === 0 ? openers : pool).filter((id) => id === slot.skill || unused.includes(id));
       // A saved skill the kit can't use stays listed, marked, until it is changed.
       const skills = [...(choices.includes(slot.skill) ? [] : [slot.skill]), ...choices];
       // With no point left for a new tag, an untagged entry can't gain one.
@@ -114,11 +116,13 @@ function combos(m: Menu): [Node, Node] {
         i > 0 ? button('✕', { key: `slot-remove-${i}`, label: `Remove skill ${i + 1}`, onClick: () => edit(combo.slots.filter((_, j) => j !== i)) }) : null);
     })));
     if (used < MAX_CP) {
-      editor.push(button('+ Add skill (1 CP)', { key: 'slot-add', onClick: () => edit([...combo.slots, { skill: pool[0], tag: 'none' }]) }));
+      editor.push(button(unused.length ? '+ Add skill (1 CP)' : 'Every skill is used', {
+        key: 'slot-add', disabled: !unused.length, onClick: () => edit([...combo.slots, { skill: unused[0], tag: 'none' }]),
+      }));
     }
   }
   const legend = panel('Tags (1 CP each)',
-    h('p', { class: 'note' }, 'Using an opener runs its ON combo; one per opener.'),
+    h('p', { class: 'note' }, 'Each skill once per combo. Using an opener runs its ON combo; one per opener.'),
     TAG_IDS.slice(1).map((id) => h('p', {}, h('b', { style: `color:${TAGS[id].color}` }, TAGS[id].label), ` ${TAGS[id].desc}`)));
   return [panel('Combos', editor), legend];
 }
