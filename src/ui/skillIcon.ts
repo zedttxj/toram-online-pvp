@@ -13,6 +13,25 @@ const TONES: Record<string, number> = { s: 0xb9c6dc, h: 0xffffff, g: 0xe0ac45, w
 /** Colour of the effect's glow, by category. */
 const GLOW: Record<IconKind, number> = { melee: 0xff7a4d, ranged: 0xffd34d, spell: 0xc58bff, support: 0x5fffd9 };
 
+/** Skills with an image in public/assets/icons/<weapon>/. The rest are drawn in code. */
+const ASSETS: Record<string, string> = Object.fromEntries(
+  ['zantei', 'zantei_counter', 'shadowless', 'triple_thrust', 'tenryu', 'kasumisetsu', 'garyou', 'divine_slash']
+    .map((id) => [id, `assets/icons/katana/${id}.png`]),
+);
+
+export function loadSkillIcons(scene: Phaser.Scene): void {
+  for (const [id, path] of Object.entries(ASSETS)) scene.load.image(`icon-${id}`, path);
+}
+
+/** Adds the skill's image, or the code-drawn icon if it has none or the file failed to load. */
+export function addSkillIcon(scene: Phaser.Scene, skill: string, x: number, y: number, size: number) {
+  const key = `icon-${skill}`;
+  if (scene.textures.exists(key)) return scene.add.image(x, y, key).setDisplaySize(size, size);
+  const g = scene.add.graphics();
+  drawSkillIcon(g, skill, x, y, size);
+  return g;
+}
+
 /** Draws `skill`'s icon centred on (x, y), `size` pixels across. Unknown skills draw nothing. */
 export function drawSkillIcon(g: Phaser.GameObjects.Graphics, skill: string, x: number, y: number, size: number): void {
   const icon = SKILL_ICONS[skill];

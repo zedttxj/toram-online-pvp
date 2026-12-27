@@ -4,7 +4,7 @@ import type { Loadout } from '../core/types';
 import { keyLabel } from '../core/keybindings';
 import { session } from '../core/session';
 import { SKILLS } from '../data/skills';
-import { drawSkillIcon } from './skillIcon';
+import { addSkillIcon } from './skillIcon';
 import { button, label, openModal } from './widgets';
 
 /** Pick a slot, then the skill that goes in it. */
@@ -20,9 +20,7 @@ export function openHotbarModal(
       redraw();
     };
     const icon = (skill: string, x: number, y: number) => {
-      const g = scene.add.graphics();
-      drawSkillIcon(g, skill, x, y, 36);
-      content.add(g);
+      content.add(addSkillIcon(scene, skill, x, y, 36));
     };
     label(scene, content, 40, 80, 'Click a slot, then click the skill to put in it.', 16, '#c9c2ea');
     for (let i = 0; i < HOTBAR_SIZE; i++) {

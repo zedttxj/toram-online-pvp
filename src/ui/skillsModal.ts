@@ -4,6 +4,7 @@ import type { Loadout } from '../core/types';
 import { CLASSES } from '../data/classes';
 import { SKILLS } from '../data/skills';
 import { SUBS } from '../data/subweapons';
+import { addSkillIcon } from './skillIcon';
 import { label, openModal } from './widgets';
 
 export function openSkillsModal(scene: Phaser.Scene, loadout: Loadout, onClose: () => void): void {
@@ -33,7 +34,9 @@ export function openSkillsModal(scene: Phaser.Scene, loadout: Loadout, onClose: 
         s.teleportAt !== undefined ? `TELEPORT f${s.teleportAt}` : '',
         canOpenCombo(id) ? '' : 'NOT A COMBO OPENER',
       ].filter(Boolean).join(' | ');
-      y += label(scene, content, 40 + column * 480, y, `${s.name}  [${notes}]\n${s.desc}`, 12, '#e8ecff', 460).height + 6;
+      const x = 40 + column * 480;
+      content.add(addSkillIcon(scene, id, x + 15, y + 17, 30));
+      y += Math.max(32, label(scene, content, x + 38, y, `${s.name}  [${notes}]\n${s.desc}`, 12, '#e8ecff', 422).height) + 6;
       bottom = Math.max(bottom, y);
     }
     y = bottom + 8;

@@ -16,7 +16,7 @@ import { ClassFx } from '../render/fx/ClassFx';
 import { ProjectileViews } from '../render/ProjectileViews';
 import { Hud } from '../render/Hud';
 import { addArena } from '../textures/backdrops';
-import { drawSkillIcon } from '../ui/skillIcon';
+import { addSkillIcon } from '../ui/skillIcon';
 import { bevel, FONT } from '../ui/widgets';
 
 const BUTTONS: [string, Control, number, number][] = [
@@ -128,7 +128,7 @@ export class BattleScene extends Phaser.Scene {
       // Hotbar buttons: key in the corner, icon above the skill name.
       const [key, name = ''] = skill ? text.split('\n') : [];
       if (skill) {
-        drawSkillIcon(this.add.graphics().setDepth(61), skill, x, y - 10, 30);
+        addSkillIcon(this, skill, x, y - 10, 30).setDepth(61);
         this.add.text(x - w / 2 + 8, y - h / 2 + 4, key, { fontFamily: FONT, fontSize: '12px', color: '#ffd98a' }).setDepth(61);
       }
       this.add.text(x, skill ? y + 17 : y, skill ? name : text, {
