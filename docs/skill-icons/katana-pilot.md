@@ -19,3 +19,10 @@ Follow-ups (Zantei Counter, Divine Slash) have a double border.
 
 ## Still to verify
 Production build, development server, and screenshots of the skill list, Hotbar menu and battle hotbar.
+
+## Two-Handed Sword, Dual Sword and Mage
+Added after the pilot was approved. ![Icon sheet](twohand-dualsword-mage.png)
+
+- **Two-Handed Sword:** oversized blade, warm iron backgrounds, downward weight.
+- **Dual Sword:** paired blades or mirrored arcs.
+- **Mage:** no blades; projectiles and ground circles on violet and blue.

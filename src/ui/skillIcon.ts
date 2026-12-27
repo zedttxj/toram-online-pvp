@@ -14,9 +14,14 @@ const TONES: Record<string, number> = { s: 0xb9c6dc, h: 0xffffff, g: 0xe0ac45, w
 const GLOW: Record<IconKind, number> = { melee: 0xff7a4d, ranged: 0xffd34d, spell: 0xc58bff, support: 0x5fffd9 };
 
 /** Skills with an image in public/assets/icons/<weapon>/. The rest are drawn in code. */
+const FOLDERS = {
+  katana: ['zantei', 'zantei_counter', 'shadowless', 'triple_thrust', 'tenryu', 'kasumisetsu', 'garyou', 'divine_slash'],
+  twohand: ['cleaver', 'hammer_slam', 'lunar_slash', 'sonic_blade', 'storm_blaze', 'gladiate', 'meteor_breaker'],
+  dualsword: ['twin_blades', 'spinning_slash', 'aerial_cut', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'lunar_retreat', 'storm_reaper', 'saber_aura'],
+  mage: ['magic_arrows', 'magic_lances', 'magic_impact', 'magic_storm', 'enchanted_barrier', 'maximizer', 'magic_cannon', 'cannon_charge'],
+};
 const ASSETS: Record<string, string> = Object.fromEntries(
-  ['zantei', 'zantei_counter', 'shadowless', 'triple_thrust', 'tenryu', 'kasumisetsu', 'garyou', 'divine_slash']
-    .map((id) => [id, `assets/icons/katana/${id}.png`]),
+  Object.entries(FOLDERS).flatMap(([folder, ids]) => ids.map((id) => [id, `assets/icons/${folder}/${id}.png`])),
 );
 
 export function loadSkillIcons(scene: Phaser.Scene): void {
