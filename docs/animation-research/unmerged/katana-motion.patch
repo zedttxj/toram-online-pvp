@@ -1,0 +1,1136 @@
+diff --git a/docs/katana/design.md b/docs/katana/design.md
+index ed64bbc..8091b2a 100644
+--- a/docs/katana/design.md
++++ b/docs/katana/design.md
+@@ -88,3 +88,21 @@ Trails and effects already come from events and poses, so extra visual arcs add
+ | Divine Slash | A press during Shadowless is remembered and fires after the fifth cut, so those hits are not lost |
+ | Hotbar order | Zantei, Shadowless, Triple Thrust, Tenryu, Kasumisetsu, Garyou, then sub and support skills |
+ | AI | Uses the new skills; holds Garyou below 3 stacks |
++
++## Second pass: more skills and whole-body motion
++| Item | Built |
++|---|---|
++| Hasso Happa | 18 / 4 / 30, 75 damage, hits in front and behind, walk while sheathing |
++| Sakura Ranman | Hasso Happa as the next skill after Kasumisetsu: 3 x 45, hits all around, 6 MP back per hit, brief i-frames after the last hit |
++| Pulse Blade | 16 / 2 / 24, 65 damage wave that fades to 45% over 600 px |
++| Kasumisetsu | Hits spread from f0/5/10/15 to f0/10/20/30 (active 30 to 44, recovery 22 to 20) so each swing reads; carries up to 130 px forward |
++| Tenryu | Carries up to 45 px forward |
++
++Forward movement never passes the foe. Damage, MP and frames are untested for balance.
++
++**Turning.** `skeleton.ts` now turns the joints about the spine instead of squashing the finished drawing.
++`rig.ts` swaps the near and far limbs, shows the back and passes the weapon behind the body.
++This also changes Dual Sword and dagger spins.
++
++**Whole-body poses.** `render/katana.ts` describes hips, depth, feet, chest and turn. Leg joints are solved from those,
++and each change travels from the feet up to the blade. The choreography is ours; effects hide most of it in the footage.
+diff --git a/docs/katana/skill-research.md b/docs/katana/skill-research.md
+index 5ece753..58f6cee 100644
+--- a/docs/katana/skill-research.md
++++ b/docs/katana/skill-research.md
+@@ -135,3 +135,16 @@ All are Katana skills. Elements and requirements not listed were not verified. L
+ | Magadachi | One-hit damage-reduction parry [L] |
+ | Issen | 2-hit fast draw [L]. Nearest to our `iai` |
+ | Hasso Happa | Area draw around the user [L] |
++
++## Candidates checked in the second pass
++Source [G], Japanese community wiki: https://gamerch.com/toramonline/338282
++
++| Skill | What it does in Toram [G] | Decision |
++|---|---|---|
++| Hasso Happa / Sakura Ranman | Area draw; becomes Sakura Ranman right after Kasumisetsu | Added |
++| Pulse Blade | Ranged vacuum blade, weaker with distance, walk while sheathing | Added |
++| Issen | Very fast 2-hit cut, second hit very likely to crit | Later. Close to Triple Thrust in role; we have no crits |
++| Meikyo Shisui | Crit rate up, defenses down, ends on next skill | Later. Needs a crit system or an agreed substitute |
++| Shukuchi | Passive: normal attacks close the distance | Later. Would change normal attacks |
++| Gust | Dual-wield katana stance with its own attacks | Much larger feature |
++| Magadachi | Single parry with damage reduction | Skip. Zantei already covers it |
+diff --git a/src/core/Fighter.ts b/src/core/Fighter.ts
+index dfabcb1..adf3a07 100644
+--- a/src/core/Fighter.ts
++++ b/src/core/Fighter.ts
+@@ -66,6 +66,8 @@ export class Fighter {
+   /** Set on a training dummy. */
+   dummy: DummyConfig | null = null;
+   stacks = 0;
++  /** The last skill started, for skills that change after another. */
++  lastSkill = '';
+   /** Tenryu Ransei's buff. */
+   ransei = { frames: 0, stacks: 0 };
+ 
+diff --git a/src/core/Match.ts b/src/core/Match.ts
+index ede4b05..6b4564e 100644
+--- a/src/core/Match.ts
++++ b/src/core/Match.ts
+@@ -27,6 +27,7 @@ export interface Projectile {
+   punishFrames: number;
+   hit: boolean;
+   smite: boolean;
++  traveled: number;
+ }
+ 
+ interface Attack {
+@@ -246,7 +247,8 @@ export class Match {
+   }
+ 
+   private startSkill(f: Fighter, slot: ComboSlot, index: number, chain: ChainStep | null = null): boolean {
+-    const def = SKILLS[slot.skill];
++    const asked = SKILLS[slot.skill];
++    const def = asked.becomes && f.lastSkill === asked.becomes.after ? SKILLS[asked.becomes.into] : asked;
+     const tag = TAGS[index === 0 ? 'none' : slot.tag];
+     const mods = tag.mods(index);
+     const recast = def.id === 'tenryu' && f.ransei.frames > 0;
+@@ -258,6 +260,7 @@ export class Match {
+     // Arcane Strike takes everything, unless a tag makes it free.
+     const spent = def.spendsAll && cost > 0 ? f.mp : cost;
+     f.mp -= spent;
++    if (def.id !== KNIFE_FLURRY) f.lastSkill = def.id;
+     if (def.id !== KNIFE_FLURRY) f.arcaneBonus = def.spendsAll ? spent * def.spendsAll : 0;
+     // Knife Combat lasts until a different skill is used. Using it again changes nothing.
+     if (def.id === KNIFE_COMBAT) {
+@@ -295,7 +298,7 @@ export class Match {
+       damage: def.id === KNIFE_FLURRY ? f.def.autoDamage * KNIFE.damagePerHit : damage,
+     }));
+     if (def.id === 'kasumisetsu' && f.ransei.frames > 0) {
+-      plan.push({ at: 26, damage: 40 + 15 * f.ransei.stacks });
++      plan.push({ at: 40, damage: 40 + 15 * f.ransei.stacks });
+       f.ransei = { frames: RANSEI_FRAMES + 180 * f.ransei.stacks, stacks: 0 };
+       this.tag(f, "ZAN'I", '#ffd0e0');
+     }
+@@ -338,6 +341,13 @@ export class Match {
+       this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
+       this.tag(f, d.name.toUpperCase(), '#a0ffcf');
+     }
++    const step = d.advance;
++    if (step && a.frame >= step.from && a.frame < step.to) {
++      // Never walks through the foe, and only walks toward them.
++      const gap = (foe.x - f.x) * f.facing - 60;
++      const pace = step.distance / (step.to - step.from);
++      if (gap > 0) f.x = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * Math.min(pace, gap)));
++    }
+     const t = a.frame - d.startup;
+     if (d.damage > 0 && t >= 0 && t < d.active) {
+       if (d.projectile) {
+@@ -349,7 +359,7 @@ export class Match {
+           });
+           this.projectiles.push({
+             x: f.x + f.facing * 40, y: f.y - 60, vx: f.facing * d.projectile.speed, owner: f.id,
+-            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0,
++            def: d, proj: d.projectile, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal, punishFrames: a.mods.punishFrames, hit: false, smite: a.mods.punishFrames > 0, traveled: 0,
+           });
+         }
+       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
+@@ -360,7 +370,7 @@ export class Match {
+         const src = this.source(f, d.id, a.mods.punishFrames > 0);
+         this.events.push({ type: 'slash', x: f.x, y: f.y - 55, facing: f.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
+         const flurry = d.id === KNIFE_FLURRY;
+-        if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range)) {
++        if (this.inReach(f, foe, flurry ? f.def.autoRange : d.range, d.around)) {
+           const outcome = this.resolve(f, foe, {
+             damage: damage * a.mods.damage, posture: d.posture, stun: d.stun, knockback: d.knockback,
+             pierce: false, armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
+@@ -371,7 +381,10 @@ export class Match {
+             // The Focus bonus is per auto attack, so it pays on the first strike only.
+             this.recoverMp(f, KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit));
+           }
+-          if (outcome === 'hit') a.connected = true;
++          if (outcome === 'hit') {
++            a.connected = true;
++            if (d.mpPerHit) this.recoverMp(f, d.mpPerHit);
++          }
+           if (outcome === 'block') a.blocked = true;
+           if (outcome === 'deflect') return;
+         }
+@@ -436,8 +449,8 @@ export class Match {
+     f.gainMp(amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1));
+   }
+ 
+-  private inReach(f: Fighter, foe: Fighter, range: number): boolean {
+-    const dx = (foe.x - f.x) * f.facing;
++  private inReach(f: Fighter, foe: Fighter, range: number, around = false): boolean {
++    const dx = around ? Math.abs(foe.x - f.x) : (foe.x - f.x) * f.facing;
+     return dx > -30 && dx <= range && Math.abs(foe.y - f.y) < REACH_Y;
+   }
+ 
+@@ -573,14 +586,17 @@ export class Match {
+   private updateProjectiles(): void {
+     this.projectiles = this.projectiles.filter((p) => {
+       p.x += p.vx;
++      p.traveled += Math.abs(p.vx);
+       if (p.x < 0 || p.x > WALL_R + 60) {
+         if (!p.hit) this.punish(p);
+         return false;
+       }
+       const target = this.fighters[1 - p.owner];
+       if (p.hit || Math.abs(p.x - target.x) > 30 || Math.abs(p.y - (target.y - 55)) > 60) return true;
++      const fade = p.proj.falloff;
++      const faded = fade ? Math.max(fade.floor, 1 - (p.traveled / fade.over) * (1 - fade.floor)) : 1;
+       const outcome = this.resolve(this.fighters[p.owner], target, {
+-        damage: p.damage, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
++        damage: p.damage * faded, posture: p.def.posture, stun: p.def.stun, knockback: p.def.knockback,
+         pierce: p.proj.pierce, armorBreak: p.def.armorBreak ?? 0, lifesteal: p.lifesteal, dot: p.def.dot,
+         src: this.source(this.fighters[p.owner], p.def.id, p.smite),
+       }, p);
+diff --git a/src/core/loadout.ts b/src/core/loadout.ts
+index 257bf2a..28b112f 100644
+--- a/src/core/loadout.ts
++++ b/src/core/loadout.ts
+@@ -17,7 +17,7 @@ const resolveSub = (cls: ClassId, sub: SubId): SubId => (canEquip(cls, sub) ? su
+ 
+ export const hasPoisonSynergy = (cls: ClassId, sub: SubId): boolean => cls === 'sword' && sub === 'arrows';
+ 
+-const KATANA_EXTRA = ['triple_thrust', 'tenryu', 'kasumisetsu', 'garyou'];
++const KATANA_EXTRA = ['triple_thrust', 'tenryu', 'kasumisetsu', 'garyou', 'hasso', 'pulse'];
+ 
+ /** The I skill, after synergies. */
+ export const specialSkill = (cls: ClassId, sub: SubId): string =>
+diff --git a/src/core/types.ts b/src/core/types.ts
+index b6eafe6..e7c42f5 100644
+--- a/src/core/types.ts
++++ b/src/core/types.ts
+@@ -91,7 +91,9 @@ export interface ProjectileDef {
+   /** Frames between shots. */
+   spacing: number;
+   pierce: boolean;
+-  texture: 'arrow' | 'bolt' | 'sub-dagger';
++  texture: 'arrow' | 'bolt' | 'sub-dagger' | 'wave';
++  /** Damage fades with distance, reaching `floor` of full after `over` pixels. */
++  falloff?: { over: number; floor: number };
+ }
+ /** Whether a skill may be slot 1 of a combo. It can always be a follow-up or used alone. */
+ export type OpenerRule = 'allowed' | 'disallowed';
+@@ -144,6 +146,14 @@ export interface SkillDef {
+   dashThrough?: { from: number; to: number; reach: number; past: number; miss: number };
+   /** Against a poisoned foe: adds `bonus` damage and replaces the poison with `dot`. */
+   consumesPoison?: { bonus: number; dot: DotDef };
++  /** Steps toward the foe between these frames, up to `distance`, stopping short of them. */
++  advance?: { from: number; to: number; distance: number };
++  /** Also hits a foe behind. */
++  around?: boolean;
++  /** Turns into `into` when it is the next skill used after `after`. */
++  becomes?: { after: string; into: string };
++  /** MP restored by each hit that lands. */
++  mpPerHit?: number;
+   /** May walk during recovery. */
+   moveInRecovery?: boolean;
+ }
+diff --git a/src/data/fx.ts b/src/data/fx.ts
+index 07d6068..8ea51f6 100644
+--- a/src/data/fx.ts
++++ b/src/data/fx.ts
+@@ -59,6 +59,9 @@ export const CLASS_FX: Record<ClassId, ClassFxDef> = {
+ export const SKILL_FX: Record<string, SkillFx> = {
+   zantei: { style: 'katana', theme: t(0x5ce1e6, 0xffffff) },
+   zantei_counter: { style: 'katana', theme: t(0x5ce1e6, 0xffffff), heavy: true, lunge: true },
++  hasso: { style: 'katana', theme: t(0xffb02e, 0xfff6d0) },
++  sakura: { style: 'katana', theme: t(0xff7fb6, 0xffffff), heavy: true },
++  pulse: { style: 'katana', theme: t(0x9fe8ff, 0xffffff) },
+   triple_thrust: { style: 'thrust', theme: t(0xff3f62, 0xffe3e8) },
+   tenryu: { style: 'katana', theme: t(0xffd25a, 0xfffbe8) },
+   kasumisetsu: { style: 'katana', theme: t(0xff8fc0, 0xffeef6) },
+diff --git a/src/data/skills.ts b/src/data/skills.ts
+index b6e427a..2765453 100644
+--- a/src/data/skills.ts
++++ b/src/data/skills.ts
+@@ -100,24 +100,26 @@ const LIST: SkillDef[] = [
+     posture: 5,
+     knockback: 1,
+     stacks: 1,
++    advance: { from: 10, to: 30, distance: 45 },
+   }),
+   skill({
+     id: "kasumisetsu",
+     name: "Kasumisetsu Getsuka",
+     comboOpener: "allowed",
+-    desc: "4 cuts that resist interruption (-40% damage). With Tenryu buff: extra finisher, buff extended.",
++    desc: "4 turning cuts that carry you forward and resist interruption (-40% damage). With Tenryu buff: extra finisher, buff extended.",
+     mp: 34,
+     startup: 14,
+-    active: 30,
+-    recovery: 22,
++    active: 44,
++    recovery: 20,
+     damage: 22,
+     hits: 4,
+-    hitAt: [0, 5, 10, 15],
++    hitAt: [0, 10, 20, 30],
+     range: 125,
+     posture: 6,
+     knockback: 1,
+     stacks: 1,
+     superArmor: 0.4,
++    advance: { from: 8, to: 52, distance: 130 },
+   }),
+   skill({
+     id: "garyou",
+@@ -153,6 +155,62 @@ const LIST: SkillDef[] = [
+     perStack: 0,
+     invulnerableFrom: 8,
+   }),
++  skill({
++    id: "hasso",
++    name: "Hasso Happa",
++    comboOpener: "allowed",
++    desc: "Turning draw that hits all around. Walk while sheathing. Right after Kasumisetsu it becomes Sakura Ranman.",
++    mp: 28,
++    startup: 18,
++    active: 4,
++    recovery: 30,
++    damage: 75,
++    range: 140,
++    posture: 14,
++    knockback: 9,
++    stun: 18,
++    stacks: 1,
++    around: true,
++    moveInRecovery: true,
++    becomes: { after: "kasumisetsu", into: "sakura" },
++  }),
++  skill({
++    id: "sakura",
++    name: "Sakura Ranman",
++    comboOpener: "disallowed",
++    desc: "Hasso Happa right after Kasumisetsu.",
++    mp: 28,
++    startup: 16,
++    active: 30,
++    recovery: 26,
++    damage: 45,
++    hits: 3,
++    hitAt: [4, 14, 24],
++    range: 150,
++    posture: 8,
++    knockback: 2,
++    stun: 18,
++    stacks: 1,
++    around: true,
++    mpPerHit: 6,
++    invulnerableFrom: 46,
++  }),
++  skill({
++    id: "pulse",
++    name: "Pulse Blade",
++    comboOpener: "allowed",
++    desc: "A cutting wave that weakens with distance. Walk while sheathing.",
++    mp: 16,
++    startup: 16,
++    active: 2,
++    recovery: 24,
++    damage: 65,
++    projectile: { speed: 13, count: 1, spacing: 1, pierce: false, texture: "wave", falloff: { over: 600, floor: 0.45 } },
++    posture: 10,
++    knockback: 5,
++    stacks: 1,
++    moveInRecovery: true,
++  }),
+   // Sword
+   skill({
+     id: "riposte",
+diff --git a/src/render/FighterView.ts b/src/render/FighterView.ts
+index cc27ff6..b96a9e0 100644
+--- a/src/render/FighterView.ts
++++ b/src/render/FighterView.ts
+@@ -153,22 +153,16 @@ export class FighterView {
+     }
+   }
+ 
+-  /** Width multiplier for a turn about the vertical axis; never quite edge-on. */
+-  private spin(pose: Pose): number {
+-    const c = Math.cos(pose.turn * Math.PI * 2);
+-    return Math.abs(c) < 0.4 ? (c < 0 ? -0.4 : 0.4) : c;
+-  }
+-
+   /** A point rotated by the somersault, about the body's middle, and raised. */
+   private tumbled(p: Point, pose: Pose): Point {
+     const [cos, sin, dx, dy] = [Math.cos(pose.flip), Math.sin(pose.flip), p.x - pose.dx, p.y + PIVOT];
+     return { x: pose.dx + dx * cos - dy * sin, y: -PIVOT + dx * sin + dy * cos - pose.lift };
+   }
+ 
+-  /** Applies spin, somersault and lift to the drawn body only. */
++  /** Applies somersault and lift to the drawn body. Turning is solved in the skeleton. */
+   private place(pose: Pose): void {
+     const origin = this.tumbled({ x: 0, y: 0 }, pose);
+-    this.rig.parts.setPosition(origin.x * this.spin(pose), origin.y).setRotation(pose.flip).setScale(this.spin(pose), 1);
++    this.rig.parts.setPosition(origin.x, origin.y).setRotation(pose.flip);
+   }
+ 
+   sync(f: Fighter, frame: number): void {
+@@ -218,16 +212,16 @@ export class FighterView {
+     const joints = rig.apply(pose, now, speed);
+     // Support skills deal no damage and shouldn't leave a ribbon.
+     const slicing = cutting && pose.draw < 0.5 && (!a || a.def.damage > 0);
+-    // Ribbons follow each hand through the same spin and somersault the body is drawn with.
++    // Ribbons follow each hand through the same somersault the body is drawn with.
+     const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;
+-    const facing = f.facing * this.spin(pose);
++    const facing = f.facing;
+     const tip = (hand: Point, angle: number) => {
+       const at = this.tumbled(hand, pose);
+       const turned = angle + pose.flip;
+       return { x: f.x + at.x * facing, y: f.y + at.y, angle: facing > 0 ? turned : Math.PI - turned };
+     };
+-    this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
+-    this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
++    this.ribbon?.update(slicing ? tip(joints.hand, joints.blade) : null, now, color);
++    this.ribbonB?.update(slicing ? tip(joints.handB, joints.bladeB) : null, now, color);
+     // The daggers lie along the forearms, not at the main weapon's angle.
+     const stabbing = cutting && (a?.def.id === KNIFE_FLURRY || a?.def.id === 'flincher_knife' || a?.def.id === 'arcane_strike');
+     const along = (hand: Point, elbow: Point) => tip(hand, Math.atan2(hand.y - elbow.y, hand.x - elbow.x));
+diff --git a/src/render/animation.ts b/src/render/animation.ts
+index f9a8429..98fa23b 100644
+--- a/src/render/animation.ts
++++ b/src/render/animation.ts
+@@ -215,7 +215,9 @@ export class Animator {
+       return key({
+         // Lean further while getting up to speed; shoulders turn against the hips.
+         // Stay upright and guarded when giving ground.
+-        lean: back ? 0.04 : 0.32 + Math.max(0, 0.18 - this.running * 0.012), head: back ? 0 : -0.15, twist: -0.55 * sin,
++        // The back dips on each footfall and the hips turn with the stride, so the whole body runs.
++        lean: (back ? 0.04 : 0.32 + Math.max(0, 0.18 - this.running * 0.012)) + 0.04 * Math.cos(this.stride * Math.PI * 4),
++        head: back ? 0 : -0.15, twist: -0.55 * sin, turn: 0.035 * sin,
+         ...this.legs,
+         shoulderB: 0.7 * sin, elbowB: 1.1,
+         ...(trails && !back ? { shoulder: -0.55 - 0.15 * sin, elbow: 0.5, blade: 2.65 } : { shoulder: 0.6 - 0.3 * sin }),
+diff --git a/src/render/fx/ClassFx.ts b/src/render/fx/ClassFx.ts
+index 933f635..26ec453 100644
+--- a/src/render/fx/ClassFx.ts
++++ b/src/render/fx/ClassFx.ts
+@@ -42,6 +42,11 @@ export class ClassFx {
+     katana: ({ e, theme, big }) => {
+       // Keep the arc's edge at about the skill's real reach.
+       const size = e.range / 120;
++      // Cuts that circle the body leave a ring behind as well as in front.
++      if (e.src.skill === 'hasso' || e.src.skill === 'sakura') {
++        this.kit.arc(e.x, e.y, -e.facing, theme.edge, size, 0.55, 220);
++        this.kit.ring(e.x, e.y, theme.core, e.range / 45, 30, 3);
++      }
+       this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.1, 0.2, 210);
+       this.kit.arc(e.x, e.y, e.facing, theme.edge, size, 0.6, 160);
+       this.kit.arc(e.x, e.y, e.facing, theme.core, size * 0.92, 0.75, 110);
+diff --git a/src/render/katana.ts b/src/render/katana.ts
+index 0eab3aa..fa1bc34 100644
+--- a/src/render/katana.ts
++++ b/src/render/katana.ts
+@@ -1,10 +1,15 @@
+ /**
+  * Katana motion, used only by the Katana class. The poses are our own choreography.
+  * Taken from Toram frames: the upright neutral with the blade at the hip, the low
+- * forward crouch and the held low finish (see docs/katana/skill-research.md).
++ * forward crouch, the held low finish, and Kasumisetsu's turning chain
++ * (see docs/katana/skill-research.md).
++ *
++ * Moves are written for the whole body: where the hips are, how low they sit, where
++ * each foot stands and how the body is turned. Leg joints are worked out from that,
++ * and the parts of the body follow one another through every change.
+  */
+ import type { AnimState, Target } from './animation';
+-import type { Pose } from './skeleton';
++import { legAngles, type Pose } from './skeleton';
+ 
+ type Keys = Partial<Pose>;
+ 
+@@ -22,72 +27,164 @@ export const sheathed = (breath: number): Keys => ({
+   shoulder: -0.05, elbow: 1.0, blade: -0.25, stow: 1,
+ });
+ 
+-const LOAD: Keys = { sway: -6, twist: -0.8, thighF: 0.5, kneeF: 0.6, thighB: -0.4, kneeB: 0.8 };
+-const DRIVE: Keys = { sway: 7, twist: 0.8, thighF: 0.9, kneeF: 1.0, thighB: -0.8, kneeB: 0.15 };
+-/** Low and wide with the weight forward. */
+-const CROUCH: Keys = { sway: 4, lean: 0.55, head: -0.3, thighF: 1.25, kneeF: 1.6, thighB: -0.8, kneeB: 0.9 };
++/** A whole-body key pose. */
++interface Body {
++  /** Hips, forward of the fighter's position. */
++  x: number;
++  /** How deep the hips sit: 0 standing, 1 as low as a lunge goes. */
++  low: number;
++  /** Where each foot is, forward of the fighter's position. */
++  front: number;
++  back: number;
++  /** How high each foot is off the ground. */
++  upF: number;
++  upB: number;
++  lean: number;
++  /** Shoulders against hips: -1 wound back, 1 driven through. */
++  twist: number;
++  /** Whole-body turn, in turns. */
++  turn: number;
++  arm: number;
++  elbow: number;
++  blade: number;
++  /** Off arm, used only when it lets go of the hilt. */
++  off: number;
++  offElbow: number;
++  /** Whole body off the ground. */
++  lift: number;
++  stow: number;
++}
+ 
+-type Swing = [windup: Keys, strike: Keys];
++const GUARD: Body = {
++  x: 0, low: 0.18, front: 19, back: -17, upF: 0, upB: 0, lean: 0.04, twist: 0, turn: 0,
++  arm: 0.55, elbow: 0.8, blade: -0.45, off: 0.2, offElbow: 0.9, lift: 0, stow: 0,
++};
++const body = (k: Partial<Body>): Body => ({ ...GUARD, ...k });
+ 
+-const KESA: Swing = [
+-  { ...LOAD, shoulder: 2.7, elbow: 0.8, blade: -2.4, lean: -0.08 },
+-  { ...DRIVE, shoulder: 0.9, elbow: 0.15, blade: 0.7, lean: 0.2, dx: 7 },
+-];
+-const RISING: Swing = [
+-  { ...LOAD, shoulder: 0.1, elbow: 0.35, blade: 2.0, lean: 0.3 },
+-  { ...DRIVE, shoulder: 2.3, elbow: 0.2, blade: -1.5, lean: -0.08, dx: 8 },
+-];
+-const REVERSE: Swing = [
+-  { ...LOAD, twist: 0.8, shoulder: 0.5, elbow: 1.8, blade: 2.9, lean: 0.12 },
+-  { ...DRIVE, twist: -0.6, shoulder: 1.6, elbow: 0.05, blade: -0.15, lean: 0.14, dx: 9 },
+-];
+-const DROP: Swing = [
+-  { ...LOAD, shoulder: 3.05, elbow: 0.9, blade: -3.0, lean: -0.25 },
+-  { ...DRIVE, kneeF: 1.45, shoulder: 0.75, elbow: 0.05, blade: 0.95, lean: 0.48, dx: 9 },
+-];
+-const thrust = (shoulder: number, blade: number, lean: number, dx: number): Swing => [
+-  { ...LOAD, twist: -0.9, shoulder: -0.55, elbow: 2.1, blade, lean: lean - 0.25, dx: dx - 16 },
+-  { ...DRIVE, thighF: 1.1, shoulder, elbow: 0, blade, lean, dx },
+-];
+-/** Hip draw: coiled over the scabbard, then the arm fully out. */
+-const DRAW: Swing = [
+-  { ...CROUCH, sway: -5, twist: -1, shoulder: -0.1, elbow: 1.2, blade: -0.25, dx: -4, stow: 1 },
+-  { ...DRIVE, thighF: 1.25, thighB: -0.95, kneeB: 0.1, shoulder: 1.75, elbow: 0, blade: -0.2, lean: 0.34, dx: 20, stow: 0 },
+-];
++const SHEATHED = body({ low: 0.04, front: 12, back: -11, arm: -0.05, elbow: 1.0, blade: -0.25, stow: 1 });
++
++/** Leg length when nearly straight, and how far the hips can drop from it. */
++const LEG = 43.5;
++const DROP = 19;
++
++function toPose(b: Body, ready: Pose): Pose {
++  const height = LEG - b.low * DROP;
++  // Hip sockets sit 3 ahead of and 4 behind the spine.
++  const [thighF, kneeF] = legAngles(b.front - b.x - 3, height - b.upF);
++  const [thighB, kneeB] = legAngles(b.back - b.x + 4, height - b.upB);
++  return {
++    ...ready, thighF, kneeF, thighB, kneeB, sway: 0, dx: b.x,
++    // The head stays level and on the foe while the back bends.
++    lean: b.lean, head: -b.lean * 0.55, twist: b.twist, turn: b.turn,
++    shoulder: b.arm, elbow: b.elbow, blade: b.blade, shoulderB: b.off, elbowB: b.offElbow,
++    lift: b.lift, stow: b.stow,
++  };
++}
+ 
+ const clamp = (t: number) => Math.min(1, Math.max(0, t));
+ const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
+-const snap = (t: number) => 1 - (1 - clamp(t)) ** 3;
+ 
+-function blend(a: Pose, b: Pose, t: number): Pose {
++type Ease = 'in' | 'out' | 'both' | 'run';
++const EASE: Record<Ease, (t: number) => number> = {
++  /** Gathers speed into a cut. */
++  in: (t) => t * t * (2.2 - 1.2 * t),
++  /** Stops hard. */
++  out: (t) => 1 - (1 - t) ** 3,
++  both: smooth,
++  /** Passing through, without slowing. */
++  run: (t) => t,
++};
++
++/**
++ * A movement starts at the ground and travels up: feet and hips, then the back and
++ * shoulders, then the arm, and the blade last. All of them arrive together.
++ */
++const LAG: Partial<Record<keyof Body, number>> = {
++  twist: 0.05, lean: 0.08, arm: 0.14, off: 0.14, elbow: 0.22, offElbow: 0.22, blade: 0.2,
++};
++
++function between(a: Body, b: Body, t: number, ease: Ease): Body {
+   const out = { ...a };
+-  for (const k of Object.keys(out) as (keyof Pose)[]) out[k] = a[k] + (b[k] - a[k]) * t;
++  for (const k of Object.keys(out) as (keyof Body)[]) {
++    const lag = LAG[k] ?? 0;
++    out[k] = a[k] + (b[k] - a[k]) * EASE[ease](clamp((t - lag) / (1 - lag)));
++  }
++  // A foot that travels far is picked up and put down, not dragged.
++  const step = Math.sin(Math.PI * clamp(t));
++  if (Math.abs(b.front - a.front) > 14) out.upF += step * 7;
++  if (Math.abs(b.back - a.back) > 14) out.upB += step * 7;
+   return out;
+ }
+ 
++/** Frame, pose to be in on that frame, and how to get there. */
++type Key = [at: number, pose: Body, ease?: Ease];
++
++function sample(keys: Key[], frame: number): Body {
++  if (frame <= keys[0][0]) return keys[0][1];
++  for (let i = 1; i < keys.length; i++) {
++    const [at, pose, ease = 'both'] = keys[i];
++    const [from, before] = keys[i - 1];
++    if (frame <= at) return between(before, pose, (frame - from) / (at - from), ease);
++  }
++  return keys[keys.length - 1][1];
++}
++
++/* ---- Cuts: a load that winds the whole body and a strike that unwinds it. ---- */
++
++type Cut = [load: Body, strike: Body];
++
++/** Weight over the back leg, shoulders wound away. */
++const LOAD: Partial<Body> = { x: -7, low: 0.42, front: 17, back: -22, twist: -1, turn: -0.06 };
++/** Weight thrown onto a long front leg. */
++const DRIVE: Partial<Body> = { x: 13, low: 0.6, front: 36, back: -24, twist: 1, turn: 0.04 };
++
++const KESA: Cut = [
++  body({ ...LOAD, low: 0.2, lean: -0.14, arm: 2.75, elbow: 0.8, blade: -2.5 }),
++  body({ ...DRIVE, lean: 0.34, arm: 0.85, elbow: 0.15, blade: 0.75 }),
++];
++const RISING: Cut = [
++  body({ ...LOAD, low: 0.85, lean: 0.45, arm: 0.1, elbow: 0.35, blade: 2.3 }),
++  body({ ...DRIVE, low: 0.05, lean: -0.16, arm: 2.35, elbow: 0.2, blade: -1.55, lift: 3 }),
++];
++const LEVEL: Cut = [
++  body({ ...LOAD, turn: -0.14, lean: 0.1, arm: 0.7, elbow: 1.8, blade: 2.9 }),
++  body({ ...DRIVE, lean: 0.18, arm: 1.6, elbow: 0.05, blade: -0.08 }),
++];
++const DROP_CUT: Cut = [
++  body({ ...LOAD, low: 0.05, x: -2, lean: -0.3, arm: 3.05, elbow: 0.9, blade: -3.0, lift: 8 }),
++  body({ ...DRIVE, low: 1, lean: 0.62, arm: 0.7, elbow: 0.05, blade: 0.95 }),
++];
++/** High, middle and low thrusts, the body stabbing forward with each. */
++const thrust = (arm: number, blade: number, lean: number, low: number, x: number): Cut => [
++  body({ x: x - 16, low, front: 22, back: -24, twist: -1, turn: -0.08, lean: lean - 0.28, arm: -0.55, elbow: 2.1, blade }),
++  body({ x, low, front: x + 24, back: -24, twist: 1, turn: 0.03, lean, arm, elbow: 0, blade }),
++];
++
++/** Low and wide with the weight forward. */
++const CROUCH = body({ x: 6, low: 0.95, front: 32, back: -28, lean: 0.55, arm: 0.6, elbow: 0.6, blade: 0.45 });
++/** Coiled over the scabbard. */
++const COIL = body({ x: -9, low: 0.85, front: 20, back: -26, lean: 0.45, twist: -1, turn: -0.12, arm: -0.1, elbow: 1.2, blade: -0.25, stow: 1 });
++/** The arm fully out after a draw, the whole body behind it. */
++const DRAWN = body({ x: 17, low: 0.75, front: 42, back: -28, lean: 0.34, twist: 1, turn: 0.06, arm: 1.75, elbow: 0, blade: -0.2, off: -0.9, offElbow: 1.6 });
++
++/** Plays one cut per hit, each flowing into the next. */
+ interface Move {
+-  /** One per hit, in order. */
+-  cuts: Swing[];
+-  /** Where the body settles once the last cut is done. */
+-  finish?: Keys;
++  cuts: Cut[];
++  finish?: Body;
+ }
+ 
+ const MOVES: Record<string, Move> = {
+-  zantei: { cuts: [KESA, RISING, REVERSE, DROP] },
+-  zantei_counter: { cuts: [DRAW], finish: { ...CROUCH, shoulder: 1.9, elbow: 0, blade: -0.3 } },
+-  // High, middle, low, ending in the crouch.
++  zantei: { cuts: [KESA, RISING, LEVEL, DROP_CUT] },
++  zantei_counter: { cuts: [[COIL, DRAWN]], finish: body({ ...CROUCH, arm: 1.9, elbow: 0, blade: -0.3 }) },
+   triple_thrust: {
+-    cuts: [thrust(1.95, -0.3, 0.18, 12), thrust(1.55, 0, 0.32, 17), thrust(1.05, 0.25, 0.5, 21)],
+-    finish: { ...CROUCH, shoulder: 1.2, elbow: 0.1, blade: 0.1, dx: 8 },
++    cuts: [thrust(1.95, -0.3, 0.18, 0.35, 9), thrust(1.55, 0, 0.34, 0.6, 14), thrust(1.05, 0.25, 0.52, 0.9, 19)],
++    finish: body({ ...CROUCH, x: 12, front: 40, arm: 1.2, elbow: 0.1, blade: 0.1 }),
+   },
+-  // Four different lines.
+-  tenryu: { cuts: [REVERSE, RISING, KESA, thrust(1.55, 0, 0.32, 16)] },
+-  // Advances a little further with each cut.
+-  kasumisetsu: { cuts: [KESA, REVERSE, RISING, DROP].map(([w, s], i) => [w, { ...s, dx: 6 + i * 5 }] as Swing) },
++  tenryu: { cuts: [LEVEL, RISING, KESA, thrust(1.55, 0, 0.34, 0.65, 15)] },
+   garyou: {
+     cuts: [[
+-      { ...LOAD, sway: -9, shoulder: 3.1, elbow: 0.7, blade: -3.3, lean: -0.36, head: -0.15, shoulderB: 2.8 },
+-      { ...DRIVE, sway: 10, thighF: 1.25, kneeF: 1.6, shoulder: 0.55, elbow: 0, blade: 1.05, lean: 0.62, dx: 14 },
++      body({ x: -10, low: 0.05, front: 14, back: -20, upF: 9, lean: -0.42, twist: -0.8, turn: -0.08, arm: 3.1, elbow: 0.7, blade: -3.3 }),
++      body({ x: 18, low: 1, front: 46, back: -26, lean: 0.68, twist: 1, turn: 0.05, arm: 0.55, elbow: 0, blade: 1.05 }),
+     ]],
+   },
+ };
+@@ -97,72 +194,148 @@ type Attack = NonNullable<AnimState['attack']>;
+ /** Frames a cut starts before its hit lands, so contact and damage agree. */
+ const LEAD = 3;
+ 
+-function shadowless(a: Attack, t: number, ready: Pose): Target {
+-  const rest: Pose = { ...ready, ...sheathed(0) };
+-  if (t < 0) return { pose: blend(ready, { ...ready, ...DRAW[0] }, smooth(a.frame / (a.startup * 0.6))), snap: 0.6, cutting: false };
+-  // One cut faster than the eye, then a slow resheathe while the hits arrive.
+-  if (t < 6) return { pose: blend({ ...ready, ...DRAW[0], stow: 0 }, { ...ready, ...DRAW[1] }, snap((t + 1) / 3)), snap: 0.95, cutting: true };
+-  const out: Pose = { ...ready, ...DRAW[1] };
+-  const putting: Pose = { ...ready, ...CROUCH, lean: 0.2, shoulder: 0.5, elbow: 1.6, blade: -0.25 };
+-  if (t < 18) return { pose: blend(out, putting, smooth((t - 6) / 12)), snap: 0.5, cutting: false };
+-  return { pose: blend({ ...putting, stow: 1 }, rest, smooth((t - 18) / (a.active - 18))), snap: 0.4, cutting: false };
++/** Turns a list of cuts into one timeline. */
++function timeline(a: Attack, move: Move): Key[] {
++  const at = (a.at ?? [0]).map((hit) => a.startup + hit);
++  const first = at[0];
++  // Gather, then hold still until the cut.
++  const keys: Key[] = [[0, GUARD], [(first - LEAD) * 0.65, move.cuts[0][0]], [first - LEAD, move.cuts[0][0]]];
++  at.forEach((hit, i) => {
++    const [load, strike] = move.cuts[i % move.cuts.length];
++    if (i > 0) keys.push([Math.max(hit - LEAD, at[i - 1] + 2), load, 'both']);
++    keys.push([hit + 1, strike, 'in']);
++  });
++  const [, last] = keys[keys.length - 1];
++  const end = a.startup + a.active + a.recovery;
++  const settled = move.finish ?? last;
++  const from = keys[keys.length - 1][0];
++  keys.push([from + (end - from) * 0.2, settled, 'out']);
++  keys.push([from + (end - from) * 0.6, settled]);
++  keys.push([end, { ...GUARD, turn: Math.round(settled.turn) }]);
++  return keys;
+ }
+ 
+-function divine(a: Attack, t: number, ready: Pose): Target {
+-  const coil: Pose = { ...ready, ...DRAW[0], lean: 0.7, kneeF: 1.9, kneeB: 1.3 };
+-  if (t < 0) return { pose: blend({ ...ready, ...sheathed(0) }, coil, smooth(a.frame / (a.startup * 0.6))), snap: 0.55, cutting: false };
+-  const wide: Pose = { ...ready, ...DRAW[1], shoulder: 2.0, blade: -0.7, dx: 24 };
+-  // The blade is held low and diagonal while the cuts hang in the air.
+-  const low: Pose = { ...ready, ...CROUCH, lean: 0.3, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 18 };
+-  if (t < a.active) {
+-    return { pose: { ...blend({ ...coil, stow: 0 }, wide, snap(t / (a.active * 0.6))), turn: smooth(t / a.active) }, snap: 0.95, cutting: true };
++/**
++ * Kasumisetsu Getsuka: the whole body swings. A stepping diagonal, a full turn with
++ * the blade flung level, a leaping rising cut and a turning drop from the air, each
++ * starting out of the one before. Zan'i adds one more wide turn.
++ */
++function kasumisetsu(a: Attack): Key[] {
++  const [h1, h2, h3, h4, extra] = (a.at ?? [0, 10, 20, 30]).map((hit) => a.startup + hit);
++  const end = a.startup + a.active + a.recovery;
++  const wind = body({ x: -11, low: 0.75, front: 14, back: -26, lean: 0.12, twist: -1, turn: -0.16, arm: 2.7, elbow: 1.0, blade: -2.7 });
++  const cut1 = body({ x: 14, low: 0.8, front: 38, back: -22, lean: 0.55, twist: 1, turn: 0.08, arm: 0.75, elbow: 0.1, blade: 0.95 });
++  // Halfway round: back to the foe, the blade trailing out behind the turn.
++  const round = body({ x: 6, low: 0.35, front: 10, back: -10, upB: 12, lean: 0.1, twist: -0.6, turn: 0.55, arm: 1.5, elbow: 0.2, blade: 0.05, off: -1.4, offElbow: 1.6 });
++  const cut2 = body({ x: 8, low: 0.7, front: 30, back: -30, lean: 0.25, twist: 0.8, turn: 1.02, arm: 1.6, elbow: 0, blade: -0.05 });
++  const sink = body({ x: 0, low: 1, front: 26, back: -22, lean: 0.62, twist: -1, turn: 0.96, arm: 0.0, elbow: 0.4, blade: 2.6 });
++  const rise = body({ x: 14, low: 0.1, front: 24, back: -12, upF: 14, upB: 4, lean: -0.3, twist: 1, turn: 1.08, arm: 2.55, elbow: 0.1, blade: -1.7, lift: 20 });
++  const air = body({ x: 6, low: 0.3, front: 16, back: -16, upF: 18, upB: 20, lean: -0.1, twist: -0.6, turn: 1.55, arm: 3.0, elbow: 0.7, blade: -2.9, lift: 30 });
++  const slam = body({ x: 18, low: 1, front: 46, back: -28, lean: 0.66, twist: 1, turn: 2.03, arm: 0.65, elbow: 0, blade: 1.0 });
++  const keys: Key[] = [
++    [0, GUARD], [h1 - 6, wind, 'out'], [h1 - 3, wind], [h1 + 1, cut1, 'in'],
++    [h1 + 5, round, 'run'], [h2 + 1, cut2, 'run'],
++    [h3 - 4, sink, 'out'], [h3 + 1, rise, 'in'],
++    [h4 - 4, air, 'run'], [h4 + 1, slam, 'in'],
++  ];
++  if (extra === undefined) {
++    keys.push([h4 + 6, slam], [end - 14, slam], [end, { ...GUARD, turn: 2 }]);
++    return keys;
+   }
+-  const back = (t - a.active) / a.recovery;
+-  if (back < 0.55) return { pose: { ...low, turn: 1 }, snap: 0.45, cutting: back < 0.1 };
+-  return { pose: { ...blend(low, { ...ready, ...sheathed(0) }, smooth((back - 0.55) / 0.45)), turn: 1 }, snap: 0.45, cutting: false };
++  const fling = body({ x: 6, low: 0.4, front: 14, back: -14, upB: 10, lean: 0.05, twist: -1, turn: 2.55, arm: 1.55, elbow: 0.1, blade: 0, off: -1.5, offElbow: 1.5 });
++  const wide = body({ x: 16, low: 0.85, front: 42, back: -34, lean: 0.34, twist: 1, turn: 3.0, arm: 1.7, elbow: 0, blade: -0.12, off: -1.0, offElbow: 1.5 });
++  keys.push([h4 + 5, slam], [extra - 3, fling, 'run'], [extra + 1, wide, 'run'], [end - 14, wide], [end, { ...GUARD, turn: 3 }]);
++  return keys;
++}
++
++/** One draw faster than the eye, then a slow resheathe while the hits arrive. */
++function shadowless(a: Attack): Key[] {
++  const s = a.startup;
++  const putting = body({ ...CROUCH, x: 8, low: 0.7, lean: 0.25, twist: -0.3, arm: 0.5, elbow: 1.6, blade: -0.25 });
++  return [
++    [0, GUARD], [s * 0.55, COIL, 'out'], [s - 1, { ...COIL, x: -11, low: 0.95 }],
++    [s + 3, { ...DRAWN, x: 24, front: 50 }, 'in'], [s + 8, { ...DRAWN, x: 24, front: 50 }],
++    [s + 20, putting], [s + 22, { ...putting, stow: 1 }], [s + a.active, SHEATHED],
++    [s + a.active + a.recovery, SHEATHED],
++  ];
++}
++
++/** A turning draw, then the blade held low while the cuts hang in the air. */
++function divine(a: Attack): Key[] {
++  const s = a.startup;
++  const coil = body({ ...COIL, low: 1, lean: 0.7, turn: -0.2 });
++  const wide = body({ ...DRAWN, x: 24, front: 50, turn: 1, arm: 2.0, blade: -0.7 });
++  const low = body({ ...CROUCH, x: 18, front: 40, lean: 0.3, turn: 1, arm: 0.35, elbow: 0.1, blade: 0.75 });
++  const end = s + a.active + a.recovery;
++  return [
++    [0, SHEATHED], [s * 0.7, coil, 'out'], [s, coil], [s + a.active, wide, 'run'],
++    [s + a.active + 5, low, 'out'], [end - 16, low], [end, { ...SHEATHED, turn: 1 }],
++  ];
+ }
+ 
++/** A pivot on the spot that takes the blade all the way round. */
++function hasso(a: Attack): Key[] {
++  const s = a.startup;
++  const hit = s + (a.at?.[0] ?? 0);
++  const coil = body({ ...COIL, x: -4, low: 1, front: 22, back: -22, turn: -0.3 });
++  const half = body({ low: 0.6, front: 14, back: -16, upB: 8, lean: 0.1, turn: 0.35, arm: 1.55, elbow: 0, blade: 0, off: -1.5, offElbow: 1.5 });
++  const done = body({ x: 6, low: 0.75, front: 34, back: -32, lean: 0.22, twist: 1, turn: 1.02, arm: 1.6, elbow: 0, blade: -0.1, off: -1.3, offElbow: 1.5 });
++  const end = s + a.active + a.recovery;
++  return [
++    [0, GUARD], [s * 0.7, coil, 'out'], [hit - 3, coil], [hit, half, 'in'], [hit + 4, done, 'out'],
++    [end - 18, done], [end - 6, { ...SHEATHED, turn: 1 }], [end, { ...SHEATHED, turn: 1 }],
++  ];
++}
++
++/** Three blooming cuts: round low, up into the air, and down. */
++function sakura(a: Attack): Key[] {
++  const [h1, h2, h3] = (a.at ?? [4, 14, 24]).map((hit) => a.startup + hit);
++  const coil = body({ ...COIL, x: -4, low: 1, front: 22, back: -22, turn: -0.3, stow: 0, arm: 0.2, blade: 2.9 });
++  const sweep = body({ x: 8, low: 0.85, front: 38, back: -30, lean: 0.3, twist: 1, turn: 1, arm: 1.55, elbow: 0, blade: 0.1, off: -1.4, offElbow: 1.5 });
++  const up = body({ x: 4, low: 0.2, front: 16, back: -14, upF: 16, upB: 18, lean: -0.3, turn: 1.6, arm: 2.8, elbow: 0.2, blade: -2.0, lift: 34 });
++  const down = body({ x: 14, low: 1, front: 42, back: -32, lean: 0.6, twist: 1, turn: 2, arm: 0.6, elbow: 0, blade: 0.85 });
++  const end = a.startup + a.active + a.recovery;
++  return [
++    [0, GUARD], [h1 - 6, coil, 'out'], [h1 + 1, sweep, 'run'],
++    [h2 + 1, up, 'run'], [h3 - 4, { ...up, turn: 1.82, lift: 38 }, 'run'], [h3 + 1, down, 'in'],
++    [end - 18, down], [end, { ...SHEATHED, turn: 2 }],
++  ];
++}
++
++/** A thrown wave: one long rising sweep from the hip. */
++function pulse(a: Attack): Key[] {
++  const s = a.startup;
++  const low = body({ ...COIL, x: -8, low: 0.7, turn: -0.1 });
++  const thrown = body({ x: 10, low: 0.35, front: 34, back: -22, lean: 0.05, twist: 1, turn: 0.04, arm: 2.0, elbow: 0, blade: -0.75, off: -0.9, offElbow: 1.6 });
++  const end = s + a.active + a.recovery;
++  return [
++    [0, GUARD], [s * 0.65, low, 'out'], [s - 3, low], [s + 2, thrown, 'in'], [end - 16, thrown],
++    [end - 4, SHEATHED], [end, SHEATHED],
++  ];
++}
++
++const SPECIAL: Record<string, (a: Attack) => Key[]> = { kasumisetsu, shadowless, divine_slash: divine, hasso, sakura, pulse };
++
+ /** Null for sub-weapon and support skills, which keep the shared animation. */
+ export function attack(a: Attack, ready: Pose): Target | null {
+-  const t = a.frame - a.startup;
+-  if (a.id === 'shadowless') return shadowless(a, t, ready);
+-  if (a.id === 'divine_slash') return divine(a, t, ready);
++  const build = SPECIAL[a.id];
+   const move = MOVES[a.id];
+-  if (!move) return null;
+-  const at = a.at ?? [0];
+-  const open: Pose = { ...ready, ...move.cuts[0][0] };
+-  const first = at[0] - LEAD;
+-  if (t < first) {
+-    // Gather, then hold still until the cut.
+-    return { pose: blend(ready, open, smooth(a.frame / ((a.startup + first) * 0.65))), snap: 0.55, cutting: false };
+-  }
+-  const end = at[at.length - 1] + 4;
+-  if (t < Math.max(a.active, end)) {
+-    let i = 0;
+-    while (i + 1 < at.length && t >= at[i + 1] - LEAD) i++;
+-    // Kasumisetsu's extra hit, with Tenryu's buff, is a full turning cut.
+-    const extra = i >= move.cuts.length;
+-    const [windup, strike] = extra ? KESA : move.cuts[i];
+-    const local = (t - (at[i] - LEAD) + 1) / 5;
+-    const pose = blend({ ...ready, ...windup }, { ...ready, ...strike }, snap(local));
+-    if (extra) pose.turn = smooth(local / 1.6);
+-    return { pose, snap: 0.92, cutting: local < 1.6 };
+-  }
+-  const last: Pose = { ...ready, ...move.cuts[move.cuts.length - 1][1] };
+-  const held: Pose = move.finish ? { ...ready, ...move.finish } : last;
+-  const back = clamp((t - Math.max(a.active, end)) / Math.max(1, a.active + a.recovery - Math.max(a.active, end)));
+-  const turn = at.length > move.cuts.length ? 1 : 0;
+-  // Settle into the finish, hold it, then return to guard.
+-  const pose = back < 0.55 ? blend(last, held, smooth(back / 0.25)) : blend(held, ready, smooth((back - 0.55) / 0.45));
+-  return { pose: { ...pose, turn }, snap: 0.55, cutting: false };
++  if (!build && !move) return null;
++  const keys = build ? build(a) : timeline(a, move!);
++  const now = sample(keys, a.frame);
++  const before = sample(keys, a.frame - 1);
++  const t = a.frame - a.startup;
++  // The ribbon shows only while the blade is really moving.
++  const swept = Math.abs(now.blade - before.blade) + Math.abs(now.arm - before.arm) + Math.abs(now.turn - before.turn) * 6;
++  const cutting = !now.stow && t >= -LEAD && t < a.active + 3 && swept > 0.22;
++  return { pose: toPose(now, ready), snap: t < -LEAD ? 0.55 : 0.93, cutting };
+ }
+ 
+-/** Diagonal and rising cuts in turn. */
++/** Diagonal, rising and level cuts in turn, each stepping into it. */
+ export function autoAttack(frame: number, swing: number, ready: Pose): Target {
+-  const [windup, strike] = swing % 2 ? RISING : KESA;
+-  const wound: Pose = { ...ready, ...windup };
+-  return {
+-    pose: frame < 2 ? wound : blend(wound, { ...ready, ...strike }, snap((frame - 1) / 4)),
+-    snap: 0.8, cutting: frame >= 2 && frame < 8,
+-  };
++  const [load, strike] = [KESA, RISING, LEVEL][swing % 3];
++  // Ordinary attacks are a smaller version of the skill cuts.
++  const small = (b: Body) => between(GUARD, b, 0.75, 'run');
++  const keys: Key[] = [[0, small(load)], [2, small(load)], [6, small(strike), 'in'], [12, small(strike)]];
++  return { pose: toPose(sample(keys, frame), ready), snap: 0.75, cutting: frame >= 2 && frame < 8 };
+ }
+diff --git a/src/render/rig.ts b/src/render/rig.ts
+index 393910c..4b8a1f7 100644
+--- a/src/render/rig.ts
++++ b/src/render/rig.ts
+@@ -41,6 +41,8 @@ export function buildRig(
+     place: (j: Joints, p: Pose) => [at: Point, rotation: number],
+     /** Heads keep their size whatever the body proportions. */
+     scale?: number,
++    /** Limbs are round: they move when the body turns but don't mirror. */
++    solid = true,
+   ) => {
+     const img = scene.add.image(0, 0, key).setOrigin(ox, oy);
+     // paint() rather than setTint(), because Canvas ignores tints.
+@@ -49,18 +51,20 @@ export function buildRig(
+     order.push(img);
+     placers.push((j, p) => {
+       const [at, rotation] = place(j, p);
+-      img.setPosition(at.x, at.y).setRotation(rotation).setScale(scale ?? j.width, scale ?? j.height);
++      // Turning mirrors a part and narrows it a little; it never goes paper thin.
++      const side = !solid ? 1 : (j.cos < 0 ? -1 : 1) * (scale ? 1 : Math.max(0.74, Math.abs(j.cos)));
++      img.setPosition(at.x, at.y).setRotation(rotation).setScale((scale ?? j.width) * side, scale ?? j.height);
+     });
+     return img;
+   };
+   const shade = (color: number) => Phaser.Display.Color.ValueToColor(color).darken(28).color;
+   const headPart = (key: string, tint = 0xffffff) =>
+-    part(key, tint, HEAD.x / HEAD.w, HEAD.y / HEAD.h, (j, p) => [j.neck, p.lean * 0.4 + p.head], HEAD.scale);
++    part(key, tint, HEAD.x / HEAD.w, HEAD.y / HEAD.h, (j, p) => [j.neck, (p.lean * 0.4 + p.head) * j.cos], HEAD.scale);
+   const limb = (key: string, tint: number, from: keyof Joints, to: keyof Joints) =>
+     part(key, tint, 0.5, 0.14, (j) => {
+       const [a, b] = [j[from] as Point, j[to] as Point];
+       return [a, -Math.atan2(b.x - a.x, b.y - a.y)];
+-    });
++    }, undefined, false);
+   const boot = (ankle: 'ankle' | 'ankleB', knee: 'knee' | 'kneeB', tint: number) =>
+     // Boots tip with the shin only partly, so planted feet stay flat.
+     part('boot', tint, 0.3, 0.4, (j) => [j[ankle], -Math.atan2(j[ankle].x - j[knee].x, j[ankle].y - j[knee].y) * 0.35]);
+@@ -70,25 +74,33 @@ export function buildRig(
+     (j) => [j.neck, 0], cls === 'katana' ? 0.6 : 0.95);
+   const hairBack = headPart(`hairback-${look.hairStyle}`, look.hairColor);
+   // Far limbs are shaded so the two sides read apart.
+-  limb('upperArm', shade(palette.cloth), 'shoulderB', 'elbowB');
+-  limb('thigh', 0x2b2a3c, 'hipB', 'kneeB');
+-  limb('shin', 0x353449, 'kneeB', 'ankleB');
+-  boot('ankleB', 'kneeB', 0x8f8f9c);
+-  limb('thigh', 0x3d3b55, 'hipF', 'knee');
+-  limb('shin', 0x4a4866, 'knee', 'ankle');
+-  boot('ankle', 'knee', 0xffffff);
++  const farUpper = limb('upperArm', shade(palette.cloth), 'shoulderB', 'elbowB');
++  const farLeg = [
++    limb('thigh', 0x2b2a3c, 'hipB', 'kneeB'),
++    limb('shin', 0x353449, 'kneeB', 'ankleB'),
++    boot('ankleB', 'kneeB', 0x8f8f9c),
++  ];
++  const nearLeg = [
++    limb('thigh', 0x3d3b55, 'hipF', 'knee'),
++    limb('shin', 0x4a4866, 'knee', 'ankle'),
++    boot('ankle', 'knee', 0xffffff),
++  ];
+   // Long enough to hold the blade, with its mouth just ahead of the hip.
+-  if (cls === 'katana') part('scabbard', 0xffffff, 0.88, 0.5, (j) => [j.hip, -0.25]);
+-  part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
+-  part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]);
++  if (cls === 'katana') part('scabbard', 0xffffff, 0.88, 0.5, (j) => [j.hip, j.cos < 0 ? 0.25 : -0.25]);
++  const torso = [
++    part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j) => [j.hip, j.torso]),
++    part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j) => [j.hip, j.torso]),
++  ];
+   // The skirt hangs from the hips and sways with the legs.
+   const skirt = part(`skirt-${cls}`, cls === 'twohand' || cls === 'halberd' ? palette.trim : palette.cloth, 0.5, 0.05,
+-    (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25]);
+-  headPart('face', look.skin);
+-  headPart(`marking-${look.marking}`);
+-  headPart(`eye-${look.eyeShape}`);
+-  headPart(`iris-${look.eyeShape}`, look.eyeColor);
+-  headPart(`hair-${look.hairStyle}`, look.hairColor);
++    (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25 * j.cos]);
++  const face = [
++    headPart('face', look.skin),
++    headPart(`marking-${look.marking}`),
++    headPart(`eye-${look.eyeShape}`),
++    headPart(`iris-${look.eyeShape}`, look.eyeColor),
++  ];
++  const hairFront = headPart(`hair-${look.hairStyle}`, look.hairColor);
+   // Headwear goes over hair so every style fits under every hat.
+   headPart(`hat-${cls}`, palette.cloth);
+   headPart(`hattrim-${cls}`, palette.trim);
+@@ -97,7 +109,8 @@ export function buildRig(
+     const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
+     tinted.push([img, 0xffffff, `wpn-${cls}`]);
+     order.push(img);
+-    placers.push((j, p) => img.setPosition(j[hand].x, j[hand].y).setRotation(p[angle]));
++    placers.push((j) => img.setPosition(j[hand].x, j[hand].y)
++      .setRotation(j[angle]).setScale(angle === 'blade' ? j.reach : j.reachB, 1));
+     return img;
+   };
+   const offhand = dual ? sword('handB', 'bladeB') : null;
+@@ -110,19 +123,58 @@ export function buildRig(
+     return img;
+   };
+   const farPiece = carried ? piece(carried.texture, shade(0xffffff)) : null;
+-  limb('forearm', shade(palette.cloth), 'elbowB', 'handB');
+-  part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
++  const farArm = [
++    limb('forearm', shade(palette.cloth), 'elbowB', 'handB'),
++    part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0], undefined, false),
++  ];
+   const weapon = sword('hand', 'blade');
+   const weaponHome = order.length - 1;
+   // Grip and guard showing at the scabbard's mouth while sheathed.
+-  const hilt = cls === 'katana' ? part('hilt-katana', 0xffffff, 0, 0.5, (j) => [{ x: j.hip.x + 8, y: j.hip.y - 2 }, -0.25]) : null;
+-  limb('upperArm', palette.cloth, 'shoulder', 'elbow');
++  const hilt = cls === 'katana' ? part('hilt-katana', 0xffffff, 0, 0.5, (j) => [{ x: j.hip.x + 8 * j.cos, y: j.hip.y - 2 }, j.cos < 0 ? 0.25 : -0.25]) : null;
++  const nearArm = [limb('upperArm', palette.cloth, 'shoulder', 'elbow')];
+   if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
+-  limb('forearm', palette.cloth, 'elbow', 'hand');
+-  part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
++  nearArm.push(
++    limb('forearm', palette.cloth, 'elbow', 'hand'),
++    part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0], undefined, false),
++  );
+   const nearPiece = carried ? piece(carried.texture, 0xffffff) : null;
+ 
+   const parts = scene.add.container(0, 0, order);
++  let rearranged = false;
++  /**
++   * Redraws the layers for a turned body: the far-side limbs come forward, the cape
++   * and hair cover the back, the face goes, and the weapon passes behind.
++   */
++  const layer = (j: Joints) => {
++    const mirrored = j.cos < 0;
++    const away = j.sin < -0.55;
++    face.forEach((img) => img.setVisible(!away));
++    const behind = !!j.sin && j.bladeDepth < -4;
++    if (!mirrored && !away && !behind) {
++      if (rearranged) order.forEach((img, i) => parts.moveTo(img, i));
++      rearranged = false;
++      return;
++    }
++    const list = [...order];
++    const move = (imgs: (Phaser.GameObjects.Image | null)[], before: () => number) => {
++      const found = imgs.filter((img): img is Phaser.GameObjects.Image => !!img);
++      found.forEach((img) => list.splice(list.indexOf(img), 1));
++      list.splice(before(), 0, ...found);
++    };
++    if (mirrored) {
++      move(nearLeg, () => list.indexOf(farLeg[0]));
++      move(nearArm, () => list.indexOf(farUpper));
++      move([farUpper, ...farArm], () => list.length);
++    }
++    if (away) {
++      move([cape], () => list.indexOf(face[0]));
++      move([hairBack], () => list.indexOf(hairFront) + 1);
++    }
++    if (behind) move([weapon], () => list.indexOf(torso[0]));
++    list.forEach((img, i) => parts.moveTo(img, i));
++    rearranged = true;
++  };
++
+   // A damped spring: loose things lag behind the body, overshoot and settle.
+   const drag = { angle: 0, velocity: 0, frame: 0, lean: 0 };
+   const apply = (pose: Pose, frame = 0, speed = 0): Joints => {
+@@ -131,6 +183,7 @@ export function buildRig(
+     const free = pose.shoulderB > 1.2 || pose.elbowB > 1.4 || pose.draw > 0.5;
+     const joints = solve(pose, look, free ? null : grip);
+     for (const place of placers) place(joints, pose);
++    layer(joints);
+     if (offhand) sheathe(pose.stow > 0.5, joints.neck);
+     if (hilt) {
+       hilt.setVisible(pose.stow > 0.5);
+@@ -148,11 +201,11 @@ export function buildRig(
+     hairBack.rotation += drag.angle * 0.55;
+     skirt.rotation += drag.angle * 0.35;
+     // The cape streams back as the body leans into a run or lunge.
+-    if (cape) cape.rotation = 0.12 + Math.max(0, pose.lean) + drag.angle * 1.5 + Math.sin(frame / 12) * 0.07;
++    if (cape) cape.rotation = (0.12 + Math.max(0, pose.lean) + drag.angle * 1.5 + Math.sin(frame / 12) * 0.07) * joints.cos;
+     return joints;
+   };
+-  const mounted = (m: Mount, neck: Point, lean: number) => ({
+-    x: neck.x + m.x * Math.cos(lean) - m.y * Math.sin(lean),
++  const mounted = (m: Mount, neck: Point, lean: number, cos = 1) => ({
++    x: neck.x + (m.x * Math.cos(lean) - m.y * Math.sin(lean)) * cos,
+     y: neck.y + m.x * Math.sin(lean) + m.y * Math.cos(lean),
+     rotation: m.rotation + lean,
+   });
+@@ -166,7 +219,7 @@ export function buildRig(
+       [nearPiece!, rest[0], j.hand, j.elbow],
+     ];
+     for (const [img, mount, hand, elbow] of pieces) {
+-      const from = mounted(mount, j.neck, pose.lean);
++      const from = mounted(mount, j.neck, pose.lean, j.cos);
+       const along = Math.atan2(hand.y - elbow.y, hand.x - elbow.x);
+       const turn = Math.atan2(Math.sin(along - from.rotation), Math.cos(along - from.rotation));
+       img.setPosition(from.x + (hand.x - from.x) * t, from.y + (hand.y - from.y) * t)
+@@ -175,7 +228,7 @@ export function buildRig(
+       parts.moveTo(img, t > 0.5 ? order.indexOf(img) : behind);
+     }
+     if (t > 0.5) {
+-      const at = mounted(weaponRest, j.neck, pose.lean);
++      const at = mounted(weaponRest, j.neck, pose.lean, j.cos);
+       weapon.setPosition(at.x, at.y).setRotation(at.rotation);
+       parts.moveTo(weapon, behind);
+     } else {
+diff --git a/src/render/skeleton.ts b/src/render/skeleton.ts
+index 2baee4e..3053072 100644
+--- a/src/render/skeleton.ts
++++ b/src/render/skeleton.ts
+@@ -54,6 +54,13 @@ export interface Joints {
+   /** Angles after solving, used to rotate the art. */
+   forearmB: number; upperB: number;
+   width: number; height: number;
++  /** Cosine and sine of the body's turn. 1 and 0 when side on. */
++  cos: number; sin: number;
++  /** Weapon angle and foreshortening as seen on screen. */
++  blade: number; bladeB: number; reach: number; reachB: number;
++  /** Negative while the main weapon is on the far side of the body. */
++  bladeDepth: number;
++  torso: number;
+ }
+ 
+ const along = (from: Point, angle: number, length: number): Point =>
+@@ -105,14 +112,50 @@ export function solve(p: Pose, look: Appearance, grip: number | null): Joints {
+   const front = leg(3, p.thighF, p.kneeF);
+   const back = leg(-4, p.thighB, p.kneeB);
+   const shift = (q: Point) => ({ x: q.x + p.sway, y: q.y });
+-  return {
++  return turned(p, width, grip !== null, {
+     hip: shift(hip), neck: shift(onTorso(0, BONES.torso)),
+     shoulder: shift(shoulder), elbow: shift(elbow), hand: shift(hand),
+     shoulderB: shift(shoulderB), elbowB: shift(elbowB), handB: shift(along(elbowB, forearmB, forearm)),
+     hipF: front.from, knee: front.knee, ankle: front.ankle,
+     hipB: back.from, kneeB: back.knee, ankleB: back.ankle,
+     upperB, forearmB, width, height,
++    cos: 1, sin: 0, blade: p.blade, bladeB: p.bladeB, reach: 1, reachB: 1, bladeDepth: 1, torso: p.lean,
++  });
++}
++
++/** How far each joint sits to the near (+) or far (-) side of the spine. */
++const SIDE = {
++  shoulder: 6, elbow: 6, hand: 6, shoulderB: -6, elbowB: -6, handB: -6,
++  hipF: 4, knee: 5, ankle: 6, hipB: -4, kneeB: -5, ankleB: -6, neck: 0, hip: 0,
++} as const;
++
++/**
++ * Turns the whole figure about its own spine. Every joint swings round the axis with its
++ * own depth, so shoulders, hips, feet and weapon travel separately instead of the
++ * finished drawing being squashed like a card.
++ */
++function turned(p: Pose, width: number, gripped: boolean, j: Joints): Joints {
++  const yaw = p.turn * Math.PI * 2;
++  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
++  if (Math.abs(sin) < 1e-4 && cos > 0) return j;
++  const axis = j.hip.x;
++  const forward = j.hand.x - axis;
++  for (const key of Object.keys(SIDE) as (keyof typeof SIDE)[]) {
++    // Two hands on one hilt stay together.
++    const side = (gripped && (key === 'hand' || key === 'handB') ? Math.sign(SIDE[key]) : SIDE[key]) * width;
++    j[key] = { x: axis + (j[key].x - axis) * cos - side * sin, y: j[key].y };
++  }
++  const project = (angle: number) => {
++    const [x, y] = [Math.cos(angle) * cos, Math.sin(angle)];
++    return [Math.atan2(y, x), Math.max(0.35, Math.hypot(x, y))];
+   };
++  [j.blade, j.reach] = project(p.blade);
++  [j.bladeB, j.reachB] = project(p.bladeB);
++  j.bladeDepth = (forward + Math.cos(p.blade) * 40) * sin + 6 * cos;
++  j.torso = Math.atan2(Math.sin(p.lean) * cos, Math.cos(p.lean));
++  j.cos = cos;
++  j.sin = sin;
++  return j;
+ }
+ 
+ /** Thigh and knee angles that put the ankle at (x, y) from the hip, before body scaling. */
+diff --git a/src/textures/proceduralTextures.ts b/src/textures/proceduralTextures.ts
+index 25cab3c..03e60d7 100644
+--- a/src/textures/proceduralTextures.ts
++++ b/src/textures/proceduralTextures.ts
+@@ -254,6 +254,8 @@ export function createTextures(scene: Phaser.Scene): void {
+     }
+     poly(g, 0xffffff, pts);
+   });
++  // Pulse Blade's crescent, pointing right.
++  bake('wave', 30, 76, () => poly(g, 0xffffff, [2, 0, 18, 14, 28, 38, 18, 62, 2, 76, 11, 56, 16, 38, 11, 20]));
+   bake('fxStreak', 64, 8, () => poly(g, 0xffffff, [0, 4, 44, 1, 64, 4, 44, 7]));
+   bake('fxGlow', 64, 64, () => {
+     for (let r = 32; r > 0; r -= 4) g.fillStyle(0xffffff, 0.12).fillCircle(32, 32, r);

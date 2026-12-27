@@ -1,0 +1,24 @@
+{
+  "number": 26,
+  "repository": "zedttxj/toram-online-pvp",
+  "url": "https://github.com/zedttxj/toram-online-pvp/issues/26",
+  "title": "Katana Animation",
+  "state": "closed",
+  "stateReason": "completed",
+  "author": "zedttxj",
+  "labels": [],
+  "createdAt": "2026-12-25T10:55:21Z",
+  "updatedAt": "2026-12-25T17:52:50Z",
+  "closedAt": "2026-12-25T17:52:50Z",
+  "body": "As title said",
+  "comments": [],
+  "subIssues": [],
+  "pullRequests": [
+    {
+      "number": 32,
+      "title": "Feat/katana identity",
+      "state": "merged",
+      "closes": true
+    }
+  ]
+}

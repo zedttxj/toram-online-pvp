@@ -1,0 +1,24 @@
+{
+  "number": 24,
+  "repository": "zedttxj/toram-online-pvp",
+  "url": "https://github.com/zedttxj/toram-online-pvp/issues/24",
+  "title": "Dual Sword Animation Improvement",
+  "state": "closed",
+  "stateReason": "completed",
+  "author": "zedttxj",
+  "labels": [],
+  "createdAt": "2026-12-25T10:38:49Z",
+  "updatedAt": "2026-12-25T10:42:11Z",
+  "closedAt": "2026-12-25T10:42:11Z",
+  "body": "As the title said",
+  "comments": [],
+  "subIssues": [],
+  "pullRequests": [
+    {
+      "number": 25,
+      "title": "update dual sword animation",
+      "state": "merged",
+      "closes": true
+    }
+  ]
+}
