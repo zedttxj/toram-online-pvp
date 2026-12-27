@@ -105,7 +105,7 @@ export class MenuScene extends Phaser.Scene {
       this.buildArena();
       this.fit();
     }
-    const slots = this.root.hidden ? [] : [...this.root.querySelectorAll<HTMLElement>('[data-actor]')];
+    const slots = this.root.hidden ? [] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-actor]'));
     const spare = new Set(this.figures);
     this.figures = slots.flatMap((slot) => {
       const box = slot.getBoundingClientRect();

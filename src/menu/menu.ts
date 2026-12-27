@@ -43,7 +43,7 @@ export function createMenu(root: HTMLElement, start: (mode: 'Battle' | 'Practice
 
   const draw = (fresh = false) => {
     const focused = fresh ? null : (document.activeElement as HTMLElement | null)?.dataset?.k;
-    const scrolled = new Map(fresh ? [] : [...root.querySelectorAll<HTMLElement>('[data-scroll]')]
+    const scrolled = new Map(fresh ? [] : Array.from(root.querySelectorAll<HTMLElement>('[data-scroll]'))
       .map((el) => [el.dataset.scroll!, el.scrollTop]));
     const view = views[screen](menu);
     const inner = screen !== 'hub' && screen !== 'result';
@@ -70,7 +70,7 @@ export function createMenu(root: HTMLElement, start: (mode: 'Battle' | 'Practice
     // Nothing behind a dialog can be reached by keyboard or screen reader.
     if (dialog) content.setAttribute('inert', '');
     root.replaceChildren(content, ...(dialog ? [dialog] : []));
-    for (const el of root.querySelectorAll<HTMLElement>('[data-scroll]')) el.scrollTop = scrolled.get(el.dataset.scroll!) ?? 0;
+    for (const el of Array.from(root.querySelectorAll<HTMLElement>('[data-scroll]'))) el.scrollTop = scrolled.get(el.dataset.scroll!) ?? 0;
     const again = focused ? find(focused) : null;
     if (again && !(again as HTMLButtonElement).disabled && !dialog) again.focus({ preventScroll: true });
     else focusFirst();
@@ -127,7 +127,8 @@ export function createMenu(root: HTMLElement, start: (mode: 'Battle' | 'Practice
     const [x, y] = centre(from);
     let best: HTMLElement | null = null;
     let score = Infinity;
-    for (const el of (ui.dialog ? root.querySelector('.dialog')! : root).querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)')) {
+    const scope = ui.dialog ? root.querySelector('.dialog')! : root;
+    for (const el of Array.from(scope.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled)'))) {
       if (el === from || !el.getClientRects().length) continue;
       const [ex, ey] = centre(el);
       const along = (ex - x) * dx + (ey - y) * dy;
