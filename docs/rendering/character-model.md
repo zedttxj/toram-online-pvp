@@ -1,7 +1,7 @@
 # Character body model
 
-Drawing only. No file under `src/core/` or `src/data/` changed, and the skeleton's joints are the same,
-so hits, timing and hurtboxes are unaffected.
+Drawing only. No combat file changed, and the skeleton's joints are the same, so hits, timing and
+hurtboxes are unaffected.
 
 `?model=classic` shows the previous model. It matches the old build pixel for pixel on the test sheets.
 Canvas always uses it, because Phaser can only draw `Mesh2D` with WebGL.
@@ -26,9 +26,25 @@ The far arm is split: its upper arm is behind the body, its forearm in front, so
 - `render/rig.ts`: chooses the model
 
 ## Customization
-Skin, hair, eyes, markings, height and build all apply. A new outfit is a new `OUTFITS` entry:
-sleeve, trouser and boot ranges along the limb (0 root, 1 middle joint, 2 end), colors, skirt, cape and
-armor switches. A new body shape is a new profile.
+Skin tone, complexion, hair, eyes, markings, height and build, plus clothing: six slots (headwear, chest,
+gloves, legwear, boots, cape), one accessory, and optional cloth and trim dyes. All of it is cosmetic.
+Weapons, scabbard and grip still follow the combat class.
+
+| File | Holds |
+|---|---|
+| `data/cosmetics.ts` | Slot, set, accessory, complexion and dye lists. Names only |
+| `core/appearance.ts` | What is saved. Old or damaged saves are repaired field by field |
+| `render/body/outfits.ts` | `SET_ART`: each set's shapes and colors, and `dress()`, which resolves a look |
+
+Every slot defaults to `class`, so an untouched or older save looks exactly as before, including player
+two's trim color. A chosen set brings its own colors; a dye overrides either.
+
+To add a set: add its id, name and slots to `SET_IDS` and `SETS`, then its art to `SET_ART` (sleeve,
+trouser and boot ranges run 0 root, 1 middle joint, 2 end). The menu lists it by itself. Headwear also
+needs `hat-<id>` and `hattrim-<id>` textures, and a line in `lighting/materials.ts` if it is metal or
+has overlapping layers. A new body shape is a new profile.
+
+The Appearance screen tries changes on a draft. Confirm saves it; Cancel or Esc discards it.
 
 ## Comparisons
 ![Classes](model/classes-close.png)
@@ -68,3 +84,5 @@ The last two rows disagree: the isolated benchmark shows a large cost, whole-gam
 ## Limits
 - Flat 2D side view: no true 3D volume, and a fully folded joint overlaps itself.
 - Weapons and hair keep their earlier art.
+- The classic model (and so Canvas) has no art for individual legwear, boots or gloves. It shows a set's
+  headwear, cape and colors, over the torso and skirt of the nearest class (`SetArt.classic`).

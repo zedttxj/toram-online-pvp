@@ -6,7 +6,7 @@ import { PALETTES, type Palette } from '../textures/palettes';
 import { readyPose } from './animation';
 import { capeSheet, limbSpine, patch, ribbon, type Sheet, skirtSheet, torsoSpine } from './body/geometry';
 import { type BodyMaterial, skin } from './body/mesh';
-import { ARM, CHEST_TRIM, LEG, NECK, OUTFITS, type Sleeve, TORSO } from './body/outfits';
+import { ARM, dress, type Dye, LEG, NECK, SET_ART, type Sleeve, TORSO } from './body/outfits';
 import * as dualSword from './dualSword';
 import { type Joints, type Point, type Pose, solve } from './skeleton';
 import { type Mount, subVisual } from './subVisuals';
@@ -92,27 +92,43 @@ export function buildRig(
     part('boot', tint, 0.3, 0.4, (j) => [j[ankle], -Math.atan2(j[ankle].x - j[knee].x, j[ankle].y - j[knee].y) * 0.35]);
 
   const refined = refinedModel(scene);
-  const outfit = OUTFITS[cls];
-  const dye = (d: number | 'cloth' | 'trim') => (typeof d === 'number' ? d : palette[d]);
+  const worn = dress(cls, look, palette);
+  // There is always a top, legwear and boots.
+  const chest = worn.chest!;
+  const legs = worn.legs!;
+  const feet = worn.boots!;
+  const gloves = worn.gloves?.art ?? { bracer: null, glove: null };
+  const top = chest.art;
+  const dye = (d: Dye, from: Palette) => (typeof d === 'number' ? d : from[d]);
+  /** The flat art of the classic model, which only class sets have. */
+  const flat = SET_ART[chest.set].classic;
   /** A bending piece: its outline and fill join the draw order, and are re-shaped every frame. */
   const flesh = (material: BodyMaterial, color: number, shape: (j: Joints, p: Pose) => Sheet, join = false) => {
     const piece = skin(scene, material, color, join);
     // FighterView tints and restores these like any image; a Mesh2D has the same tint calls.
-    const [ink, top] = [piece.ink, piece.fill] as unknown as Phaser.GameObjects.Image[];
-    tinted.push([ink, 0x14121c, piece.ink.texture.key], [top, color, piece.fill.texture.key]);
+    const [ink, fill] = [piece.ink, piece.fill] as unknown as Phaser.GameObjects.Image[];
+    tinted.push([ink, 0x14121c, piece.ink.texture.key], [fill, color, piece.fill.texture.key]);
     order.push(piece.ink, piece.fill);
     placers.push((j, p) => piece.set(shape(j, p)));
-    return top;
+    return fill;
   };
   const faded = (color: number, far: boolean) => (far ? shade(color) : color);
   const leg = (far: boolean) => {
     const spine = (j: Joints) => (far ? limbSpine(j.hipB, j.kneeB, j.ankleB) : limbSpine(j.hipF, j.knee, j.ankle));
-    const wear = (s: Sleeve, join: boolean) => flesh(s.material, faded(dye(s.dye), far), (j) => ribbon(spine(j), LEG, s.from, s.to, {
+    const wear = (s: Sleeve, from: Palette) => flesh(s.material, faded(dye(s.dye, from), far), (j) => ribbon(spine(j), LEG, s.from, s.to, {
       side: 1, width: j.width * (far ? 0.92 : 1), pad: s.pad, flare: s.flare, capStart: s.from === 0, capEnd: s.to === 2,
-    }), join);
-    wear(outfit.pants, false);
-    wear(outfit.boots, false);
-    if (outfit.greaves) limb('greave-refined', far ? shade(0xffffff) : 0xffffff, far ? 'kneeB' : 'knee', far ? 'ankleB' : 'ankle');
+    }));
+    const { pants } = legs.art;
+    const { boots } = feet.art;
+    // Skin shows between short legwear and low boots.
+    if (pants.to < boots.from) {
+      flesh('skin', faded(look.skin, far), (j) => ribbon(spine(j), LEG, pants.to - 0.15, boots.from + 0.1, {
+        side: 1, width: j.width * (far ? 0.92 : 1),
+      }));
+    }
+    wear(pants, legs.palette);
+    wear(boots, feet.palette);
+    if (legs.art.greaves) limb('greave-refined', far ? shade(0xffffff) : 0xffffff, far ? 'kneeB' : 'knee', far ? 'ankleB' : 'ankle');
     part('boot-refined', far ? shade(0xffffff) : 0xffffff, 0.34, 0.38, (j) => {
       const [a, k] = far ? [j.ankleB, j.kneeB] : [j.ankle, j.knee];
       return [a, -Math.atan2(a.x - k.x, a.y - k.y) * 0.35];
@@ -126,15 +142,16 @@ export function buildRig(
     const span = (material: BodyMaterial, color: number, a: number, b: number, o: { pad?: number; flare?: number; capEnd?: boolean }) =>
       flesh(material, color, (j, p) => ribbon(armOf(j, far), ARM, a, b, { side: 1, width: armWidth(j, p, far), capStart: true, ...o }));
     span('skin', faded(look.skin, far), from, to, { capEnd: to === 2 });
-    const s = outfit.sleeve;
+    const s = top.sleeve;
+    if (!s) return;
     const [a, b] = [Math.max(from, s.from), Math.min(to, s.to)];
     // Flare is a share of the whole sleeve, so a split sleeve doesn't flare twice.
-    if (b > a) span(s.material, faded(dye(s.dye), far), a, b, { pad: s.pad, flare: b === s.to ? s.flare : 0 });
+    if (b > a) span(s.material, faded(dye(s.dye, chest.palette), far), a, b, { pad: s.pad, flare: b === s.to ? s.flare : 0 });
   };
   /** The forearm, hand and anything strapped to them. */
   const lowerArm = (far: boolean) => {
-    if (outfit.bracer) limb(`bracer-${outfit.bracer}-refined`, far ? shade(0xffffff) : 0xffffff, far ? 'elbowB' : 'elbow', far ? 'handB' : 'hand');
-    part('hand-refined', faded(outfit.glove ?? look.skin, far), 0.38, 0.5, (j) => {
+    if (gloves.bracer) limb(`bracer-${gloves.bracer}-refined`, far ? shade(0xffffff) : 0xffffff, far ? 'elbowB' : 'elbow', far ? 'handB' : 'hand');
+    part('hand-refined', faded(gloves.glove ?? look.skin, far), 0.38, 0.5, (j) => {
       const [h, e] = far ? [j.handB, j.elbowB] : [j.hand, j.elbow];
       return [h, Math.atan2(h.y - e.y, h.x - e.x)];
     }, 1);
@@ -150,18 +167,18 @@ export function buildRig(
   };
   const trunk = (j: Joints, p: Pose) => torsoSpine(j.hip, j.neck, p.lean * 0.4);
   /** A turning chest shows narrower. */
-  const girth = (j: Joints, p: Pose) => j.width * outfit.bulk * (1 - 0.18 * Math.min(1, Math.abs(p.twist)));
+  const girth = (j: Joints, p: Pose) => j.width * top.bulk * (1 - 0.18 * Math.min(1, Math.abs(p.twist)));
   const body = () => {
     flesh('skin', look.skin, (j, p) => ribbon(limbSpine(
       trunk(j, p)(0.86), j.neck, { x: j.neck.x + Math.sin(p.lean * 0.4 + p.head) * 7, y: j.neck.y - Math.cos(p.lean * 0.4 + p.head) * 7 },
     ), NECK, 0, 2, { side: -1, width: j.width, steps: 6 }));
-    flesh('cloth', palette.cloth, (j, p) => ribbon(trunk(j, p), TORSO, 0, 1, { side: -1, width: girth(j, p), capStart: true, steps: 11 }));
-    for (const [lower, upper] of CHEST_TRIM[cls]) {
-      flesh('cloth', palette.trim, (j, p) => patch(trunk(j, p), TORSO, -1, girth(j, p), lower, upper), true);
+    flesh('cloth', chest.palette.cloth, (j, p) => ribbon(trunk(j, p), TORSO, 0, 1, { side: -1, width: girth(j, p), capStart: true, steps: 11 }));
+    for (const [lower, upper] of top.trim) {
+      flesh('cloth', chest.palette.trim, (j, p) => patch(trunk(j, p), TORSO, -1, girth(j, p), lower, upper), true);
     }
-    flesh('leather', cls === 'mage' ? palette.trim : 0x6b4a32, (j, p) => ribbon(trunk(j, p), TORSO, 0.08, 0.24, { side: -1, width: girth(j, p), pad: 0.5, steps: 4 }));
-    if (outfit.plate) {
-      part('plate-chest', cls === 'sword' ? 0xffffff : palette.trim, 0.42, 0.5, (j, p) => {
+    flesh('leather', dye(top.belt, chest.palette), (j, p) => ribbon(trunk(j, p), TORSO, 0.08, 0.24, { side: -1, width: girth(j, p), pad: 0.5, steps: 4 }));
+    if (top.plate !== null) {
+      part('plate-chest', dye(top.plate, chest.palette), 0.42, 0.5, (j, p) => {
         const at = trunk(j, p)(0.68);
         return [{ x: at.x + Math.cos(p.lean) * 2, y: at.y + Math.sin(p.lean) * 2 }, Math.atan2(at.dx, -at.dy)];
       });
@@ -171,37 +188,50 @@ export function buildRig(
     }
   };
   const drape = { trail: 0, swing: 0, wave: 0 };
-  const skirtPiece = () => flesh('cloth', dye(outfit.skirt.dye), (j, p) => {
-    const at = trunk(j, p)(0.14);
-    const half = girth(j, p);
-    return skirtSheet({
-      waist: [{ x: at.x + at.dy * 7.2 * half, y: at.y - at.dx * 7.2 * half }, { x: at.x - at.dy * 6.8 * half, y: at.y + at.dx * 6.8 * half }],
-      legs: [[j.hipF, j.knee, j.ankle], [j.hipB, j.kneeB, j.ankleB]],
-      length: outfit.skirt.length * j.height,
-      flare: outfit.skirt.flare * j.width,
-      hem: outfit.skirt.hem,
-      trail: drape.trail * outfit.skirt.length * 0.35,
+  const skirtPiece = () => {
+    const skirt = top.skirt;
+    if (!skirt) return;
+    flesh('cloth', dye(skirt.dye, chest.palette), (j, p) => {
+      const at = trunk(j, p)(0.14);
+      const half = girth(j, p);
+      return skirtSheet({
+        waist: [{ x: at.x + at.dy * 7.2 * half, y: at.y - at.dx * 7.2 * half }, { x: at.x - at.dy * 6.8 * half, y: at.y + at.dx * 6.8 * half }],
+        legs: [[j.hipF, j.knee, j.ankle], [j.hipB, j.kneeB, j.ankleB]],
+        length: skirt.length * j.height,
+        flare: skirt.flare * j.width,
+        hem: skirt.hem,
+        trail: drape.trail * skirt.length * 0.35,
+      });
     });
-  });
+  };
 
   /** Armored classes wear steel at the shins and wrists; the rest wear leather there. */
-  const plated = cls === 'sword' || cls === 'twohand' || cls === 'halberd';
-  const bracer = cls === 'mage' ? null : plated ? 'bracer-metal' : 'bracer-leather';
+  const plated = flat === 'sword' || flat === 'twohand' || flat === 'halberd';
+  const bracer = flat === 'mage' ? null : plated ? 'bracer-metal' : 'bracer-leather';
   const dim = shade(0xffffff);
-  const hasCape = cls === 'sword' || cls === 'twohand' || cls === 'halberd' || cls === 'katana';
-  const worn = refined ? outfit.cape : null;
+  const back = worn.back;
+  const backFlat = back && SET_ART[back.set].classic;
+  const capeArt = refined ? back?.art.cape ?? null : null;
   const hang = (j: Joints, p: Pose) =>
-    capeSheet(j.neck, 0.45 + Math.max(0, p.lean) * 1.4, drape.swing, drape.wave, (worn?.length ?? 0) * j.height, j.width);
-  const cape = worn
-    ? flesh('cloth', dye(worn.dye), hang)
-    : refined || !hasCape ? null : part('cape', cls === 'halberd' ? palette.cloth : palette.trim, 0.8, 0,
-      (j) => [j.neck, 0], cls === 'katana' ? 0.6 : 0.95);
+    capeSheet(j.neck, 0.45 + Math.max(0, p.lean) * 1.4, drape.swing, drape.wave, (capeArt?.length ?? 0) * j.height, j.width);
+  const cape = capeArt
+    ? flesh('cloth', dye(capeArt.dye, back!.palette), hang)
+    : refined || !back?.art.cape ? null : part('cape', dye(back.art.cape.dye, back.palette), 0.8, 0,
+      (j) => [j.neck, 0], backFlat === 'katana' ? 0.6 : 0.95);
   // A darker band along the hem.
-  if (worn) {
-    flesh('cloth', shade(dye(worn.dye)), (j, p) => {
+  if (capeArt) {
+    flesh('cloth', shade(dye(capeArt.dye, back!.palette)), (j, p) => {
       const { left, right } = hang(j, p);
       return { left: left.slice(-2), right: right.slice(-2) };
     }, true);
+  }
+  const scarfed = look.accessory === 'scarf';
+  const scarf = look.trimDye ?? 0xc4364f;
+  if (scarfed && refined) {
+    // The tail hangs behind everything but streams further than a cape.
+    flesh('cloth', shade(scarf), (j, p) => capeSheet(
+      j.neck, 1.0 + Math.max(0, p.lean), drape.swing * 1.6, drape.wave * 1.4, 34 * j.height, j.width * 0.34,
+    ));
   }
   const hairBack = headPart(`hairback-${look.hairStyle}`, look.hairColor);
   if (refined) {
@@ -210,7 +240,7 @@ export function buildRig(
     leg(false);
   } else {
     // Far limbs are shaded so the two sides read apart.
-    limb('upperArm', shade(palette.cloth), 'shoulderB', 'elbowB');
+    limb('upperArm', shade(chest.palette.cloth), 'shoulderB', 'elbowB');
     limb('thigh', 0x2b2a3c, 'hipB', 'kneeB');
     limb('shin', 0x353449, 'kneeB', 'ankleB');
     if (plated) limb('greave', dim, 'kneeB', 'ankleB');
@@ -228,23 +258,28 @@ export function buildRig(
     skirtPiece();
   } else {
     const torso = [
-      part(`torso-${cls}`, palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]),
-      part(`torsotrim-${cls}`, palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]),
+      part(`torso-${flat}`, chest.palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]),
+      part(`torsotrim-${flat}`, chest.palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean]),
     ];
     // A turning chest shows narrower.
     placers.push((j, p) => torso.forEach((img) => img.setScale(j.width * (1 - 0.18 * Math.min(1, Math.abs(p.twist))), j.height)));
     // The skirt hangs from the hips and sways with the legs.
-    skirt = part(`skirt-${cls}`, cls === 'twohand' || cls === 'halberd' ? palette.trim : palette.cloth, 0.5, 0.05,
+    skirt = part(`skirt-${flat}`, flat === 'twohand' || flat === 'halberd' ? chest.palette.trim : chest.palette.cloth, 0.5, 0.05,
       (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25]);
   }
+  if (scarfed) headPart('acc-scarf', scarf);
   headPart(refined ? 'face-refined' : 'face', look.skin);
+  if (look.complexion !== 'clear') headPart(`complexion-${look.complexion}`);
   headPart(`marking-${look.marking}`);
   headPart(`eye-${look.eyeShape}`);
   headPart(`iris-${look.eyeShape}`, look.eyeColor);
   headPart(`hair-${look.hairStyle}`, look.hairColor);
   // Headwear goes over hair so every style fits under every hat.
-  headPart(`hat-${cls}`, palette.cloth);
-  headPart(`hattrim-${cls}`, palette.trim);
+  if (worn.head) {
+    headPart(`hat-${worn.head.set}`, worn.head.palette.cloth);
+    headPart(`hattrim-${worn.head.set}`, worn.head.palette.trim);
+  }
+  if (look.accessory !== 'none' && look.accessory !== 'scarf') headPart(`acc-${look.accessory}`);
   /** One sword in a given hand. Position and angle only: scenes set the scale. */
   const sword = (hand: 'hand' | 'handB', angle: 'blade' | 'bladeB') => {
     const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
@@ -265,7 +300,7 @@ export function buildRig(
   const farPiece = carried ? piece(carried.texture, shade(0xffffff)) : null;
   if (refined) farForearm();
   else {
-    limb('forearm', shade(palette.cloth), 'elbowB', 'handB');
+    limb('forearm', shade(chest.palette.cloth), 'elbowB', 'handB');
     if (bracer) limb(bracer, dim, 'elbowB', 'handB');
     part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
   }
@@ -275,11 +310,11 @@ export function buildRig(
   const hilt = cls === 'katana' ? part('hilt-katana', 0xffffff, 0, 0.5, (j) => [{ x: j.hip.x + 8, y: j.hip.y - 2 }, -0.25]) : null;
   if (refined) {
     nearArm();
-    if (outfit.pauldron) part('pauldron-refined', palette.trim, 0.5, 0.42, (j, p) => [j.shoulder, p.lean * 0.6 + (p.shoulder - 0.4) * -0.25]);
+    if (top.pauldron) part('pauldron-refined', chest.palette.trim, 0.5, 0.42, (j, p) => [j.shoulder, p.lean * 0.6 + (p.shoulder - 0.4) * -0.25]);
   } else {
-    limb('upperArm', palette.cloth, 'shoulder', 'elbow');
-    if (cls === 'twohand' || cls === 'halberd') part('pauldron', palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
-    limb('forearm', palette.cloth, 'elbow', 'hand');
+    limb('upperArm', chest.palette.cloth, 'shoulder', 'elbow');
+    if (flat === 'twohand' || flat === 'halberd') part('pauldron', chest.palette.trim, 0.5, 0.45, (j, p) => [j.shoulder, p.lean]);
+    limb('forearm', chest.palette.cloth, 'elbow', 'hand');
     if (bracer) limb(bracer, 0xffffff, 'elbow', 'hand');
     part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
   }

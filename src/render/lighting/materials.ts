@@ -1,7 +1,7 @@
 import type { Material } from '../../data/lighting';
 
 /** Parts of the plate-wearing classes whose trim is metal rather than cloth. */
-const PLATED = /^(torsotrim|hattrim)-(sword|twohand|halberd)$/;
+const PLATED = /^(torsotrim|hattrim)-(sword|twohand|halberd)$|^hat-paladin$/;
 
 export function materialOf(key: string): Material {
   // Bending pieces of the refined model carry their material in the key.
@@ -11,7 +11,8 @@ export function materialOf(key: string): Material {
   if (key === 'boot-refined' || key === 'bracer-leather-refined') return 'leather';
   if (key === 'face' || key === 'hand') return 'skin';
   if (key.startsWith('hair')) return 'hair';
-  if (/^(eye|iris|marking)-/.test(key)) return 'flat';
+  if (/^(eye|iris|marking|complexion)-/.test(key) || key === 'acc-glasses' || key === 'acc-eyepatch') return 'flat';
+  if (key === 'acc-earring') return 'metal';
   if (key.startsWith('wpn-') || key === 'sub-dagger' || key === 'sub-knuckle') return 'weapon';
   if (key === 'pauldron' || key === 'greave' || key === 'bracer-metal' || PLATED.test(key)) return 'metal';
   if (key === 'boot' || key === 'scabbard' || key === 'hilt-katana' || key === 'bracer-leather' || key === 'hat-marksman') return 'leather';
@@ -23,4 +24,4 @@ export function materialOf(key: string): Material {
  * worn flat on it), so no seam or contact shadow is drawn between the two.
  */
 export const joinsPrevious = (key: string): boolean =>
-  /^(torsotrim-|hattrim-(katana|mage)|eye-|iris-|marking-|shin$|greave$|bracer-|hand$)/.test(key) || /^mesh-.*-join$/.test(key);
+  /^(torsotrim-|hattrim-(katana|mage|traveler|shinobi)|complexion-|acc-(glasses|eyepatch|earring)|eye-|iris-|marking-|shin$|greave$|bracer-|hand$)/.test(key) || /^mesh-.*-join$/.test(key);
