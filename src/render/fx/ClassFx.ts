@@ -54,8 +54,8 @@ export class ClassFx {
   /** One drawing routine per style. Spells and arrows draw on 'cast' instead. */
   private readonly swings: Record<FxStyle, (s: Swing) => void> = {
     katana: ({ e, theme, big }) => {
-      // Divine Slash draws all of its own cuts (divineFx.ts).
-      if (e.src.skill === 'divine_slash') return;
+      // These skills draw all of their own cuts (divineFx.ts, katanaFx.ts).
+      if (['divine_slash', 'kasumisetsu', 'tenryu', 'zantei'].includes(e.src.skill ?? '')) return;
       // Keep the arc's edge at about the skill's real reach.
       const size = e.range / 120;
       this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.1, 0.2, 210);
