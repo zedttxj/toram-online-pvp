@@ -16,6 +16,9 @@ export const AMPR: Record<ClassId, number> = {
   katana: 6, sword: 6, twohand: 8, halberd: 7, mage: 7, marksman: 6,
 };
 
+/** MP everyone recovers each frame (60 per second). */
+export const MP_REGEN = 0.08;
+
 export const KNIFE = {
   /** MP for each strike that lands, so cancelling keeps only what already hit. */
   amprPerHit: 6,

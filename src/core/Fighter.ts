@@ -108,7 +108,7 @@ export class Fighter {
   stacks = 0;
   /** Stored Magic Cannon charge, 0-200%. Null when not charging. */
   charge: number | null = null;
-  barrier: { x: number; hp: number; radius: number; frames: number } | null = null;
+  barrier: { x: number; hp: number; radius: number; frames: number; repairPerMp: number } | null = null;
   /** Magic: Impact's discount on the next skill. */
   halfMp = false;
   wind = 0;
