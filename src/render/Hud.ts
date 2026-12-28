@@ -47,22 +47,33 @@ export class Hud {
   }
 
   /** Slanted gauge that drains toward the screen edge on both sides. */
-  private bar(side: number, y: number, h: number, ratio: number, color: number): void {
+  private bar(side: number, y: number, h: number, ratio: number, color: number, offset = 0): void {
     const w = BAR_W * Phaser.Math.Clamp(ratio, 0, 1);
     if (w <= 0) return;
-    const x = side === 0 ? 24 : WIDTH - 24 - w;
+    const x = side === 0 ? 24 + offset : WIDTH - 24 - offset - w;
     const lean = side === 0 ? SLANT * (h / 20) : -SLANT * (h / 20);
     const pts = [[x + lean, y], [x + w + lean, y], [x + w, y + h], [x, y + h]]
       .map(([px, py]) => new Phaser.Math.Vector2(px, py));
     this.g.fillStyle(color).fillPoints(pts, true);
   }
 
+  /** HP as separate cells that empty one after another. Draws the same ratio as one bar. */
+  private segments(side: number, ratio: number, cells: number, color: number): void {
+    const gap = 3;
+    const width = (BAR_W - gap * (cells - 1)) / cells;
+    for (let k = 0; k < cells; k++) {
+      const fill = Phaser.Math.Clamp(ratio * cells - k, 0, 1) * width;
+      if (fill > 0) this.bar(side, 29, 20, fill / BAR_W, color, k * (width + gap));
+    }
+  }
+
   private drawSide(match: Match, f: Fighter, i: number): void {
     bevel(this.g, i === 0 ? 10 : WIDTH - 10 - PANEL_W, 4, PANEL_W, 122, 0x141226, 0.82, GOLD, 0.55, 14);
     this.ghost[i] = f.hp >= this.ghost[i] ? f.hp : Math.max(f.hp, this.ghost[i] - f.def.hp * 0.004);
-    this.bar(i, 29, 20, 1, 0x35304d);
-    this.bar(i, 29, 20, this.ghost[i] / f.def.hp, 0xfff1d6);
-    this.bar(i, 29, 20, f.hp / f.def.hp, f.poison ? 0x6fcf4a : 0xd9465c);
+    const cells = f.def.hpSegments;
+    this.segments(i, 1, cells, 0x35304d);
+    this.segments(i, this.ghost[i] / f.def.hp, cells, 0xfff1d6);
+    this.segments(i, f.hp / f.def.hp, cells, f.poison ? 0x6fcf4a : 0xd9465c);
     this.bar(i, 54, 10, 1, 0x282544);
     this.bar(i, 54, 10, f.mp / f.def.mp, 0x4a93ff);
     this.bar(i, 68, 7, 1, 0x282544);
