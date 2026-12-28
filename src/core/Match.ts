@@ -1,5 +1,5 @@
 import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
-import { AMPR, AUTO, KNIFE, KNIFE_COMBAT, KNIFE_FLURRY } from '../data/ampr';
+import { AMPR, AUTO, KNIFE, KNIFE_COMBAT, KNIFE_FLURRY, MP_REGEN } from '../data/ampr';
 import { feelFor } from '../data/feel';
 import { IMMUNITY, STUN_FROM } from '../data/interrupts';
 import { skillFx } from '../data/fx';
@@ -226,7 +226,7 @@ export class Match {
     if (f.charge !== null) f.charge = Math.min(MAX_CHARGE, f.charge + (f.charge < 100 ? 100 : 50) / CHARGE_FRAMES);
     if (f.barrier && --f.barrier.frames <= 0) f.barrier = null;
     f.posture = Math.max(0, f.posture - 0.12);
-    f.gainMp(0.08);
+    f.gainMp(MP_REGEN);
     const shield = f.shieldDef;
     if (shield && !f.blocking) f.shield = Math.min(f.shieldMax, f.shield + shield.regenPerFrame);
     if (f.poison) {
@@ -421,7 +421,7 @@ export class Match {
       // Charge adds both power and hits.
       const charge = f.charge ?? 0;
       const hits = 1 + Math.min(4, Math.floor(charge / 50));
-      return Array.from({ length: hits }, (_, i) => ({ at: i * 5, damage: (def.damage + 1.6 * charge) / hits }));
+      return Array.from({ length: hits }, (_, i) => ({ at: i * 5, damage: (def.damage + (def.perCharge ?? 0) * charge) / hits }));
     }
     if (def.halvesNextMp && f.halfMp) damage *= 0.5;
     if (def.repeatBoost) {
@@ -451,7 +451,8 @@ export class Match {
       damage: def.id === KNIFE_FLURRY ? f.def.autoDamage * KNIFE.damagePerHit : damage,
     }));
     if (def.id === 'kasumisetsu' && f.ransei.frames > 0) {
-      plan.push({ at: 26, damage: 40 + 15 * f.ransei.stacks });
+      const extra = def.buffHit!;
+      plan.push({ at: extra.at, damage: extra.damage + extra.perStack * f.ransei.stacks });
       f.ransei = { frames: RANSEI_FRAMES + 180 * f.ransei.stacks, stacks: 0 };
       this.tag(f, "ZAN'I", '#ffd0e0');
     }
@@ -638,7 +639,7 @@ export class Match {
 
   private repairBarrier(f: Fighter, mp: number): void {
     const full = SKILLS.enchanted_barrier.barrier!.hp;
-    if (f.barrier) f.barrier.hp = Math.min(full, f.barrier.hp + mp);
+    if (f.barrier) f.barrier.hp = Math.min(full, f.barrier.hp + mp * f.barrier.repairPerMp);
   }
 
   private spawnEcho(f: Fighter, delay: number, damage: number, range: number, lifesteal: number): void {

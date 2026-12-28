@@ -41,6 +41,8 @@ export interface ClassDef {
   blurb: string;
   color: number;
   hp: number;
+  /** Cells the HP bar is divided into. Display only: damage is continuous. */
+  hpSegments: number;
   mp: number;
   speed: number;
   motionSpeedMultiplier: number;
@@ -208,8 +210,12 @@ export interface SkillDef {
   halvesNextMp?: boolean;
   /** Begins a Magic Cannon charge. */
   startsCharge?: boolean;
+  /** Damage each percent of stored Magic Cannon charge adds. */
+  perCharge?: number;
+  /** An extra hit while the Tenryu buff is up. */
+  buffHit?: { at: number; damage: number; perStack: number };
   /** A shield left on the ground with its own durability. */
-  barrier?: { hp: number; radius: number; frames: number };
+  barrier?: { hp: number; radius: number; frames: number; repairPerMp: number };
   restoreMp?: number;
   /** May walk during recovery. */
   moveInRecovery?: boolean;

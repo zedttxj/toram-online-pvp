@@ -7,4 +7,4 @@ export const WALL_L = 40;
 export const WALL_R = WIDTH - 40;
 export const GRAVITY = 0.9;
 export const JUMP_VY = -16;
-export const ROUND_FRAMES = 99 * FPS;
+export const ROUND_FRAMES = 240 * FPS;
