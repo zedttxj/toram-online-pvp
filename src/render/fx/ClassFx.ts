@@ -54,6 +54,8 @@ export class ClassFx {
   /** One drawing routine per style. Spells and arrows draw on 'cast' instead. */
   private readonly swings: Record<FxStyle, (s: Swing) => void> = {
     katana: ({ e, theme, big }) => {
+      // Divine Slash draws all of its own cuts (divineFx.ts).
+      if (e.src.skill === 'divine_slash') return;
       // Keep the arc's edge at about the skill's real reach.
       const size = e.range / 120;
       this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.1, 0.2, 210);
@@ -63,7 +65,6 @@ export class ClassFx {
       // Extra lines are drawing only: damage comes from the match, one event per hit.
       const mid = e.x + e.facing * e.range * 0.6;
       if (e.src.skill === 'shadowless') this.kit.streak(mid, e.y + [-20, 14, -6, 22, 0][e.hit % 5], e.facing, theme.core, 2.4, 0.9, [28, -34, 8, -16, 44][e.hit % 5], 200);
-      if (e.src.skill === 'divine_slash') for (const angle of [-52, -18, 14, 48]) this.kit.streak(mid, e.y, e.facing, theme.core, e.range / 45, 1.6, angle, 340);
     },
     blade: ({ e, theme, big }) => {
       // The delayed moon blade stands up as a pillar of light, as in the footage.
