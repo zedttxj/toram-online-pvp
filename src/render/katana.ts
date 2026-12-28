@@ -125,16 +125,16 @@ function shadowless(a: Attack, t: number, ready: Pose): Target {
 
 function divine(a: Attack, t: number, ready: Pose): Target {
   const coil: Pose = { ...ready, ...DRAW[0], lean: 0.7, kneeF: 1.9, kneeB: 1.3 };
-  if (t < 0) return { pose: blend({ ...ready, ...sheathed(0) }, coil, smooth(a.frame / (a.startup * 0.6))), snap: 0.55, cutting: false };
+  if (t < 0) return { pose: blend({ ...ready, ...sheathed(0) }, coil, smooth(a.frame / 14)), snap: 0.55, cutting: false };
   const wide: Pose = { ...ready, ...DRAW[1], shoulder: 2.0, blade: -0.7, dx: 24 };
   // The blade is held low and diagonal while the cuts hang in the air.
-  const low: Pose = { ...ready, ...CROUCH, lean: 0.3, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 18 };
+  const low: Pose = { ...ready, ...CROUCH, lean: 0.34, thighF: 1.4, thighB: -1.05, kneeB: 0.35, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 22 };
   if (t < a.active) {
     return { pose: { ...blend({ ...coil, stow: 0 }, wide, snap(t / (a.active * 0.6))), turn: smooth(t / a.active) }, snap: 0.95, cutting: true };
   }
   const back = (t - a.active) / a.recovery;
-  if (back < 0.55) return { pose: { ...low, turn: 1 }, snap: 0.45, cutting: back < 0.1 };
-  return { pose: { ...blend(low, { ...ready, ...sheathed(0) }, smooth((back - 0.55) / 0.45)), turn: 1 }, snap: 0.45, cutting: false };
+  if (back < 0.75) return { pose: { ...low, turn: 1 }, snap: 0.45, cutting: back < 0.1 };
+  return { pose: { ...blend(low, { ...ready, ...sheathed(0) }, smooth((back - 0.75) / 0.25)), turn: 1 }, snap: 0.45, cutting: false };
 }
 
 /** Null for sub-weapon and support skills, which keep the shared animation. */
