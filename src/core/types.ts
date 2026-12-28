@@ -215,7 +215,12 @@ export interface SkillDef {
   /** An extra hit while the Tenryu buff is up. */
   buffHit?: { at: number; damage: number; perStack: number };
   /** A shield left on the ground with its own durability. */
-  barrier?: { hp: number; radius: number; frames: number; repairPerMp: number };
+  /** A ward with its own HP. It takes `meleeShare` or `rangedShare` of each hit landed on its owner inside it. */
+  barrier?: { hp: number; radius: number; repairPerMp: number; meleeShare: number; rangedShare: number };
+  /** A field left on the ground: it ticks every `interval` frames and drags the foe up to `pull` pixels inward. */
+  storm?: { duration: number; interval: number; radius: number; pull: number };
+  /** The hit knocks down (shared tumble immunity) instead of flinching. */
+  interrupt?: 'tumble';
   restoreMp?: number;
   /** May walk during recovery. */
   moveInRecovery?: boolean;
@@ -284,6 +289,7 @@ export type GameEvent =
   | { type: 'break'; x: number; y: number; kind: 'shield' | 'armor' | 'posture'; target: 0 | 1 }
   | { type: 'deflect'; x: number; y: number; src: FxSource }
   | { type: 'shake'; power: number }
+  | { type: 'knockdown'; target: 0 | 1 }
   | { type: 'flash' }
   | { type: 'blink'; x: number; y: number; src: FxSource };
 

@@ -222,10 +222,13 @@ export class FighterView {
     if (b) {
       const full = SKILLS.enchanted_barrier.barrier!.hp;
       // Fainter as it wears down; it blinks in its last two seconds.
-      const alpha = b.frames < 120 && frame % 12 < 6 ? 0.15 : 0.35 + 0.55 * (b.hp / full);
+      const alpha = 0.35 + 0.55 * (b.hp / full);
       world.fillStyle(0x7fd4ff, 0.07).fillEllipse(b.x, FLOOR_Y - 60, b.radius * 2, 170);
       world.lineStyle(3, 0x7fd4ff, alpha).strokeEllipse(b.x, FLOOR_Y - 60, b.radius * 2, 170);
       world.lineStyle(4, 0xbfeaff, alpha).strokeEllipse(b.x, FLOOR_Y, b.radius * 2, 26);
+      // Durability bar above the dome.
+      world.fillStyle(0x10131f, 0.8).fillRect(b.x - 41, FLOOR_Y - 157, 82, 7);
+      world.fillStyle(0x7fd4ff, 1).fillRect(b.x - 40, FLOOR_Y - 156, 80 * (b.hp / full), 5);
     }
     if (a?.def.id === 'magic_cannon' && a.frame >= a.def.startup && a.frame < a.def.startup + a.def.active) {
       // A standing beam for the whole release, thicker with more charge.
@@ -237,16 +240,22 @@ export class FighterView {
         world.fillStyle(tone, alpha).fillCircle(from, f.y - 62, w * 0.75);
       }
     }
-    if (a?.def.area && a.frame < a.def.startup + a.def.active) {
-      const { radius } = a.def.area;
+    // Where the storm will land, while it is being cast.
+    if (a?.def.area && a.frame < a.def.startup) {
       const color = themeFor(f.def.id, f.id, a.def.id).edge;
-      world.lineStyle(3, color, 0.9).strokeEllipse(a.areaX, FLOOR_Y, radius * 2, 30);
-      if (a.frame >= a.def.startup) {
-        for (let i = 0; i < 6; i++) {
-          const r = radius * (0.35 + (i % 3) * 0.3);
-          const turn = frame / 5 + i * 1.1;
-          world.lineStyle(4, color, 0.75).beginPath().arc(a.areaX, FLOOR_Y - 20 - i * 18, r, turn, turn + 2.4).strokePath();
-        }
+      world.lineStyle(3, color, 0.9).strokeEllipse(a.areaX, FLOOR_Y, a.def.area.radius * 2, 30);
+    }
+    const s = f.storm;
+    if (s) {
+      const { radius, duration } = s.def.storm!;
+      const color = themeFor(f.def.id, f.id, s.def.id).edge;
+      // Thins out over its last half second.
+      const fade = Math.min(1, (duration - s.age) / 30);
+      world.lineStyle(3, color, 0.9 * fade).strokeEllipse(s.x, FLOOR_Y, radius * 2, 30);
+      for (let i = 0; i < 6; i++) {
+        const r = radius * (0.35 + (i % 3) * 0.3);
+        const turn = frame / 5 + i * 1.1;
+        world.lineStyle(4, color, 0.75 * fade).beginPath().arc(s.x, FLOOR_Y - 20 - i * 18, r, turn, turn + 2.4).strokePath();
       }
     }
   }

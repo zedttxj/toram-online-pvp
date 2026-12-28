@@ -63,7 +63,7 @@ export class AIController implements Controller {
       const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
         id && (id !== 'garyou' || me.stacks >= 3) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
-          && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && !me.barrier) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
+          && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && (!me.barrier || Math.abs(me.x - me.barrier.x) > 300)) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;

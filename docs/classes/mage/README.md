@@ -19,19 +19,19 @@ This is not a balance pass. No other class, and no HP, MP pool, speed or auto at
 | Skill | MP | Startup / active / recovery | Damage | Where the number comes from |
 |---|---|---|---|---|
 | Arrows | 18 | 14 / 9 / 18 | 3 x 23 | Arc Bolt (18 MP, 70) |
-| Lances | 45 | 24 / 24 / 28 | 3 x 70 | Arcane Nova, unchanged |
-| Impact | 22 | 8 / 4 / 18 | 55 | New default |
-| Storm | 40 | 22 / 40 / 22 | 4 x 22 | New default |
+| Lances | 45 | 30 / 32 / 22 | 3 x 70 | Arcane Nova, unchanged |
+| Impact | 22 | 8 / 4 / 18 | 59 | New default |
+| Storm | 40 | 22 / 1 / 22 | 9 x 11 over 4.5 s | New default |
 | Cannon | 20 to charge, 0 to fire | 26 / 24 / 30 | 40 + 1.6 x charge%, up to 360 | New default |
-| Barrier | 40 | 18 / 1 / 16 | 200 durability, 10 s | New default |
+| Barrier | 40 | 18 / 1 / 16 | 600 durability, until broken | New default |
 | Maximizer | 10 | 48 / 1 / 14 | +60 MP | New default |
 
 The new defaults are untested for balance. Replacing the Mage's kit will change its matchups even though nothing else was touched.
 
 ## Game rules
 - Magic Cannon: 100% in 8 s, then half speed to 200%. Each other spell adds 15%. 1 hit plus 1 per 50%. Over 100% it ignores auto-guard and Block. A cast broken before the beam leaves keeps the charge. The beam can be jumped or dodged.
-- Impact: hits both sides; the next skill costs half MP; used again before that, it does half damage.
-- Barrier: fixed where cast. Soaks all of a projectile, half of a melee hit. Inside it, casting is not flinched. Recasting moves it without repairing. MP from Maximizer and auto attacks repairs it.
+- Impact: hits both sides and knocks down; the next skill costs half MP; used again before that, it does half damage.
+- Storm and Barrier rules, and the visual proposal: [`docs/skills/mage-skill-design-and-vfx.md`](../../skills/mage-skill-design-and-vfx.md).
 - Default combos use Lances as the second skill, so no combo fires a weak Cannon by accident.
 - With Knuckles or Arrows there are 11 choices for 10 hotbar slots, so Focus Stance is off the default bar. It can be assigned under Skills → Hotbar.
 

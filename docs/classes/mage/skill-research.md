@@ -24,7 +24,7 @@ Official notes (2024): the barrier is placed at your feet with its own durabilit
 
 ## Differences from Toram
 - Cannon costs 20 MP to start here (Toram 0), since every attack in this game costs MP.
-- Barrier also expires after 10 s so it always cleans up. Toram's has durability only.
+- Barrier takes 70% of ranged and 40% of melee damage (Toram 50-100% by type).
 - No elements, status ailments, CSPD, or level scaling; the game has none of these.
 
 ## Not verified

@@ -22,6 +22,8 @@ const RANSEI_FRAMES = 600;
 const CHARGE_FRAMES = 480;
 export const MAX_CHARGE = 200;
 const CAST_CHARGE = 15;
+/** How long a knockdown holds: posture breaks and tumbling hits alike. */
+export const TUMBLE_FRAMES = 75;
 
 export interface Projectile {
   x: number;
@@ -63,6 +65,10 @@ interface Attack {
   /** Auto attacks: never interrupt a skill in progress. */
   light?: boolean;
   breaksBlock?: boolean;
+  /** Knocks down instead of flinching. */
+  interrupt?: 'tumble';
+  /** A tick of a ground field: no interruption and no hitstop. */
+  field?: boolean;
   src: FxSource;
 }
 
@@ -103,6 +109,7 @@ export class Match {
     for (const i of [first, 1 - first]) this.updateFighter(this.fighters[i], this.fighters[1 - i], inputs[i]);
     this.updateProjectiles();
     this.updateEchoes();
+    this.updateStorms();
     this.timeLeft--;
     this.checkEnd();
   }
@@ -220,11 +227,10 @@ export class Match {
     if (f.moonFrames > 0) f.moonFrames--;
     if (f.boost && --f.boost.frames <= 0) f.boost = null;
     if (f.ward && --f.ward.frames <= 0) {
-      f.gainMp(f.ward.charges * f.ward.def.mpPerUnused);
+      this.restoreMp(f, f.ward.charges * f.ward.def.mpPerUnused);
       f.ward = null;
     }
     if (f.charge !== null) f.charge = Math.min(MAX_CHARGE, f.charge + (f.charge < 100 ? 100 : 50) / CHARGE_FRAMES);
-    if (f.barrier && --f.barrier.frames <= 0) f.barrier = null;
     f.posture = Math.max(0, f.posture - 0.12);
     f.gainMp(MP_REGEN);
     const shield = f.shieldDef;
@@ -395,7 +401,7 @@ export class Match {
     if (def.wind) {
       wind = f.wind;
       f.wind = 0;
-      f.gainMp(wind * def.wind.mpPerStack);
+      this.restoreMp(f, wind * def.wind.mpPerStack);
     }
     // The charge is spent by the next attack skill other than the one that granted it.
     const moon = f.moonFrames > 0 && def.damage > 0 && !def.echo;
@@ -512,7 +518,8 @@ export class Match {
     }
     if (a.frame === d.startup) this.castEffects(f, d);
     const t = a.frame - d.startup;
-    if (d.damage > 0 && t >= 0 && t < d.active) {
+    // A storm deals its damage through updateStorms, not through the cast.
+    if (d.damage > 0 && !d.storm && t >= 0 && t < d.active) {
       if (d.projectile) {
         if (a.shotsFired < d.projectile.count && t >= a.shotsFired * d.projectile.spacing) {
           a.shotsFired++;
@@ -550,9 +557,8 @@ export class Match {
             pierce: a.mods.sureHit || a.charge > 100 || (d.sureHitFrom !== undefined && a.castGap >= d.sureHitFrom), breaksBlock: a.charge > 100,
             armorBreak: d.armorBreak ?? 0, lifesteal: a.mods.lifesteal, dot: venom?.dot ?? d.dot, src,
             // Like other auto attacks, a flurry never interrupts a skill.
-            light: flurry,
+            light: flurry, interrupt: d.interrupt,
           }, d.area ? a.areaX : undefined);
-          if (d.area && outcome === 'hit') foe.vx = (a.areaX - foe.x) * 0.15;
           if (flurry && outcome === 'hit') {
             // The Focus bonus is per auto attack, so it pays on the first strike only.
             this.recoverMp(f, KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit));
@@ -618,28 +624,76 @@ export class Match {
 
   /** What a support spell does on the frame its cast completes. */
   private castEffects(f: Fighter, d: SkillDef): void {
+    if (d.storm) {
+      const a = f.action!;
+      f.storm = { x: a.areaX, y: f.y, def: d, age: 0, damage: d.damage * a.mods.damage, lifesteal: a.mods.lifesteal };
+    }
     if (!d.startsCharge && !d.barrier && !d.restoreMp) return;
     if (d.startsCharge) {
       f.charge = 0;
       this.tag(f, 'CHARGING', '#9ff4ff');
     }
     if (d.barrier) {
-      // Recasting moves a standing barrier; it doesn't repair it.
+      // Recasting moves a standing barrier with its remaining HP. A broken one is cast anew at full HP.
       if (f.barrier) f.barrier.x = f.x;
       else f.barrier = { x: f.x, ...d.barrier };
       this.tag(f, 'ENCHANTED BARRIER', '#9ff4ff');
     }
     if (d.restoreMp) {
-      f.gainMp(d.restoreMp);
-      this.repairBarrier(f, d.restoreMp);
+      this.restoreMp(f, d.restoreMp);
       this.tag(f, `MP +${d.restoreMp}`, '#7de0ff');
     }
     this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
   }
 
-  private repairBarrier(f: Fighter, mp: number): void {
+  /**
+   * Every MP recovery except passive regeneration goes through here, once per event.
+   * Inside the barrier, the MP actually gained (none when full) also repairs it.
+   */
+  private restoreMp(f: Fighter, amount: number): void {
+    const before = f.mp;
+    f.gainMp(amount);
+    if (!f.barrier || !f.inBarrier) return;
     const full = SKILLS.enchanted_barrier.barrier!.hp;
-    if (f.barrier) f.barrier.hp = Math.min(full, f.barrier.hp + mp * f.barrier.repairPerMp);
+    f.barrier.hp = Math.min(full, f.barrier.hp + (f.mp - before) * f.barrier.repairPerMp);
+  }
+
+  /** Takes the barrier's share of a hit out of its HP and returns what still reaches the fighter. */
+  private soak(target: Fighter, amount: number, ranged: boolean): number {
+    const barrier = target.barrier;
+    if (!barrier || !target.inBarrier || amount <= 0) return amount;
+    const soaked = Math.min(barrier.hp, amount * (ranged ? barrier.rangedShare : barrier.meleeShare));
+    barrier.hp -= soaked;
+    this.tag(target, 'BARRIER', '#9ff4ff');
+    if (barrier.hp <= 0) {
+      target.barrier = null;
+      this.tag(target, 'BARRIER BROKEN', '#ff9a3c');
+    }
+    return amount - soaked;
+  }
+
+  private updateStorms(): void {
+    for (const owner of this.fighters) {
+      const s = owner.storm;
+      if (!s) continue;
+      const { duration, interval, radius, pull } = s.def.storm!;
+      const target = this.fighters[1 - owner.id];
+      if (owner.hp <= 0 || ++s.age > duration) {
+        owner.storm = null;
+        continue;
+      }
+      if (s.age % interval !== 0) continue;
+      if (Math.abs(target.x - s.x) > radius || Math.abs(target.y - s.y) >= REACH_Y) continue;
+      const outcome = this.resolve(owner, target, {
+        damage: s.damage, posture: s.def.posture, stun: 0, knockback: 0, pierce: false, armorBreak: 0,
+        lifesteal: s.lifesteal, src: this.source(owner, s.def.id, false), field: true,
+      }, s.x);
+      // Guarding, super armor and standing in one's own barrier all hold against the pull.
+      if (outcome === 'hit' && !target.blocking && !target.superArmor && !target.inBarrier) {
+        // vx decays by a fifth each frame, so it covers five times its starting value.
+        target.vx = Math.max(-pull, Math.min(pull, s.x - target.x)) / 5;
+      }
+    }
   }
 
   private spawnEcho(f: Fighter, delay: number, damage: number, range: number, lifesteal: number): void {
@@ -713,8 +767,7 @@ export class Match {
 
   private recoverMp(f: Fighter, amount: number): void {
     const gained = amount * (SUBS[f.loadout.sub].amprMultiplier ?? 1);
-    f.gainMp(gained);
-    this.repairBarrier(f, gained);
+    this.restoreMp(f, gained);
   }
 
   /** A fresh direction press during a skill; `toward` is 1 for forward, -1 for back. */
@@ -773,33 +826,14 @@ export class Match {
       return 'deflect';
     }
 
-    const warded = target.inBarrier;
-    const steady = warded && !!target.action;
-    let incoming = atk.damage;
-    if (warded && incoming > 0) {
-      const barrier = target.barrier!;
-      const soaked = Math.min(barrier.hp, incoming * (origin === undefined ? 0.5 : 1));
-      barrier.hp -= soaked;
-      incoming -= soaked;
-      if (barrier.hp <= 0) {
-        target.barrier = null;
-        this.tag(target, 'BARRIER BROKEN', '#ff9a3c');
-      }
-      // Fully soaked: no damage, flinch or posture.
-      if (incoming <= 0) {
-        this.tag(target, 'BARRIER', '#9ff4ff');
-        this.events.push({ type: 'block', x: target.x, y: target.y - 58, target: target.id, dir: target.x >= sourceX ? 1 : -1 });
-        return 'hit';
-      }
-    }
-
+    const steady = target.inBarrier && !!target.action;
     const shield = target.shieldDef;
     if (target.blocking && shield && inFront && !atk.breaksBlock) {
       const armor = target.armorBroken > 0 ? 0.5 : 1;
       const reduction = Math.min(0.95, (shield.reduction + target.equipment.guard.blockReductionBonus) * armor);
-      this.heal(attacker, this.damage(attacker, target, atk.damage * (1 - reduction)) * atk.lifesteal);
+      this.heal(attacker, this.damage(attacker, target, this.soak(target, atk.damage * (1 - reduction), origin !== undefined)) * atk.lifesteal);
       target.shield = Math.max(0, target.shield - atk.damage - (atk.armorBreak ? 60 : 0));
-      if (atk.damage > 0) target.gainMp(shield.mpRefund);
+      if (atk.damage > 0) this.restoreMp(target, shield.mpRefund);
       if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
       this.tag(target, 'BLOCKED', '#8fc7ff');
       this.events.push({ type: 'block', x: target.x, y: target.y - 58, target: target.id, dir: target.x >= sourceX ? 1 : -1 });
@@ -814,7 +848,7 @@ export class Match {
     }
 
     const armor = target.superArmor;
-    let damage = incoming * (1 - armor) * (target.action?.mods.tough ? 0.7 : 1);
+    let damage = atk.damage * (1 - armor) * (target.action?.mods.tough ? 0.7 : 1);
     let guarded = false;
     const guard = target.def.autoGuard;
     if (guard && !target.dummy && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
@@ -829,15 +863,17 @@ export class Match {
     const ward = target.ward;
     if (ward && damage > 0) {
       damage *= 1 - ward.def.reduction;
-      target.gainMp(ward.def.mpPerHit);
+      this.restoreMp(target, ward.def.mpPerHit);
       if (--ward.charges <= 0) target.ward = null;
       this.tag(target, 'GLADIATE', '#ffd98a');
     }
-    const dealt = this.damage(attacker, target, damage);
+    // The barrier is the last layer, on top of guard, armor and wards.
+    const dealt = this.damage(attacker, target, this.soak(target, damage, origin !== undefined));
     this.heal(attacker, dealt * atk.lifesteal);
     const heavy = dealt >= 90;
     const feel = feelFor(atk.src.cls);
-    this.hitstop = heavy ? feel.heavyHit : feel.hit;
+    // Field ticks repeat for seconds, so they never freeze the match.
+    if (!atk.field) this.hitstop = heavy ? feel.heavyHit : feel.hit;
     const hit: GameEvent = {
       type: 'hit', x: target.x, y: target.y - 55, amount: dealt, heavy, src: atk.src, target: target.id,
       dir: target.x >= sourceX ? 1 : -1,
@@ -847,12 +883,19 @@ export class Match {
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return 'hit';
+    // A field tick hurts but never takes control away, so its area can always be left.
+    if (atk.field) {
+      hit.resisted = true;
+      return 'hit';
+    }
     target.posture += atk.posture * (guarded ? 0.5 : 1);
     if (!guarded && !armor && !steady && !(atk.light && target.action)) {
       // While immune the hit still hurts, but takes no control away.
-      if (this.tryInterrupt(target, atk.stun >= STUN_FROM ? 'stun' : 'flinch')) {
+      const down = atk.interrupt === 'tumble';
+      if (this.tryInterrupt(target, down ? 'tumble' : atk.stun >= STUN_FROM ? 'stun' : 'flinch')) {
         target.interrupt();
-        target.stun = Math.max(target.stun, atk.stun);
+        target.stun = Math.max(target.stun, down ? TUMBLE_FRAMES : atk.stun);
+        if (down) this.events.push({ type: 'knockdown', target: target.id });
         target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;
       } else hit.resisted = true;
     }
@@ -860,7 +903,7 @@ export class Match {
       if (this.tryInterrupt(target, 'tumble')) {
         target.posture = 0;
         target.interrupt();
-        target.stun = 75;
+        target.stun = TUMBLE_FRAMES;
         this.tag(target, 'POSTURE BREAK', '#ffb347');
         this.breakEvent(target, 'posture');
       } else {
@@ -872,7 +915,7 @@ export class Match {
   }
 
   private resists(foe: Fighter, def: SkillDef): boolean {
-    return def.damage > 0 && foe.immune[def.stun >= STUN_FROM ? 'stun' : 'flinch'] > 0;
+    return def.damage > 0 && foe.immune[def.interrupt ?? (def.stun >= STUN_FROM ? 'stun' : 'flinch')] > 0;
   }
 
   private tryInterrupt(f: Fighter, kind: Interrupt): boolean {
