@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
 import { drawDivine } from './fx/divineFx';
+import { KATANA_FX } from './fx/katanaFx';
 import type { Fighter } from '../core/Fighter';
 import { HEIGHT_SCALES } from '../core/appearance';
 import { lookFor } from '../core/session';
@@ -344,6 +345,13 @@ export class FighterView {
     this.attackFx(f, frame, previousX);
     drawDivine(this.divine, a?.def.id === 'divine_slash' && f.hp > 0
       ? { frame: a.frame, startup: a.def.startup, x: f.x, y: f.y, facing: f.facing } : null);
+    // Same layers, just cleared by drawDivine. Effects follow the action frame and
+    // vanish with it, so hit-stop freezes them and an interrupt leaves nothing behind.
+    if (a && f.hp > 0) {
+      KATANA_FX[a.def.id]?.(this.divine, {
+        id: a.def.id, frame: a.frame, startup: a.def.startup, at: a.plan.map((hit) => hit.at), x: f.x, y: f.y, facing: f.facing,
+      });
+    }
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     // Sonic Blade all but vanishes while it travels, leaving only afterimages.
     const dash = a?.def.id === 'sonic_blade' ? a.def.dashThrough : undefined;

@@ -1,0 +1,18 @@
+1 ng.anh #52 2:30pm
+2 ttj main menu dev #68 8:00pm (reminds to check comment in the issue 68)
+3 thanhtungjohn408 combo animator #82 2:50pm (forgot to upload video for bow skills so tell them to continue with uploaded vids)
+4 fulgarion character designer #52 2:40pm
+5 texas a&m 4:10pm (lazy ass)
+6 test1 #77 animation dev 
+7 thanhtungjonh combo system dev #57 8:20pm
+8 hitest skill icons dev #83 (bowgun dev) 4:10pm
+9 test2 tester #85 5:50pm
+
+Priority	Skill	What I want to capture
+1	Multiple Hunt	The unique Sub Dagger animation: dagger surprise attack followed by a Bowgun attack.
+2	Twin Storm	How the character handles rapid firing, movement, and the Overheat mechanic.
+3	Vanquisher	Powerful finishing attack, anticipation, projectile release, and impact.
+4	Cross Fire	Charging animation, weapon positioning, release, and additional bullets.
+5	Spread Shot	Five-projectile attack pattern and directional firing.
+6	Snipe	Aiming, charging, firing, and Armor Break impact.
+7	Piercing Shot	Charging, aiming adjustments, projectile travel, and impact.
