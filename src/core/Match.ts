@@ -571,6 +571,18 @@ export class Match {
     // A deflect counter or posture break may have cancelled us.
     if (f.action !== a) return;
     a.frame++;
+    // In a combo, a queued Garyou after Shadowless becomes Divine Slash, keeping its tag.
+    const queued = f.queue[0];
+    if (d.id === 'shadowless' && !a.follow && a.chain && a.hitsDone >= a.plan.length
+      && queued?.slot.skill === 'garyou' && f.stacks >= DIVINE_STACKS) {
+      const rest = f.queue.slice(1);
+      const chain = { combo: queued.combo, step: queued.index, run: f.run ?? a.chain.run };
+      if (this.startSkill(f, { skill: 'divine_slash', tag: queued.slot.tag }, queued.index, chain)) {
+        f.queue = rest;
+        this.tag(f, 'DIVINE SLASH', '#e8d4ff');
+        return;
+      }
+    }
     if (a.follow && a.hitsDone >= a.plan.length) {
       a.follow = false;
       // Without the MP, Shadowless simply finishes.

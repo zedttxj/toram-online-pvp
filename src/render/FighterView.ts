@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
+import { drawDivine } from './fx/divineFx';
 import type { Fighter } from '../core/Fighter';
 import { HEIGHT_SCALES } from '../core/appearance';
 import { lookFor } from '../core/session';
@@ -57,6 +58,9 @@ export class FighterView {
   private glowB: Phaser.Filters.Glow | null = null;
   private readonly trail: Phaser.GameObjects.Particles.ParticleEmitter;
 
+  private readonly divineBack: Phaser.GameObjects.Graphics;
+  private readonly divineFront: Phaser.GameObjects.Graphics;
+
   constructor(private readonly scene: Phaser.Scene, fighter: Fighter, private readonly lights: LightField) {
     const id = fighter.def.id;
     const palette = fighter.id === 0 ? PALETTES[id] : { ...PALETTES[id], trim: RIVAL_TRIM };
@@ -77,6 +81,9 @@ export class FighterView {
     this.lit = lightRig(scene, this.rig);
     this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.lit.view]).setDepth(10);
     this.stars = scene.add.graphics();
+    // One layer behind the fighters and one, glowing, in front of them.
+    this.divineBack = scene.add.graphics().setDepth(9);
+    this.divineFront = scene.add.graphics().setDepth(11).setBlendMode(Phaser.BlendModes.ADD);
     this.ground = scene.add.graphics().setDepth(9);
     this.root.add(this.stars);
 
@@ -333,6 +340,8 @@ export class FighterView {
       paint(img, key, this.lit.shaded ? tint : flashing ? 0xffffff : (wash ?? tint), flashing && !this.lit.shaded);
     }
     this.attackFx(f, frame, previousX);
+    drawDivine(this.divineBack, this.divineFront, a?.def.id === 'divine_slash' && f.hp > 0
+      ? { frame: a.frame, startup: a.def.startup, x: f.x, y: f.y, facing: f.facing } : null);
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     // Sonic Blade all but vanishes while it travels, leaving only afterimages.
     const dash = a?.def.id === 'sonic_blade' ? a.def.dashThrough : undefined;
