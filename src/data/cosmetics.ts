@@ -51,7 +51,7 @@ export const CLASS_WARDROBE: Wardrobe = {
 export const wearSet = (id: SetId): Wardrobe => Object.fromEntries(SLOTS.map((slot) =>
   [slot, SETS[id].slots.includes(slot) ? id : 'none'])) as Wardrobe;
 
-export const ACCESSORIES = ['none', 'glasses', 'eyepatch', 'earring', 'scarf'] as const;
+export const ACCESSORIES = ['none', 'glasses', 'eyepatch', 'earring', 'scarf', 'hairpin', 'ribbon'] as const;
 export const COMPLEXIONS = ['clear', 'freckles', 'blush', 'mole'] as const;
 
 /** Dyes that override an outfit's own colors. */

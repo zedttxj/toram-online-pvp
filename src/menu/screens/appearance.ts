@@ -1,18 +1,25 @@
 import {
-  type Appearance, BULK_SCALES, CLASS_LOOKS, EYE_COLORS, EYE_SHAPES, HAIR_COLORS, HAIR_STYLES, HEIGHT_SCALES,
-  MARKINGS, SKIN_TONES,
+  type Appearance, BULK_SCALES, CLASS_LOOKS, EYE_COLORS, HAIR_COLORS, HEIGHT_SCALES, SKIN_TONES,
 } from '../../core/appearance';
 import { session } from '../../core/session';
 import {
   ACCESSORIES, CLASS_WARDROBE, choicesFor, COMPLEXIONS, DYES, SET_IDS, SETS, SLOT_NAMES, SLOTS,
   type Wardrobe, wearSet, wornName,
 } from '../../data/cosmetics';
+import {
+  BROWS, EXPRESSIONS, EYE_SHAPES, FACE_DIRECTIONS, FACE_SHAPES, IRIS_STYLES, LASHES, MARKINGS, MOUTHS, NOSES,
+} from '../../data/face';
+import {
+  HAIR_GROUPS, HAIR_LAYERS, HAIR_PARTS, HAIR_STYLES, HIGHLIGHTS, LAYER_NAMES, STYLE_HAIR, STYLES,
+} from '../../data/hair';
 import type { Menu, View } from '../context';
 import { actor, button, h, panel } from '../dom';
 import { hex } from './common';
 import { finishAppearance } from './main';
 
-const TABS = ['Body', 'Face & Hair', 'Outfit', 'Equipment'] as const;
+const TABS = ['Body', 'Hair', 'Face', 'Outfit', 'Equipment'] as const;
+/** Tabs made of see-through tiles, so the canvas can draw characters in them. */
+const TILED: (typeof TABS)[number][] = ['Hair', 'Face', 'Outfit'];
 const title = (s: string) => s[0].toUpperCase() + s.slice(1);
 const field = (name: string, ...content: Node[]) => h('div', { class: 'field' }, h('span', { class: 'name' }, name), h('div', {}, content));
 
@@ -42,6 +49,65 @@ export function appearance(m: Menu): View {
   const size = (id: string, name: string, scales: number[], current: number, pick: (v: number) => void) =>
     field(name, ...scales.map((s, i) => button(`${Math.round(s * 100)}%`, { key: `${id}-${i}`, selected: i === current, onClick: () => pick(i) })));
 
+  /** Portraits leave the hat off, so hair and face can be compared. */
+  const headOnly = (patch: Partial<Appearance> = {}): Appearance =>
+    ({ ...look, ...patch, height: 2, bulk: 2, wear: { ...look.wear, head: 'none' } });
+  const head = (kind: 'head' | 'face', patch: Partial<Appearance> = {}) => actor({
+    cls, sub: 'none', anim: 'still', bare: true, portrait: kind,
+    // Faces are shown under short hair, so long styles don't hide what's being compared.
+    look: headOnly(kind === 'face' ? { ...patch, hairStyle: 'crop', hairParts: STYLE_HAIR } : patch),
+  });
+  /** A tile showing the player's own head with a change applied. */
+  const tile = (key: string, name: string, patch: Partial<Appearance>, selected: boolean, close = false) => h('button', {
+    type: 'button', class: `tile head${selected ? ' sel' : ''}`, 'data-k': key, 'aria-pressed': String(selected),
+    click: () => set(patch),
+  }, head(close ? 'face' : 'head', patch),
+  h('span', {}, name));
+  const solid = (...content: Node[]) => h('div', { class: 'solid' }, content);
+  const portrait = () => h('div', { class: 'portrait' }, head('face'));
+
+  const hairRows = (): Node[] => [
+    ...HAIR_GROUPS.flatMap((group) => [
+      h('h2', { class: 'strip' }, group),
+      h('div', { class: 'heads' }, HAIR_STYLES.filter((id) => STYLES[id].group === group).map((id) =>
+        // Choosing a style puts its own parts back.
+        tile(`hair-${id}`, STYLES[id].name, { hairStyle: id, hairParts: STYLE_HAIR }, look.hairStyle === id))),
+    ]),
+    h('h2', { class: 'strip' }, 'Mix the parts'),
+    solid(
+      ...HAIR_LAYERS.map((layer) => cycle(`part-${layer}`, LAYER_NAMES[layer], ['style', ...HAIR_PARTS[layer]] as const,
+        look.hairParts[layer], look.hairParts[layer] === 'style' ? 'From style' : title(look.hairParts[layer]),
+        (part) => set({ hairParts: { ...look.hairParts, [layer]: part } }))),
+      swatches('haircolor', 'Hair color', HAIR_COLORS, look.hairColor, (hairColor) => set({ hairColor })),
+      cycle('highlight', 'Highlights', HIGHLIGHTS, look.highlight, title(look.highlight), (highlight) => set({ highlight })),
+      swatches('highlightcolor', 'Second color', HAIR_COLORS, look.highlightColor, (highlightColor) => set({ highlightColor })),
+    ),
+  ];
+
+  const faceRows = (): Node[] => [
+    portrait(),
+    h('h2', { class: 'strip' }, 'Art directions to compare'),
+    h('div', { class: 'heads' }, FACE_DIRECTIONS.map(({ id, name, face }) => tile(`face-${id}`, name, face,
+      (Object.keys(face) as (keyof typeof face)[]).every((k) => look[k] === face[k]), true))),
+    h('h2', { class: 'strip' }, 'Expression'),
+    solid(h('div', { class: 'bar' }, EXPRESSIONS.map((e) => button(e.stylized ? `${e.name} *` : e.name, {
+      key: `expr-${e.name}`, selected: look.brows === e.brows && look.mouth === e.mouth,
+      onClick: () => set({ brows: e.brows, mouth: e.mouth }),
+    }))), h('p', { class: 'note' }, '* stylized. A look, not a mood: it stays the same in a fight.')),
+    h('h2', { class: 'strip' }, 'Features'),
+    solid(
+      cycle('faceshape', 'Face shape', FACE_SHAPES, look.faceShape, title(look.faceShape), (faceShape) => set({ faceShape })),
+      cycle('nose', 'Nose', NOSES, look.nose, title(look.nose), (nose) => set({ nose })),
+      cycle('eyes', 'Eye shape', EYE_SHAPES, look.eyeShape, title(look.eyeShape), (eyeShape) => set({ eyeShape })),
+      cycle('iris', 'Iris', IRIS_STYLES, look.irisStyle, title(look.irisStyle), (irisStyle) => set({ irisStyle })),
+      cycle('lashes', 'Lashes', LASHES, look.lashes, title(look.lashes), (lashes) => set({ lashes })),
+      cycle('brows', 'Eyebrows', BROWS, look.brows, title(look.brows), (brows) => set({ brows })),
+      cycle('mouth', 'Mouth', MOUTHS, look.mouth, title(look.mouth), (mouth) => set({ mouth })),
+      swatches('eyecolor', 'Eye color', EYE_COLORS, look.eyeColor, (eyeColor) => set({ eyeColor })),
+      cycle('marking', 'Marking', MARKINGS, look.marking, title(look.marking), (marking) => set({ marking })),
+    ),
+  ];
+
   const rows = (): Node[] => {
     if (m.ui.lookTab === 'Body') {
       return [
@@ -51,15 +117,8 @@ export function appearance(m: Menu): View {
         size('bulk', 'Build', BULK_SCALES, look.bulk, (bulk) => set({ bulk })),
       ];
     }
-    if (m.ui.lookTab === 'Face & Hair') {
-      return [
-        cycle('hair', 'Hairstyle', HAIR_STYLES, look.hairStyle, title(look.hairStyle), (hairStyle) => set({ hairStyle })),
-        swatches('haircolor', 'Hair color', HAIR_COLORS, look.hairColor, (hairColor) => set({ hairColor })),
-        cycle('eyes', 'Eye shape', EYE_SHAPES, look.eyeShape, title(look.eyeShape), (eyeShape) => set({ eyeShape })),
-        swatches('eyecolor', 'Eye color', EYE_COLORS, look.eyeColor, (eyeColor) => set({ eyeColor })),
-        cycle('marking', 'Marking', MARKINGS, look.marking, title(look.marking), (marking) => set({ marking })),
-      ];
-    }
+    if (m.ui.lookTab === 'Hair') return hairRows();
+    if (m.ui.lookTab === 'Face') return faceRows();
     if (m.ui.lookTab === 'Equipment') {
       return [
         ...SLOTS.map((slot) => cycle(slot, SLOT_NAMES[slot], choicesFor(slot), look.wear[slot], wornName(look.wear[slot]),
@@ -107,7 +166,7 @@ export function appearance(m: Menu): View {
           },
         }))),
         // The outfit tiles are see-through, so this tab has no solid panel.
-        h('div', { class: 'scroll', 'data-scroll': `look-${m.ui.lookTab}` }, m.ui.lookTab === 'Outfit'
+        h('div', { class: 'scroll', 'data-scroll': `look-${m.ui.lookTab}` }, TILED.includes(m.ui.lookTab)
           ? h('div', {}, rows())
           : panel(null, h('p', { class: 'note' }, 'Cosmetic only. Your class, weapon and skills stay the same.'), rows())),
         h('div', { class: 'bar end' },

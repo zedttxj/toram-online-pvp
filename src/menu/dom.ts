@@ -54,6 +54,8 @@ export interface Actor {
   dim?: boolean;
   /** Hides weapons, for outfit tiles. */
   bare?: boolean;
+  /** Only the head, or closer still only the face, drawn large for comparing. */
+  portrait?: 'head' | 'face';
   /** Plays a reaction each time `nonce` changes. */
   react?: { kind: 'flinch' | 'stun' | 'tumble'; nonce: number };
 }

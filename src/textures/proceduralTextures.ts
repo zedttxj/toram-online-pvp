@@ -2,7 +2,9 @@ import * as Phaser from 'phaser';
 import { createBodyTextures } from '../render/body/textures';
 import { CLASS_IDS } from '../data/classes';
 import type { ClassId } from '../core/types';
-import { EYE_SHAPES, HAIR_STYLES, MARKINGS } from '../core/appearance';
+import { EYE_SHAPES, type EyeShape, MARKINGS, type Marking } from '../data/face';
+import { createFaceTextures, EYES, newEye } from './faceArt';
+import { createHairTextures } from './hairArt';
 import { ACCESSORIES, COMPLEXIONS } from '../data/cosmetics';
 
 /** Head canvas: facing right, neck at (40, 44). */
@@ -17,9 +19,6 @@ const poly = (g: G, color: number, pts: number[], alpha = 1) => {
   g.fillStyle(color, alpha).fillPoints(points, true);
 };
 
-type EyeShape = (typeof EYE_SHAPES)[number];
-type Marking = (typeof MARKINGS)[number];
-type HairStyle = (typeof HAIR_STYLES)[number];
 
 /** A filled polygon with an ink edge. Ink stays black under any tint. */
 const inkPoly = (g: G, color: number, pts: number[]) => {
@@ -106,7 +105,16 @@ function setHat(g: G, id: 'traveler' | 'shinobi' | 'paladin', trim: boolean): vo
   }
 }
 
-function accessory(g: G, id: 'glasses' | 'eyepatch' | 'earring' | 'scarf'): void {
+function accessory(g: G, id: Exclude<(typeof ACCESSORIES)[number], 'none'>): void {
+  if (id === 'hairpin') {
+    g.lineStyle(2.5, 0xd9a441).lineBetween(46, 15, 54, 20).lineBetween(45, 18, 52, 22);
+    g.fillStyle(0xe8566c).fillCircle(46, 16, 2.2);
+  }
+  if (id === 'ribbon') {
+    inkPoly(g, 0xd8405c, [27, 17, 17, 9, 18, 24]);
+    inkPoly(g, 0xd8405c, [27, 17, 37, 9, 36, 24]);
+    g.fillStyle(INK).fillCircle(27, 17, 3.5);
+  }
   if (id === 'glasses') {
     g.lineStyle(1.5, INK).strokeRoundedRect(42, 26, 11, 10, 3).lineBetween(42, 29, 36, 31);
     g.fillStyle(0x9fd8ff, 0.25).fillRect(43, 27, 9, 8);
@@ -140,14 +148,6 @@ function face(g: G): void {
   inkPoly(g, 0xffffff, [29, 27, 33, 19, 41, 16, 49, 19, 53, 27, 53, 34, 49, 41, 43, 43, 33, 39]);
 }
 
-/** Sclera and lash line per eye shape: [x, y, width, height]. */
-const EYES: Record<EyeShape, [number, number, number, number]> = {
-  round: [44, 27, 7, 8],
-  sharp: [43, 29, 9, 5],
-  narrow: [44, 31, 8, 3],
-  gentle: [44, 28, 7, 7],
-};
-
 function eye(g: G, shape: EyeShape): void {
   const [x, y, w, h] = EYES[shape];
   g.fillStyle(0xffffff);
@@ -160,6 +160,7 @@ function eye(g: G, shape: EyeShape): void {
 }
 
 function iris(g: G, shape: EyeShape): void {
+  if (shape === 'closed') return;
   const [x, y, w, h] = EYES[shape];
   g.fillStyle(0xffffff).fillRect(x + w - 5, y + 1, 4, h - 1);
   g.fillStyle(INK, 0.6).fillRect(x + w - 3, y + 2, 2, Math.max(1, h - 3));
@@ -170,25 +171,6 @@ function marking(g: G, m: Marking): void {
   if (m === 'stripes') g.lineStyle(2, 0x2f4f9e).lineBetween(42, 37, 50, 36).lineBetween(42, 40, 48, 40);
   if (m === 'fang') poly(g, 0xc4364f, [45, 36, 50, 36, 47, 42]);
   if (m === 'brow') g.fillStyle(0xd9a441).fillCircle(49, 23, 2.5);
-}
-
-/** Hair over the face, drawn white. Must leave the eye (x 43+, y 26+) clear. */
-function hairFront(g: G, style: HairStyle): void {
-  const shapes: Record<HairStyle, number[]> = {
-    crop: [28, 28, 31, 18, 41, 13, 51, 18, 55, 25, 40, 22],
-    spiky: [27, 34, 20, 20, 30, 20, 28, 6, 39, 13, 47, 2, 48, 15, 61, 13, 54, 25, 46, 22, 44, 28, 38, 22, 33, 38],
-    long: [27, 42, 27, 19, 39, 11, 52, 16, 57, 27, 47, 22, 44, 26, 41, 21, 36, 30, 37, 50, 28, 52],
-    shaggy: [25, 37, 28, 17, 40, 11, 53, 16, 57, 28, 48, 22, 46, 27, 42, 21, 35, 27, 34, 42],
-    ponytail: [27, 34, 29, 17, 40, 12, 53, 17, 56, 27, 45, 21, 38, 24, 34, 37],
-  };
-  inkPoly(g, 0xffffff, shapes[style]);
-}
-
-/** Hair that falls behind the body. */
-function hairBack(g: G, style: HairStyle): void {
-  if (style === 'ponytail') inkPoly(g, 0xdddddd, [31, 18, 14, 20, 2, 46, 16, 36, 12, 58, 30, 30]);
-  if (style === 'long') inkPoly(g, 0xdddddd, [28, 22, 44, 22, 38, 66, 29, 60, 24, 76, 17, 60]);
-  if (style === 'shaggy') inkPoly(g, 0xdddddd, [30, 20, 40, 24, 36, 48, 30, 40, 22, 46]);
 }
 
 /** Every character and effect texture is drawn here; no asset files. */
@@ -218,14 +200,12 @@ export function createTextures(scene: Phaser.Scene): void {
   for (const id of COMPLEXIONS) if (id !== 'clear') layer(`complexion-${id}`, () => complexion(g, id));
   layer('face', () => face(g));
   for (const shape of EYE_SHAPES) {
-    layer(`eye-${shape}`, () => eye(g, shape));
+    layer(`eye-${shape}`, () => newEye(g, shape) || eye(g, shape));
     layer(`iris-${shape}`, () => iris(g, shape));
   }
-  for (const m of MARKINGS) layer(`marking-${m}`, () => marking(g, m));
-  for (const style of HAIR_STYLES) {
-    layer(`hair-${style}`, () => hairFront(g, style));
-    layer(`hairback-${style}`, () => hairBack(g, style));
-  }
+  for (const m of MARKINGS.slice(0, 5)) layer(`marking-${m}`, () => marking(g, m));
+  createHairTextures(layer, g);
+  createFaceTextures(layer, g);
   // Limbs pivot at y = 4, which is 0.14 of their height.
   bake('upperArm', 14, 28, () => limb(g, 7, 15, 5, 4));
   bake('forearm', 14, 28, () => { limb(g, 7, 12, 4, 4.5); g.fillStyle(INK, 0.5).fillRect(2, 14, 10, 2); });

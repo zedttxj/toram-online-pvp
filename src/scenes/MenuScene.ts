@@ -18,6 +18,10 @@ import { addArena, type ThemeId } from '../textures/backdrops';
 const BODY = { w: 210, h: 180 };
 /** How far above the bottom of its box a character's feet sit, at scale 1. */
 const FOOT = 8;
+/** The room each kind of portrait needs at scale 1, and how far the neck sits above the bottom. */
+const PORTRAITS = { head: { w: 68, h: 84, neck: 30 }, face: { w: 46, h: 44, neck: 6 } };
+/** Texture names of the layers on a head. */
+const ON_HEAD = /^(hair|face|eye|iris|lash|brow|mouth|marking|complexion|hat|acc-)/;
 
 /** One character on the canvas, following an element of the HTML menu. */
 interface Figure {
@@ -26,6 +30,8 @@ interface Figure {
   rig: Rig;
   lit: Lit;
   stars: Phaser.GameObjects.Graphics;
+  /** A light card behind a portrait. */
+  card: Phaser.GameObjects.Graphics | null;
   animator: Animator;
   reactions: ReactionTracker;
   nonce: number;
@@ -113,9 +119,10 @@ export class MenuScene extends Phaser.Scene {
       const json = slot.dataset.actor!;
       const actor = JSON.parse(json) as Actor;
       // Capped, because each shaded character draws textures that grow with its scale.
-      const scale = Math.min(4, Math.round(Math.min(box.width / BODY.w, box.height / BODY.h) * this.density * 50) / 50);
+      const room = actor.portrait ? PORTRAITS[actor.portrait] : BODY;
+      const scale = Math.min(actor.portrait ? 8 : 4, Math.round(Math.min(box.width / room.w, box.height / room.h) * this.density * 50) / 50);
       // A redraw of the menu keeps the same character going; a new look builds a new one.
-      const key = JSON.stringify([actor.cls, actor.sub, actor.look, actor.anim, actor.flip, actor.dim, actor.bare, scale, session.theme]);
+      const key = JSON.stringify([actor.cls, actor.sub, actor.look, actor.anim, actor.flip, actor.dim, actor.bare, actor.portrait, scale, session.theme]);
       let figure = [...spare].find((f) => f.key === key);
       if (figure) spare.delete(figure);
       else figure = this.build(key, actor, scale);
@@ -124,6 +131,9 @@ export class MenuScene extends Phaser.Scene {
       const shown = !clip || (box.top >= clip.top - 4 && box.bottom <= clip.bottom + 4);
       const x = (box.x + box.width / 2) * this.density;
       const y = box.bottom * this.density - FOOT * scale;
+      const d = this.density;
+      figure.card?.clear().setVisible(shown).fillStyle(0x8b86b4)
+        .fillRect(box.x * d, box.y * d, box.width * d, box.height * d);
       this.pose(figure, x, y, scale, shown, dt);
       return [figure];
     });
@@ -133,20 +143,19 @@ export class MenuScene extends Phaser.Scene {
   private build(key: string, actor: Actor, scale: number): Figure {
     const cls = actor.cls as ClassId;
     const rig = buildRig(this, cls, actor.look as Appearance, undefined, actor.sub as SubId);
-    if (actor.bare) {
-      // Blades and scabbards would spill over the neighboring tiles.
-      for (const [img, , texture] of rig.tinted) if (/^(wpn|sub)-|^scabbard$|^hilt-/.test(texture)) img.setVisible(false);
-    }
     rig.parts.setScale(actor.flip ? -scale : scale, scale).setAlpha(actor.dim ? 0.4 : 1);
-    const lit = lightRig(this, rig, scale);
+    // Portraits are many and large, and the flat art is what's being compared, so they aren't shaded.
+    const lit: Lit = actor.portrait ? { view: rig.parts, shaded: false, render: () => {} } : lightRig(this, rig, scale);
     return {
-      key, actor, rig, lit, stars: this.add.graphics().setDepth(1), animator: new Animator(cls),
+      key, actor, rig, lit, stars: this.add.graphics().setDepth(1),
+      card: actor.portrait ? this.add.graphics().setDepth(-1) : null, animator: new Animator(cls),
       reactions: new ReactionTracker(), nonce: actor.react?.nonce ?? 0, demo: 0, drawn: '',
     };
   }
 
   private remove(f: Figure): void {
     f.stars.destroy();
+    f.card?.destroy();
     // A shaded figure's picture cleans up its own rig.
     f.lit.view.destroy();
   }
@@ -183,6 +192,22 @@ export class MenuScene extends Phaser.Scene {
     if (idle) Object.assign(state, { moved: 0, grounded: true, attack: null });
     const { pose, tilt = 0 } = f.animator.update(state, dt);
     const joints = f.rig.apply(pose, this.frame, state.moved / Math.max(dt, 0.5));
+    // After posing, which shows and hides the sheathed hilt itself.
+    if (actor.bare) {
+      // Blades and scabbards would spill over the neighboring tiles.
+      for (const [img, , texture] of f.rig.tinted) if (/^(wpn|sub)-|^scabbard$|^hilt-/.test(texture)) img.setVisible(false);
+    }
+    if (actor.portrait) {
+      for (const part of f.rig.parts.list as Phaser.GameObjects.Image[]) {
+        if (!ON_HEAD.test(part.texture.key)) part.setVisible(false);
+      }
+    }
+    if (actor.portrait) {
+      // Centre the head in the box, whatever the body's height.
+      f.rig.parts.setPosition(x, y + (FOOT - PORTRAITS[actor.portrait].neck) * scale - joints.neck.y * scale);
+      f.drawn = place;
+      return;
+    }
     // Shrink and recentre while lying down, so the body stays inside its box.
     const size = scale * (1 - tilt * 0.38);
     for (const layer of [f.rig.parts, f.stars]) {

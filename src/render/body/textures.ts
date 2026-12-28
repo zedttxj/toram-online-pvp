@@ -5,7 +5,7 @@ import { createMeshTextures, INK } from './mesh';
 type G = Phaser.GameObjects.Graphics;
 
 /** A closed curve through the points, filled with an ink edge. */
-function rounded(g: G, color: number, pts: number[], line = 2): void {
+export function rounded(g: G, color: number, pts: number[], line = 2): void {
   const n = pts.length / 2;
   const at = (i: number) => ({ x: pts[((i + n) % n) * 2], y: pts[((i + n) % n) * 2 + 1] });
   const out: Phaser.Math.Vector2[] = [];
