@@ -60,8 +60,13 @@ export interface Legs { pants: Sleeve; greaves: boolean }
 export interface Boots { boots: Sleeve }
 export interface Back { cape: { length: number; dye: Dye } | null }
 
+export interface Head {
+  /** A hood or helmet: hair above its brim is hidden. */
+  covers?: boolean;
+}
+
 export interface SlotArt {
-  head: Record<string, never>;
+  head: Head;
   chest: Chest;
   gloves: Gloves;
   legs: Legs;
@@ -140,7 +145,7 @@ export const SET_ART: Record<SetId, SetArt> = {
     back: { cape: { length: 52, dye: 'cloth' } },
   },
   mage: {
-    palette: PALETTES.mage, classic: 'mage', head: {},
+    palette: PALETTES.mage, classic: 'mage', head: { covers: true },
     chest: {
       bulk: 0.94, sleeve: sleeve(1.75, 0.9, 3.6),
       skirt: { length: 39, flare: 5.5, dye: 'cloth', hem: EVEN },
@@ -151,7 +156,7 @@ export const SET_ART: Record<SetId, SetArt> = {
     boots: { boots: BOOTS },
   },
   marksman: {
-    palette: PALETTES.marksman, classic: 'marksman', head: {},
+    palette: PALETTES.marksman, classic: 'marksman', head: { covers: true },
     chest: {
       bulk: 0.95, sleeve: sleeve(0.72, 0.9),
       skirt: { length: 8, flare: 2.5, dye: 'cloth', hem: [1, 1, 0.8, 1, 1] },
@@ -164,7 +169,7 @@ export const SET_ART: Record<SetId, SetArt> = {
   },
   // Soft, loose cloth: short sleeves, knee breeches, a short mantle.
   traveler: {
-    palette: { cloth: 0xd8c9a3, trim: 0x3f7d86 }, classic: 'marksman', head: {},
+    palette: { cloth: 0xd8c9a3, trim: 0x3f7d86 }, classic: 'marksman', head: { covers: true },
     chest: {
       bulk: 1, sleeve: sleeve(0.62, 1.4, 1.8),
       skirt: { length: 15, flare: 4, dye: 'cloth', hem: [0.9, 1, 1, 1, 0.9] },
@@ -178,7 +183,7 @@ export const SET_ART: Record<SetId, SetArt> = {
   },
   // Fitted and dark: close sleeves, wrapped shins.
   shinobi: {
-    palette: { cloth: 0x2e3148, trim: 0xa8323c }, classic: 'katana', head: {},
+    palette: { cloth: 0x2e3148, trim: 0xa8323c }, classic: 'katana', head: { covers: true },
     chest: {
       bulk: 0.95, sleeve: sleeve(2, 0.35),
       skirt: { length: 9, flare: 1.5, dye: 'trim', hem: [1, 0.5, 0.4, 1, 0.9] },
@@ -191,7 +196,7 @@ export const SET_ART: Record<SetId, SetArt> = {
   },
   // Full plate over a long tabard.
   paladin: {
-    palette: { cloth: 0xe8e4dc, trim: 0xd9b23a }, classic: 'halberd', head: {},
+    palette: { cloth: 0xe8e4dc, trim: 0xd9b23a }, classic: 'halberd', head: { covers: true },
     chest: {
       bulk: 1.12, sleeve: sleeve(1.95, 1.1),
       skirt: { length: 26, flare: 2, dye: 'cloth', hem: [0.55, 0.8, 1, 1, 0.55] },

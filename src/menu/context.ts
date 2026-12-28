@@ -17,7 +17,7 @@ export interface UiState {
   slot: number;
   /** What's being tried on. Nothing is saved until confirmed; null means the class default. */
   draft: Appearance | null;
-  lookTab: 'Body' | 'Face & Hair' | 'Outfit' | 'Equipment';
+  lookTab: 'Body' | 'Hair' | 'Face' | 'Outfit' | 'Equipment';
   react: Actor['react'];
   /** The key slot or action waiting for a key press. */
   waiting: number | 'toggleAuto' | null;

@@ -1,6 +1,9 @@
 import * as Phaser from 'phaser';
 import type { Appearance } from '../core/appearance';
 import type { ClassId, SubId } from '../core/types';
+import { type HairLayer, hairOf } from '../data/hair';
+import { faceKey } from '../textures/faceArt';
+import { hairKey, ORIGINAL_HAIR } from '../textures/hairArt';
 import { isWebGL, paint } from '../textures/paint';
 import { PALETTES, type Palette } from '../textures/palettes';
 import { readyPose } from './animation';
@@ -233,7 +236,25 @@ export function buildRig(
       j.neck, 1.0 + Math.max(0, p.lean), drape.swing * 1.6, drape.wave * 1.4, 34 * j.height, j.width * 0.34,
     ));
   }
-  const hairBack = headPart(`hairback-${look.hairStyle}`, look.hairColor);
+  const hair = hairOf(look.hairStyle, look.hairParts);
+  const covered = !!worn.head?.art.covers;
+  /** One hair piece, with its second color over it. */
+  const tress = (layer: HairLayer) => {
+    const id = hair[layer];
+    if (id === 'none') return null;
+    const original = ORIGINAL_HAIR.includes(id) && (layer === 'front' || layer === 'back');
+    const key = hairKey(layer, id) + (covered && !original ? '~hat' : '');
+    const inner = look.highlight === 'inner' && (layer === 'back' || layer === 'tail');
+    const img = headPart(key, inner ? look.highlightColor : look.hairColor);
+    const extra = look.highlight === 'tips' || look.highlight === 'streak'
+      ? headPart(`${key}+${look.highlight}`, layer === 'back' || layer === 'tail' ? shade(look.highlightColor) : look.highlightColor)
+      : null;
+    return extra ? [img, extra] : [img];
+  };
+  /** Swings behind the body with the drag spring. */
+  const behind = [...(tress('tail') ?? []), ...(tress('back') ?? [])];
+  /** Marks where loose things on the back are stacked. */
+  const hairEnd = order.length;
   if (refined) {
     reachOf(true, 0, 1);
     leg(true);
@@ -268,12 +289,20 @@ export function buildRig(
       (j, p) => [j.hip, -(p.thighF + p.thighB) * 0.25]);
   }
   if (scarfed) headPart('acc-scarf', scarf);
-  headPart(refined ? 'face-refined' : 'face', look.skin);
+  // The original face has its mouth painted on; any other choice draws head and mouth apart.
+  const plain = look.faceShape === 'standard' && look.nose === 'standard' && look.mouth === 'standard';
+  if (refined && !plain) headPart(faceKey(look.faceShape, look.nose), look.skin);
+  else headPart(refined ? 'face-refined' : 'face', look.skin);
   if (look.complexion !== 'clear') headPart(`complexion-${look.complexion}`);
   headPart(`marking-${look.marking}`);
   headPart(`eye-${look.eyeShape}`);
-  headPart(`iris-${look.eyeShape}`, look.eyeColor);
-  headPart(`hair-${look.hairStyle}`, look.hairColor);
+  headPart(look.irisStyle === 'standard' ? `iris-${look.eyeShape}` : `iris-${look.eyeShape}-${look.irisStyle}`, look.eyeColor);
+  if (look.lashes !== 'none') headPart(`lash-${look.eyeShape}-${look.lashes}`);
+  if (!plain) headPart(`mouth-${look.mouth}`);
+  tress('side');
+  tress('front');
+  // Drawn over the bangs, as anime does, so an expression always reads.
+  if (look.brows !== 'none') headPart(`brow-${look.brows}`, shade(look.hairColor));
   // Headwear goes over hair so every style fits under every hat.
   if (worn.head) {
     headPart(`hat-${worn.head.set}`, worn.head.palette.cloth);
@@ -353,7 +382,8 @@ export function buildRig(
     }
     drag.frame = frame;
     drag.lean += (pose.lean - drag.lean) * Math.min(1, steps * 0.2);
-    hairBack.rotation += drag.angle * 0.55;
+    // Twin tails hang either side of the head, so a full swing would pull the far one loose.
+    for (const img of behind) img.rotation += drag.angle * (hair.tail === 'twin' && img.texture.key.startsWith('hairtail') ? 0.15 : 0.55);
     if (skirt) skirt.rotation += drag.angle * 0.35;
     // The cape streams back as the body leans into a run or lunge.
     if (cape && !refined) cape.rotation = 0.12 + Math.max(0, pose.lean) + drag.angle * 1.5 + Math.sin(frame / 12) * 0.07;
@@ -368,7 +398,7 @@ export function buildRig(
   const carry = (pose: Pose, j: Joints) => {
     const { rest, weaponRest } = carried!;
     const t = Math.min(1, Math.max(0, pose.draw));
-    const behind = order.indexOf(hairBack) + 1;
+    const slot = hairEnd;
     const pieces: [Phaser.GameObjects.Image, Mount, Point, Point][] = [
       [farPiece!, rest[1], j.handB, j.elbowB],
       [nearPiece!, rest[0], j.hand, j.elbow],
@@ -380,12 +410,12 @@ export function buildRig(
       img.setPosition(from.x + (hand.x - from.x) * t, from.y + (hand.y - from.y) * t)
         .setRotation(from.rotation + turn * t);
       // Behind the body at rest, in front of the hand once drawn.
-      parts.moveTo(img, t > 0.5 ? order.indexOf(img) : behind);
+      parts.moveTo(img, t > 0.5 ? order.indexOf(img) : slot);
     }
     if (t > 0.5) {
       const at = mounted(weaponRest, j.neck, pose.lean);
       weapon.setPosition(at.x, at.y).setRotation(at.rotation);
-      parts.moveTo(weapon, behind);
+      parts.moveTo(weapon, slot);
     } else {
       parts.moveTo(weapon, weaponHome);
     }
@@ -397,7 +427,7 @@ export function buildRig(
       offhand!.setPosition(neck.x - 22, neck.y - 9).setRotation(0.95);
       weapon.setPosition(neck.x + 13, neck.y - 9).setRotation(2.2);
       // Over the cape and back hair, under the body.
-      swords.forEach((s) => parts.moveTo(s, order.indexOf(hairBack) + 1));
+      swords.forEach((s) => parts.moveTo(s, hairEnd));
     } else {
       // Put them back where the draw order had them.
       swords.forEach((s) => parts.moveTo(s, order.indexOf(s)));

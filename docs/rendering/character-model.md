@@ -46,6 +46,9 @@ has overlapping layers. A new body shape is a new profile.
 
 The Appearance screen tries changes on a draft. Confirm saves it; Cancel or Esc discards it.
 
+Hair is built from four parts (`data/hair.ts`, shapes in `textures/hairArt.ts`) and the face from separate
+options (`data/face.ts`, `textures/faceArt.ts`). See `docs/character-design/character-customization-roadmap.md`.
+
 ## Comparisons
 ![Classes](model/classes-close.png)
 ![Deep bends](model/deep-bends.png)
