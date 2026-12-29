@@ -30,6 +30,13 @@ const VISUALS: Partial<Record<SubId, SubVisual>> = {
     rest: [{ x: -4, y: 27, rotation: 1.75 }, { x: -12, y: 25, rotation: 2.0 }],
     weaponRest: { x: 13, y: -9, rotation: 2.2 },
   },
+  shield: {
+    kind: 'drawn',
+    texture: 'sub-shield',
+    drawFor: ['hunt_shield'],
+    rest: [{ x: -13, y: 14, rotation: 0 }, { x: -15, y: 6, rotation: 0.15 }],
+    weaponRest: { x: 13, y: -9, rotation: 2.2 },
+  },
   dualsword: { kind: 'dual' },
   knuckles: {
     kind: 'drawn',

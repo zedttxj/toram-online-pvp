@@ -25,6 +25,11 @@ export const SUBS: Record<SubId, SubDef> = {
     defense: { evasionCharges: 1, evasionRecharge: 0.25 },
     skill: null, extraSkills: ['throwing_knife', 'poison_dagger', 'flincher_knife', 'arcane_strike', 'death_reception'], autoDamageMultiplier: 0.3, autoHits: 1, knifeCombat: true,
   },
+  shield: {
+    id: 'shield', name: 'Shield', blurb: 'Bowgun only. Multiple Hunt fires from behind cover.',
+    defense: { grantsGuard: { reduction: 0.5, rechargePerSecond: 8, mpRefund: 0, moveMultiplier: 0.3 } },
+    skill: 'shield_cannon', autoDamageMultiplier: 1, autoHits: 1,
+  },
   /** For classes that can't equip anything. */
   none: {
     id: 'none', name: 'No sub-weapon', blurb: 'Both hands hold the main weapon.',

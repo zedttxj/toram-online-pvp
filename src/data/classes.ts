@@ -32,6 +32,12 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     autoGuard: null, guard: null, evasionCharges: 2, autoDamage: 19, autoRange: 110, skillU: 'magic_arrows', skillI: 'magic_cannon',
     extraSkills: ['magic_lances', 'magic_impact', 'magic_storm', 'enchanted_barrier', 'maximizer'],
   },
+  bowgun: {
+    id: 'bowgun', name: 'Bowgun', blurb: 'Quick bolts. Sub-weapon changes the hunt.', color: 0x3fc9b5,
+    hp: 2700, hpSegments: 5, mp: 110, speed: 5.2, motionSpeedMultiplier: 1, dodgeExempt: false,
+    autoGuard: null, guard: null, evasionCharges: 2, autoDamage: 20, autoRange: 220, skillU: 'bg_piercing', skillI: 'hunt_arrow',
+    extraSkills: ['cross_fire', 'twin_storm', 'vanquisher', 'parabola_cannon', 'quick_loader', 'kairiki_ranshin'],
+  },
   marksman: {
     id: 'marksman', name: 'Marksman', blurb: 'Piercing shots and spacing.', color: 0xd9d25a,
     hp: 2700, hpSegments: 5, mp: 110, speed: 4.9, motionSpeedMultiplier: 1, dodgeExempt: false,

@@ -13,5 +13,6 @@ export const COMPATIBLE_SUBS: Record<ClassId, readonly Exclude<SubId, 'none'>[]>
   halberd: ['arrows', 'daggers'],
   katana: ['daggers'],
   mage: ['knuckles', 'arrows', 'daggers'], // mapped to Staff (provisional)
+  bowgun: ['arrows', 'daggers', 'shield'],
   marksman: ['arrows'], // mapped to Bow, not Bowgun (provisional)
 };

@@ -91,6 +91,8 @@ export interface Echo {
   damage: number;
   range: number;
   lifesteal: number;
+  /** Set when a skill's trap made this echo. */
+  skill?: string;
 }
 
 interface Attack {
@@ -189,6 +191,12 @@ export class Match {
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
     if (f.stun === 0) this.consumeBuffer(f, foe, input);
+    if (f.charging) f.charging.frames++;
+    // A long stun breaks Twin Storm and vents half the heat.
+    if (f.twin && f.stun > 30) {
+      f.twin = false;
+      f.heat = Math.floor(f.heat / 2);
+    }
     if (f.autoWait > 0) {
       // Being hit, or doing anything else, abandons the wind-up.
       if (f.stun > 0 || f.action || f.dodge > 0 || f.blocking)
@@ -494,7 +502,9 @@ export class Match {
       SKILLS[
         slot.skill === "magic_cannon" && f.charge === null
           ? "cannon_charge"
-          : slot.skill
+          : f.charging?.id === slot.skill
+            ? SKILLS[slot.skill].charged!.release
+            : slot.skill
       ];
     const tag = TAGS[index === 0 ? "none" : slot.tag];
     // Mind's Eye gives up the combo rather than waste a skill on an immune foe.
@@ -777,13 +787,16 @@ export class Match {
       });
       this.tag(f, d.name.toUpperCase(), "#ffd98a");
     }
-    if (a.frame === d.startup) this.castEffects(f, d);
+    if (a.frame === d.startup) {
+      this.castEffects(f, d);
+      this.bowgunCast(f, d);
+    }
     const t = a.frame - d.startup;
     // A storm deals its damage through updateStorms, not through the cast.
     if (d.damage > 0 && !d.storm && t >= 0 && t < d.active) {
       if (d.projectile) {
         if (
-          a.shotsFired < d.projectile.count &&
+          a.shotsFired < d.projectile.count + (d.releases?.addsShots ? f.released : 0) &&
           t >= a.shotsFired * d.projectile.spacing
         ) {
           a.shotsFired++;
@@ -795,21 +808,34 @@ export class Match {
             src: this.source(f, d.id, a.mods.smite),
           });
           this.spawnMoon(f, a);
+          // Vanquisher spends the damage buff for a heavier, sure shot.
+          const spent = d.consumesAura && f.aura.frames > 0 ? d.consumesAura : 0;
+          if (spent) f.aura = { frames: 0, damage: 1, drain: 0 };
+          let heated = 0;
+          if (d.consumesHeat && f.heat >= 5) {
+            f.heat -= 5;
+            f.mp = Math.min(f.def.mp, f.mp + 20);
+            heated = d.consumesHeat;
+          }
           this.projectiles.push({
             x: f.x + f.facing * 40,
             y: f.y - 60,
-            vx: f.facing * d.projectile.speed,
+            vx: f.facing * (d.projectile.trap
+              ? Math.max(6, Math.min(450, Math.max(120, Math.abs(this.fighters[1 - f.id].x - f.x))) / d.projectile.trap.frames)
+              : d.projectile.speed),
             owner: f.id,
             def: d,
             proj: d.projectile,
-            travel: d.wind
-              ? d.wind.travel + a.wind * d.wind.travelPerStack
-              : d.projectile.travel,
-            damage:
-              (d.damage + a.wind * (d.wind?.damagePerStack ?? 0)) *
-              a.mods.damage,
+            travel: d.projectile.trap
+              ? Math.min(450, Math.max(120, Math.abs(this.fighters[1 - f.id].x - f.x))) - 40
+              : d.wind
+                ? d.wind.travel + a.wind * d.wind.travelPerStack
+                : d.projectile.travel,
+            damage: spent + heated +
+              (d.damage + (d.releases?.perLevel ?? 0) * f.released + a.wind * (d.wind?.damagePerStack ?? 0)) *
+              a.mods.damage * (1 + 0.03 * f.heat),
             lifesteal: a.mods.lifesteal,
-            sureHit: a.mods.sureHit,
+            sureHit: a.mods.sureHit || spent > 0,
             hit: false,
             smite: a.mods.smite,
           });
@@ -1123,13 +1149,42 @@ export class Match {
     );
   }
 
+  /** Charges, Twin Storm and Quick Loader take effect on the cast's startup frame. */
+  private bowgunCast(f: Fighter, d: SkillDef): void {
+    if (d.charged) f.charging = { id: d.id, frames: 0 };
+    if (d.releases) {
+      const levels = SKILLS[d.releases.of].charged!.levels;
+      f.released = f.charging ? levels.filter((at) => f.charging!.frames >= at).length : 0;
+      f.charging = null;
+    }
+    if (d.overheat) {
+      f.twin = !f.twin;
+      if (!f.twin) f.heat = 0;
+    }
+    if (d.loads) {
+      if (f.charging?.id !== d.loads) f.charging = { id: d.loads, frames: 0 };
+      const next = SKILLS[d.loads].charged!.levels.find((at) => at > f.charging!.frames);
+      if (next !== undefined) f.charging.frames = next;
+    }
+  }
+
+  private placeTrap(p: Projectile): void {
+    const trap = p.proj.trap;
+    if (!trap) return;
+    const facing = p.vx > 0 ? 1 : -1;
+    this.echoes.push({
+      owner: p.owner, x: p.x - facing * (trap.range / 2), y: FLOOR_Y, facing,
+      delay: trap.delay, damage: trap.damage, range: trap.range, lifesteal: p.lifesteal, skill: p.def.id,
+    });
+  }
+
   private updateEchoes(): void {
     this.echoes = this.echoes.filter((e) => {
       if (--e.delay > 0) return true;
       const owner = this.fighters[e.owner];
       const target = this.fighters[1 - e.owner];
       if (owner.hp <= 0) return false;
-      const src = this.source(owner, "lunar_slash", false);
+      const src = this.source(owner, e.skill ?? "lunar_slash", false);
       this.events.push({
         type: "slash",
         x: e.x,
@@ -1175,6 +1230,7 @@ export class Match {
       return;
     }
     f.autoCooldown = AUTO.cooldown;
+    if (f.twin) f.heat = Math.min(10, f.heat + 1);
     f.autoSwing =
       (sub.autoSwingFrames ?? AUTO_SWING_FRAMES) + (f.def.autoWindup ?? 0);
     if (f.def.autoWindup) f.autoWait = f.def.autoWindup;
@@ -1200,6 +1256,7 @@ export class Match {
       const outcome = this.resolve(f, foe, {
         damage:
           f.def.autoDamage *
+          (f.twin ? 1 + 0.05 * f.heat : 1) *
           sub.autoDamageMultiplier *
           (f.aura.frames > 0 ? f.aura.damage : 1),
         posture: 6,
@@ -1438,6 +1495,7 @@ export class Match {
     target.posture += atk.posture * (guarded ? 0.5 : 1);
     if (!guarded && !armor && !steady && !(atk.light && target.action)) {
       // While immune the hit still hurts, but takes no control away.
+      if (target.charging && target.charging.frames < SKILLS[target.charging.id].charged!.levels[0]) target.charging = null;
       const down = atk.interrupt === "tumble";
       if (
         this.tryInterrupt(
@@ -1578,6 +1636,7 @@ export class Match {
         p.x > WALL_R + 60 ||
         (p.travel !== undefined && p.travel < 0)
       ) {
+        this.placeTrap(p);
         return false;
       }
       const target = this.fighters[1 - p.owner];
@@ -1610,6 +1669,8 @@ export class Match {
         return true;
       }
       p.hit = true;
+      // The trap goes down whether the shot lands or flies its full distance.
+      this.placeTrap(p);
       return p.proj.pierce && outcome === "hit";
     });
   }

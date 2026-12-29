@@ -303,6 +303,23 @@ export function createTextures(scene: Phaser.Scene): void {
     g.lineStyle(1, 0xffffff).lineBetween(15, 8, 15, 76);
     g.fillStyle(0xd9c7a0).fillRect(6, 41, 36, 2);
   });
+  // Bowgun: dark stock, brass limbs, teal sight.
+  bake('wpn-bowgun', 64, 40, () => {
+    g.fillStyle(0x4a2f22).fillRect(0, 17, 46, 8).fillRect(8, 23, 7, 12);
+    g.fillStyle(0xc8a056).fillTriangle(42, 2, 52, 4, 46, 21).fillTriangle(42, 38, 52, 36, 46, 21);
+    g.lineStyle(1, 0xffffff).lineBetween(46, 3, 26, 20).lineBetween(26, 20, 46, 37);
+    g.fillStyle(0x6f7d8c).fillRect(30, 15, 34, 4);
+    g.fillStyle(0x35d6c0).fillRect(22, 11, 8, 5);
+  });
+  bake('quarrel', 34, 10, () => {
+    g.fillStyle(0x35d6c0, 0.55).fillTriangle(0, 5, 26, 2, 26, 8);
+    g.fillStyle(0xe6fffb).fillTriangle(22, 0, 34, 5, 22, 10);
+  });
+  bake('sub-shield', 22, 36, () => {
+    g.fillStyle(0xc8a056).fillRect(1, 0, 20, 28).fillTriangle(1, 28, 21, 28, 11, 36);
+    g.fillStyle(0x3b4a57).fillRect(3, 2, 16, 25).fillTriangle(3, 27, 19, 27, 11, 33);
+    g.fillStyle(0x35d6c0).fillRect(9, 6, 4, 14);
+  });
   // Storm Blaze: a crescent of air, bulging forward.
   bake('wave', 34, 76, () => {
     poly(g, 0xffffff, [4, 0, 22, 14, 32, 38, 22, 62, 4, 76, 14, 56, 19, 38, 14, 20]);

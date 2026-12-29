@@ -155,6 +155,19 @@ export const SET_ART: Record<SetId, SetArt> = {
     legs: { pants: PANTS, greaves: false },
     boots: { boots: BOOTS },
   },
+  // A short slate vest with a single brass strap, sleeves cut back to work the bowgun.
+  bowgun: {
+    palette: PALETTES.bowgun, classic: 'marksman', head: { covers: true },
+    chest: {
+      bulk: 0.92, sleeve: sleeve(0.45, 0.9),
+      skirt: { length: 6, flare: 2, dye: 'cloth', hem: [1, 0.85, 0.7, 0.85, 1] },
+      trim: [[[[0.2, -0.7], [0.55, 0.0], [0.95, 0.7]], [[0.2, -0.45], [0.55, 0.25], [0.95, 0.9]]]],
+      belt: LEATHER, plate: null, pauldron: false,
+    },
+    gloves: { bracer: 'leather', glove: 0x3b3f46 },
+    legs: { pants: PANTS, greaves: false },
+    boots: { boots: BOOTS },
+  },
   marksman: {
     palette: PALETTES.marksman, classic: 'marksman', head: { covers: true },
     chest: {
