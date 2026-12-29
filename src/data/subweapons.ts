@@ -6,6 +6,8 @@ export const SUBS: Record<SubId, SubDef> = {
   knuckles: {
     id: 'knuckles', name: 'Knuckles', blurb: 'Stun, armor break, posture spikes.',
     skill: 'knuckle_rush', autoDamageMultiplier: 1, autoHits: 1,
+    // Our own rule: Toram grants Evasion to Knuckles only as a main weapon.
+    defense: { evasionCharges: 1 },
   },
   arrows: {
     id: 'arrows', name: 'Arrows', blurb: 'Ranged piercing. Sword + Arrows unlocks Poison.',
@@ -15,10 +17,12 @@ export const SUBS: Record<SubId, SubDef> = {
     id: 'dualsword', name: 'Sword (Dual Sword)', blurb: 'Sword only. Double autos and a full set of twin blade skills.',
     skill: 'twin_blades', autoDamageMultiplier: 0.65, autoHits: 2,
     autoSwingFrames: 24, amprMultiplier: 2,
+    defense: { evasionRecharge: -0.25 },
     extraSkills: ['spinning_slash', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'storm_reaper', 'saber_aura'],
   },
   daggers: {
     id: 'daggers', name: 'Daggers', blurb: 'Weak autos, dagger skills. Knife Combat (hotbar skill): long flurries, fast MP.',
+    defense: { evasionCharges: 1, evasionRecharge: 0.25 },
     skill: null, extraSkills: ['throwing_knife', 'poison_dagger', 'flincher_knife', 'arcane_strike', 'death_reception'], autoDamageMultiplier: 0.3, autoHits: 1, knifeCombat: true,
   },
   /** For classes that can't equip anything. */

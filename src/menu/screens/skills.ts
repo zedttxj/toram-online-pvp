@@ -37,7 +37,7 @@ function list(m: Menu): [Node, Node] {
     h('p', {}, `Dual Sword: Sword class + Sub Sword only.${loadout.sub === 'dualsword' ? ' (ACTIVE)' : ''}`),
     h('p', {}, `Poison Death Reception: Sword + Arrows replaces Arcane Cross on I.${hasPoisonSynergy(loadout.cls, loadout.sub) ? ' (ACTIVE)' : ''}`),
     h('p', {}, 'Zantei Settetsu: Katana only, nullifies one hit in its first 0.5s and counters with Armor Break.'),
-    h('p', {}, `Block: ${cls.shield ? 'B spends Shield HP (90% negate, MP refund).' : 'this class has no shield.'} Auto-Guard: ${
+    h('p', {}, `Block: ${cls.guard ? `hold B, ${Math.round(cls.guard.reduction * 100)}% less damage, spends the Guard gauge.` : 'this class cannot.'} Auto-Guard: ${
       cls.autoGuard ? `${Math.round(cls.autoGuard.chance * 100)}% chance, -${Math.round(cls.autoGuard.reduction * 100)}%` : 'none'}.`));
   const detail = panel(s.name,
     h('div', { class: 'chip' }, skillIcon(id), h('span', { class: 'tag' }, s.spendsAll ? `All MP (min ${s.mp})` : `${s.mp} MP`),

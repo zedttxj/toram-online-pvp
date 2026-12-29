@@ -1,6 +1,6 @@
 # Mage skills: audit, visual proposals and implementation (#52, parent #54)
 
-**Status:** gameplay changes are implemented. **The new visuals are a proposal awaiting review**; the game still draws the old effects.
+**Status:** gameplay changes and a first implementation of the new effects are in the game, awaiting visual review. Research on the other games named in #54 is **not** complete (section 2). Keep PR #89 in Draft.
 
 ## 1. Audit (before this change)
 
@@ -14,33 +14,46 @@
 
 ## 2. References
 
-**Toram (primary).** [Coryn Club, Magic tree](https://coryn.club/skill.php?tree=Magic), stored copy: Impact is a shockwave around the caster that halves the next MP cost and weakens when repeated, and a staff adds tumble chance. Lances fire one after another. Storm pulls enemies in. Enchanted Barrier absorbs 50-100% by damage type, restoring MP inside repairs it, casting is not flinched, and action speed rises inside.
+### What was actually examined
 
-Footage: only the videos from #42, studied earlier as still frames ([notes](../classes/mage/animation-references.md)). They show a white-violet burst for Impact and a standing dome for the barrier. **Lances and Storm have not been observed**; video of both would improve this proposal.
+| Source | What was seen | Used for |
+|---|---|---|
+| Direction board supplied in review (below) | The image itself | Main visual target |
+| Toram videos from #42 | Still frames, studied earlier ([notes](../classes/mage/animation-references.md)): a white-violet burst for Impact, a standing dome for the barrier | Those two skills |
+| [Coryn Club, Magic tree](https://coryn.club/skill.php?tree=Magic) | Text | Behaviour of all four |
+| [League of Legends VFX tips](https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips) | Text | Value, hierarchy, timing |
+| [VFX staples: shape, color, motion](https://80.lv/articles/vfx-staples-shape-color-and-motion/) | Text | Anticipation, climax, dissipation |
 
-**Effect principles.** From the [League of Legends VFX tips](https://www.vfxapprentice.com/blog/10-league-of-legends-vfx-design-tips): one clear focal element, brightest value kept for the impact, bright leading edge, early peak and clean fade, few overlapping shapes.
+**Not examined:** no footage or screenshots of Toram's Lances or Storm, Genshin Impact, Wuthering Waves, Honkai: Star Rail or League of Legends gameplay. Image searches displayed results in the review chat, but only their titles reached the author, so nothing here is derived from them. Ideas such as layered ribbon trails or a held beat before release are interpretation from general genre knowledge. To close this part of #54, attach stills or clips of the effects you want matched.
 
-**Genshin Impact, Wuthering Waves, Honkai: Star Rail (#54).** No footage or screenshots of these were studied, so nothing below is claimed to come from them. The broad ideas of one colour per element, a held beat before release and layered ribbon trails are general genre knowledge. **This part of #54 is still open.**
+### Direction board
 
-## 3. Visual proposals
+![Direction board supplied in review](images/reference-direction-board.jpg)
 
-![Concept mock-up](images/mage-vfx-concepts.png)
+| Skill | Observed on the board | Taken into the game | Left different |
+|---|---|---|---|
+| All | Near-white core, then a light tint, then a saturated translucent body over a dark scene; thin bright rims | Same order of values, with a dark under-layer for contrast on the arena | Vector shapes, not painted textures |
+| Impact | Tall radiating spikes, translucent dome, flat ground rings, debris | All four, plus an inward compression first | Dome ends at the real reach (130) |
+| Lances | Large faceted heads, long straight trails, thin rings, star-shaped impacts | All four, plus twisting ribbons | Smaller, and in side view |
+| Storm | Wide stacked spiral ribbons, violet with blue, dark rubble | Funnel, ground arms, rubble, tick flash | Much smaller: it matches the 90 radius |
+| Barrier | Faceted dome, floating plates, ground rune, bright hit and break | All, plus a durability gauge and cracks | No emblems on the glass |
 
-Shared identity: **crystal and wind**. Hard pointed shards for attacks, tapered curved blades for motion, violet as the Mage's base colour, and each skill with its own accent. Circles are limited to ground markers that show a real hit area.
+## 3. Visual design
 
-| | Impact: Shatterburst | Lances: Glass spears | Storm: Inward gale | Barrier: Rune stakes |
-|---|---|---|---|---|
-| Palette | violet to white | indigo, blue, ice | teal, mint, pale lime | cyan with gold |
-| Buildup | Shards drawn inward, frames 0-7 | A spear forms beside the Mage for each shot | Blades trace the ground at the target | Six stakes drop into place |
-| Active | Shards burst out; ground splits both ways | Spearheads with two twisting ribbons | Each tick, blades tighten and streaks point inward | Lit stakes and a broken dome of three arcs |
-| Impact | Brightest at frame 8 | Spear shatters into splinters, per hit | Short mint flash on the foe | The struck arc flares and throws chips; break cracks all arcs |
-| Recovery | Slow falling chips, ground cracks fade | Ribbons thin out | Unravels over the last 30 frames | Stakes go dark one by one as HP drops |
-| Readability | Ground spikes end at the real reach (130) | Three clear silhouettes, no fog | Centre stays open so the foe is visible; inner edge is the pull direction | Arcs are thin and never cover the face |
-| Particle cap | 18 shards, 8 ground spikes | 3 spears, 6 splinters per hit | 7 blades, 16 motes | 6 stakes, 12 chips |
+![Storyboard cut from gameplay](images/mage-vfx-storyboard.jpg)
 
-**Implementation plan after approval:** one `render/fx/mageFx.ts` in the style of `katanaFx.ts`, reusing `brush.ts`; each effect a pure function of the action frame, storm age or barrier HP, so it holds still during hit-stop. Rival Mages use the existing rival colours.
+One Mage family (blue to violet, pointed crystal forms, hexagram sigils), with a different shape and motion per skill. Each palette is deep, mid, light, accent, core; the core is reserved for release and impact.
 
-**Sync points:** Impact hit at frame 8. Lances shots at 30, 44, 58. Storm appears at frame 22, ticks every 30 after it. Barrier appears at frame 18.
+| Skill | Player palette | Layers and particles | How it reads as its behaviour |
+|---|---|---|---|
+| Impact | `#2a0f66 #8a3dff #d08bff #ff6fe0` | 3 closing rings, 22 inward motes; dome, 26 spikes, 10 ground crystals, 18 chips, 12 embers | Inward then outward; the wave stops at the hit range |
+| Lances | `#10247a #2f6bff #6fd6ff #9b7bff` | Sigil, 3 spears, 2 ribbons each; muzzle ring, 10 streaks; 16 splinters per hit | One spear leaves the rack per staff thrust |
+| Storm | `#1c0f52 #6a3cf0 #56dcf0 #c07cff` | 5 ground arms, 7 double ribbons, 20 streaks, 7 rubble | Everything travels to the centre; a ring closes before each tick, then the eye flashes |
+| Barrier | `#0a2a66 #3c92ff #a4e6ff #ffd66b` | Dome, 6 ribs, 6 plates, 10 gauge segments, up to 8 cracks; 34 facets on break | Plates and lit segments fall with HP; cracks spread; hits flash on the struck side |
+
+The opposing Mage uses the same shapes in crimson, rose and amber (`PALETTES[1]` in `render/fx/mageFx.ts`).
+
+**Sync.** Buildup follows the action frame, so an interrupted cast leaves nothing behind. Impact releases at frame 8. Lances leave at 30, 44 and 58, each with a staff thrust in `render/mage.ts`. Storm appears at frame 22 and ticks every 30 after it, from the same `age` that deals damage. Barrier appears at frame 18; its damage, repair and break effects are read from its HP.
 
 ## 4. Implementation decisions
 
@@ -60,13 +73,16 @@ Toram raises action speed inside the barrier. Options: (a) no bonus; (b) shorter
 
 ## 6. Testing
 
-- `npm run test:mage`: 27 rule checks. `npm run test:combo` and `npm run build` pass.
-- Recorded in the real game (headless Chromium, scripted inputs), before and after.
-- Bot matches (`scripts/balance.ts`, 200 per pair of kits):
+- `npm run test:mage` (27 rule checks), `npm run test:combo` and `npm run build` pass. The effects change no game rules.
+- Recorded in the running game at normal speed (headless Chromium, WebGL in software, scripted inputs), before and after, including two Mages at once.
+- The barrier clip lowers its HP partway through, so that a break fits in the clip.
+- Hit-stop: the effect draw commands stayed identical through all 35 frozen frames sampled.
+- Cost of `MageFx.sync` on the test machine: median 0.3 ms or less, 95th percentile 1.2 ms or less. This excludes GPU time.
+- Bot matches (`scripts/balance.ts`, 200 per pair of kits), unaffected by the visuals:
 
 | Mage win rate | Overall | vs Two-hand | vs Sword | vs Katana |
 |---|---|---|---|---|
-| Before | 48% | 16% | 37% | 61% |
+| Before #52 | 48% | 16% | 37% | 61% |
 | After | **57%** | 40% | 52% | 61% |
 
 Switching changes off one at a time (100 per pair, with Storm still at 14 per tick: 60% overall) gave: without Storm's damage 49%, without Impact's knockdown 58%, with the old Lances timing 62%, without barrier absorption 23%. Storm was then lowered from 14 to 11. These are bots, not players.
@@ -76,5 +92,6 @@ Switching changes off one at a time (100 per pair, with Storm still at 14 per ti
 - **Mage is stronger in bot matches.** Levers: Storm damage or duration, barrier HP or shares, a cooldown after a break.
 - **Impact into a follow-up.** The 75-frame knockdown likely guarantees part of Lances or Cannon at half MP. Not tested by hand.
 - Bots place the barrier and move it only when over 300 px away; they do not deliberately walk out of storms or back into the barrier.
-- Not playtested by a person. Other resolutions and two Mages at once were not checked.
-- The current effects are placeholders until the proposal is approved.
+- Not playtested by a person.
+- Visual weak points found in self-review: lance trails overlap into one line when all three are in flight; Storm is modest next to the direction board; the barrier veils the Mage slightly; the existing `BARRIER` callouts pile up under repeated hits.
+- Effects have no sound and are not shown in menu previews. Other screen sizes and real GPUs were not checked.

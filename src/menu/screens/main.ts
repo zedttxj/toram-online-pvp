@@ -1,3 +1,4 @@
+import { defenseStats } from '../../data/defense';
 import { activeCombo, changeKit, hasPoisonSynergy } from '../../core/loadout';
 import { lookFor, saveLook, session } from '../../core/session';
 import { CLASSES } from '../../data/classes';
@@ -81,7 +82,8 @@ export function character(m: Menu): View {
           row('Auto damage', sub.autoDamageMultiplier === 1 ? cls.autoDamage : `${cls.autoDamage} × ${sub.autoDamageMultiplier}`),
           row('Auto range', cls.autoRange),
           cls.autoGuard ? row('Auto-guard', `${Math.round(cls.autoGuard.chance * 100)}%`) : null,
-          cls.shield ? row('Shield HP', cls.shield.max) : null),
+          cls.guard ? row('Block', `${Math.round(cls.guard.reduction * 100)}%`) : null,
+          row('Dodge charges', defenseStats(cls, sub, player.equipment).evasionCharges)),
         button('Appearance', { key: 'to-appearance', icon: navIcon('appearance'), onClick: () => m.go('appearance') }),
         done(m)),
     ],

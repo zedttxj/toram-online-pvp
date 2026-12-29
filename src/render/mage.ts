@@ -71,6 +71,18 @@ const CASTS: Record<string, Cast> = {
   },
 };
 
+/**
+ * One staff movement per lance. A shot leaves every 14 frames from the first active frame:
+ * the staff snaps forward on it, recoils, then draws back for the next.
+ */
+function thrust(release: Pose, t: number): Pose {
+  const beat = t % 14;
+  const last = t >= 2 * 14;
+  if (beat < 5) return { ...release, dx: release.dx + 7, lean: release.lean + 0.14, shoulder: 1.6, elbow: 0, blade: 0.05 };
+  if (beat < 8 || last) return { ...release, dx: release.dx - 6, lean: release.lean - 0.1 };
+  return { ...release, dx: release.dx - 4, lean: -0.08, shoulder: 0.95, elbow: 1.5, blade: -0.5 };
+}
+
 /** Null for sub-weapon and support skills, which keep the shared animation. */
 export function attack(a: Attack, ready: Pose): Target | null {
   const cast = CASTS[a.id];
@@ -84,8 +96,7 @@ export function attack(a: Attack, ready: Pose): Target | null {
     gather.blade -= (cast.spins ?? 0) * Math.PI * 2 * (1 - smooth(a.frame / (a.startup - (cast.settle ?? 0))));
     return { pose: gather, snap: cast.spins ? 0.45 : 0.3, cutting: false };
   }
-  // Each lance kicks the caster back for 4 frames. 14 is its projectile spacing.
-  if (a.id === 'magic_lances' && t < 3 * 14 && t % 14 < 4) return { pose: { ...release, dx: release.dx - 5 }, snap: 0.8, cutting: false };
+  if (a.id === 'magic_lances' && t < a.active) return { pose: thrust(release, t), snap: 0.75, cutting: false };
   if (t < a.active + a.recovery * 0.4) return { pose: release, snap: 0.6, cutting: false };
   return { pose: ready, snap: 0.18, cutting: false };
 }

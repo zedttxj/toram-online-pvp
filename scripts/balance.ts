@@ -83,7 +83,7 @@ for (const a of CLASS_IDS) for (const b of CLASS_IDS) {
         else if (e.type === 'block') bump('block / barrier soak');
         else if (e.type === 'tag') {
           if (e.amount !== undefined) stats[m.fighters[Math.abs(e.x - m.fighters[0].x) < 1 ? 1 : 0].def.id].dot += e.amount;
-          if (/EVADE|GUARD|SHIELD BREAK|POSTURE BREAK|BARRIER BROKEN|NO MP|RESISTED/.test(e.text)) bump(e.text.toLowerCase());
+          if (/EVADE|GUARD|GUARD BREAK|POSTURE BREAK|BARRIER BROKEN|NO MP|NO EVASION|RESISTED/.test(e.text)) bump(e.text.toLowerCase());
         }
       }
     }

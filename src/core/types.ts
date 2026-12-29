@@ -8,28 +8,44 @@ export type ComboRole = 'damage' | 'gapClose' | 'punish' | 'resource' | 'defense
 export type SlotAction = `slot${number}`;
 export type Action = 'jump' | 'sub' | 'skill' | 'special' | 'dodge' | 'toggleChain' | 'toggleAuto' | 'auto' | SlotAction;
 
-/** Equipment data hooks (stubbed: nothing equips these yet). */
-export interface GuardModifiers {
-  autoGuardChanceBonus: number;
-  blockReductionBonus: number;
-  shieldMaxBonus: number;
-  /** Lets a non-shield class Block. */
-  grantsShield?: ShieldDef;
+/** Active Block, paid for from a 0-100 gauge. */
+export interface GuardDef {
+  /** Fraction of damage negated, 0..1. */
+  reduction: number;
+  /** Gauge points refilled per second. */
+  rechargePerSecond: number;
+  mpRefund: number;
   /** Multiplier on movement while blocking (0 = rooted). */
-  blockMoveMultiplier: number;
+  moveMultiplier: number;
+}
+/** What equipment or a sub-weapon changes. All optional; several sources add up. */
+export interface DefenseModifiers {
+  evasionCharges?: number;
+  /** +0.25 refills 25% faster. */
+  evasionRecharge?: number;
+  /** Added to the fraction of damage Block negates. */
+  guardReduction?: number;
+  /** +0.25 refills 25% faster. */
+  guardRecharge?: number;
+  /** -0.1 makes each blocked hit and each second of holding 10% cheaper. */
+  guardCost?: number;
+  autoGuardChance?: number;
+  /** Lets a class without Block use it. */
+  grantsGuard?: GuardDef;
+}
+/** A fighter's totals, from data/defense.ts. */
+export interface DefenseStats {
+  evasionCharges: number;
+  evasionRecharge: number;
+  guard: GuardDef | null;
+  guardCost: number;
+  autoGuardChance: number;
 }
 export interface Equipment {
   id: string;
   name: string;
-  guard: GuardModifiers;
   motionSpeedMultiplier: number;
-}
-export interface ShieldDef {
-  max: number;
-  regenPerFrame: number;
-  /** Fraction of damage negated, 0..1. */
-  reduction: number;
-  mpRefund: number;
+  defense: DefenseModifiers;
 }
 export interface AutoGuardDef {
   chance: number;
@@ -48,7 +64,10 @@ export interface ClassDef {
   motionSpeedMultiplier: number;
   dodgeExempt: boolean;
   autoGuard: AutoGuardDef | null;
-  shield: ShieldDef | null;
+  /** Block, for classes that have it without equipment. */
+  guard: GuardDef | null;
+  /** Dodges stored before sub-weapon and equipment bonuses. */
+  evasionCharges: number;
   autoDamage: number;
   autoRange: number;
   /** Frames between an auto attack starting and landing. Unset lands at once. */
@@ -59,6 +78,7 @@ export interface ClassDef {
   extraSkills?: string[];
 }
 export interface SubDef {
+  defense?: DefenseModifiers;
   id: SubId;
   name: string;
   blurb: string;
@@ -258,6 +278,8 @@ export interface Loadout {
   cls: ClassId;
   sub: SubId;
   combos: ComboConfig[];
+  /** Worn pieces, each with its own stat values. See data/equipment.ts. */
+  equipment?: Equipment[];
   /** Hotbar layouts the player chose, one per class and sub-weapon. */
   hotbars?: Record<string, (string | null)[]>;
 }
