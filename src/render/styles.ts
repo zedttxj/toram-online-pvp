@@ -32,6 +32,7 @@ export const MOVE_STYLES: Record<ClassId, MoveStyle> = {
   twohand: { coil: 0.9, cut: 0.6, overshoot: 0.24, hold: 0.4, breath: 1.5, shift: 0.8 },
   halberd: { coil: 0.8, cut: 0.75, overshoot: 0.2, hold: 0.25, breath: 1, shift: 1 },
   mage: { coil: 0.95, cut: 0.6, overshoot: 0.08, hold: 0.35, breath: 1.2, shift: 0.5 },
+  bowgun: { coil: 0.55, cut: 0.2, overshoot: 0, hold: 0.6, breath: 0.4, shift: 0.15 },
   marksman: { coil: 0.7, cut: 0.25, overshoot: 0, hold: 0.55, breath: 0.5, shift: 0.2 },
 };
 
@@ -92,13 +93,23 @@ const SHOOT: Swing = [
   { ...STAND, blade: 0.06, lean: -0.07, pull: 0, twist: -0.7, shoulderB: -1.75, elbowB: 2.9 },
 ];
 
+/** Bowgun: level aim, then a short kick back. */
+const AIM: Swing = [
+  { ...STAND, blade: 0, lean: 0.04 },
+  { ...STAND, blade: -0.18, lean: -0.1, shoulder: 1.75 },
+];
+/** Piercing Shot: low, forward-leaning stance held through the release. */
+export const CROUCH: Swing = [
+  { ...STAND, blade: 0.05, lean: 0.4, thighF: 0.9, kneeF: 1.2, thighB: -0.8, kneeB: 0.5 },
+  { ...STAND, blade: -0.08, lean: 0.55, thighF: 1.05, kneeF: 1.45, thighB: -0.85, kneeB: 0.55, dx: -4 },
+];
 /** Successive hits of one attack alternate between these. */
 export function swings(style: FxStyle, cls: ClassId): Swing[] {
   switch (style) {
     case 'thrust': case 'lance': return [THRUST];
     case 'fist': return [JAB, HOOK];
     case 'staff': case 'cast': return [CAST];
-    case 'bow': return cls === 'marksman' ? [SHOOT] : [CAST];
+    case 'bow': return cls === 'marksman' ? [SHOOT] : cls === 'bowgun' ? [AIM] : [CAST];
     default:
       if (cls === 'twohand') return [OVERHEAD, WIDE];
       if (cls === 'halberd') return [WIDE, REAP];

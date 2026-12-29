@@ -146,6 +146,11 @@ export class Fighter {
   held = 0;
   /** Saber Aura. */
   aura = { frames: 0, damage: 1, drain: 0 };
+  /** Bowgun: the skill being charged, the level last released, and Twin Storm's heat. */
+  charging: { id: string; frames: number } | null = null;
+  released = 0;
+  twin = false;
+  heat = 0;
   /** Shining Cross's healing. */
   regen = { frames: 0, perSecond: 0 };
   /** Storm Reaper's bonus for the next melee skill. */

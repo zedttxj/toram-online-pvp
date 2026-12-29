@@ -11,7 +11,7 @@ import { KNIFE_FLURRY } from '../data/ampr';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
 import * as twohand from './twohand';
-import { type Keys, MOVE_STYLES, type Swing, swings } from './styles';
+import { type Keys, MOVE_STYLES, type Swing, swings, CROUCH } from './styles';
 
 export interface AnimState {
   cls: ClassId;
@@ -50,6 +50,7 @@ const READY: Record<ClassId, Keys> = {
   twohand: twohand.READY,
   halberd: { blade: -0.3, shoulder: 0.25 },
   mage: { blade: -1.35, shoulder: 0.6, lean: 0, thighF: 0.2, thighB: -0.2, kneeF: 0.15, kneeB: 0.1 },
+  bowgun: { blade: 0.05, shoulder: 1.15, elbow: 0.35, lean: 0.05 },
   marksman: { blade: 0.15, shoulder: 0.9, elbow: 0.5 },
 };
 
@@ -194,7 +195,10 @@ export class Animator {
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready)
         : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : s.cls === 'mage' ? mage.attack(s.attack, ready) : null;
-      const target = own ?? attackTarget(s.cls, s.attack, ready);
+      // Piercing Shot keeps its low stance for the whole attack.
+      const low = s.cls === 'bowgun' && /^(bg_piercing|vanquisher|cross_fire)/.test(s.attack.id)
+        ? { pose: { ...ready, ...CROUCH[s.attack.frame < s.attack.startup ? 0 : 1] }, snap: 0.7, cutting: false } : null;
+      const target = own ?? low ?? attackTarget(s.cls, s.attack, ready);
       return s.drawsSub ? drawSub(s.attack, target) : target;
     }
     if (s.reaction && s.attack === null && s.autoSwing === 0 && s.grounded && !s.dodging && !s.blocking && Math.abs(s.moved) <= 0.3 * dt) return react(s.reaction);
@@ -204,7 +208,7 @@ export class Animator {
     }
     if (s.autoSwing > 0 && s.cls === 'katana') return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0) {
-      const list = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
+      const list = swings(s.cls === 'marksman' || s.cls === 'bowgun' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
       const [windup, strike] = list[this.swingCount % list.length];
       const wound = { ...ready, ...windup };
       if (s.autoWindup) {
@@ -240,7 +244,7 @@ export class Animator {
       this.legs = runLegs(this.stride);
       this.running += dt;
       const sin = Math.sin(this.stride * Math.PI * 2);
-      const trails = s.cls !== 'mage' && s.cls !== 'marksman';
+      const trails = s.cls !== 'mage' && s.cls !== 'marksman' && s.cls !== 'bowgun';
       // A sheathed Katana stays sheathed on the move.
       const stowed = s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER;
       return key({

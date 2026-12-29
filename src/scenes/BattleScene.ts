@@ -13,6 +13,7 @@ import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
 import { LightField } from '../render/lighting/LightField';
 import { ClassFx } from '../render/fx/ClassFx';
+import { BowgunFx } from '../render/fx/bowgunFx';
 import { MageFx } from '../render/fx/mageFx';
 import { ProjectileViews } from '../render/ProjectileViews';
 import { Hud } from '../render/Hud';
@@ -34,6 +35,7 @@ export class BattleScene extends Phaser.Scene {
   private lightField!: LightField;
   private shots!: ProjectileViews;
   private mageFx!: MageFx;
+  private bowgunFx!: BowgunFx;
   private accumulator = 0;
   private frame = 0;
   private ending = false;
@@ -67,6 +69,7 @@ export class BattleScene extends Phaser.Scene {
     this.effects = new Effects(this, fx);
     this.shots = new ProjectileViews(this, fx);
     this.mageFx = new MageFx(this);
+    this.bowgunFx = new BowgunFx(this);
     this.createTouchButtons(human);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
   }
@@ -91,6 +94,7 @@ export class BattleScene extends Phaser.Scene {
     this.mageFx.tick(false);
     for (const e of m.events.splice(0)) {
       this.mageFx.play(e);
+      this.bowgunFx.play(e);
       this.effects.play(e);
       this.lightField.play(e);
       this.onEvent(e);
@@ -116,6 +120,7 @@ export class BattleScene extends Phaser.Scene {
     this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame, this.match.fighters[1 - i]));
     this.shots.sync(this.match, this.frame);
     this.mageFx.sync(this.match);
+    this.bowgunFx.sync(this.match);
     this.hud.update(this.match);
   }
 

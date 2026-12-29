@@ -538,6 +538,87 @@ const LIST: SkillDef[] = [
     restoreMp: 60,
   }),
   // Marksman
+  // Bowgun
+  skill({
+    id: 'hunt_arrow', name: 'Multiple Hunt', comboOpener: 'allowed',
+    desc: 'Arrow: one heavy bolt that pierces and breaks armor.',
+    mp: 28, startup: 24, active: 2, recovery: 26, damage: 92, range: 120, armorBreak: 240,
+    projectile: { speed: 17, count: 1, spacing: 1, pierce: true, texture: 'quarrel' },
+  }),
+  skill({
+    id: 'hunt_dagger', name: 'Multiple Hunt', comboOpener: 'allowed',
+    desc: 'Dagger (Wolf Sniper): dash in with a cut, then fire point-blank. Can be blocked.',
+    mp: 26, startup: 16, active: 12, recovery: 24, damage: 44, hits: 2, range: 130,
+    teleportAt: 14, teleportGap: 70, teleportReach: 420,
+  }),
+  skill({
+    id: 'hunt_shield', name: 'Multiple Hunt', comboOpener: 'allowed',
+    desc: 'Shield (Triple Ace Shots): three bolts from cover. Takes less damage and is not interrupted.',
+    mp: 28, startup: 18, active: 24, recovery: 28, damage: 34, range: 120, superArmor: 0.4,
+    projectile: { speed: 14, count: 3, spacing: 10, pierce: false, texture: 'quarrel' },
+  }),
+  skill({
+    id: 'cross_fire', name: 'Cross Fire', comboOpener: 'allowed',
+    desc: 'Starts charging. Use again to release.',
+    mp: 16, startup: 12, active: 2, recovery: 8, damage: 0, hits: 0, range: 0,
+    invulnerableFrom: 6, invulnerableUntil: 21,
+    charged: { release: 'cross_fire_release', levels: [30, 60, 120, 210, 300] },
+  }),
+  skill({
+    id: 'cross_fire_release', name: 'Cross Fire', comboOpener: 'allowed',
+    desc: 'Release: one more piercing bolt per charge.',
+    mp: 0, startup: 20, active: 45, recovery: 26, damage: 30, range: 120,
+    releases: { of: 'cross_fire', perLevel: 5, addsShots: true },
+    projectile: { speed: 17, count: 1, spacing: 7, pierce: true, texture: 'quarrel' },
+  }),
+  skill({
+    id: 'bg_piercing', name: 'Piercing Shot', comboOpener: 'allowed',
+    desc: 'Starts charging. Use again to release.',
+    mp: 18, startup: 8, active: 2, recovery: 6, damage: 0, hits: 0, range: 0,
+    charged: { release: 'bg_piercing_release', levels: [30, 75, 135] },
+  }),
+  skill({
+    id: 'bg_piercing_release', name: 'Piercing Shot', comboOpener: 'allowed',
+    desc: 'Release: stronger with each charge.',
+    mp: 0, startup: 12, active: 2, recovery: 24, damage: 60, range: 120,
+    invulnerableFrom: 10, invulnerableUntil: 22,
+    releases: { of: 'bg_piercing', perLevel: 22 },
+    projectile: { speed: 18, count: 1, spacing: 1, pierce: true, texture: 'quarrel' },
+  }),
+  skill({
+    id: 'twin_storm', name: 'Twin Storm', comboOpener: 'allowed',
+    desc: 'Stance on or off. Normal attacks build Overheat, which strengthens them and your skills.',
+    mp: 20, startup: 20, active: 2, recovery: 10, damage: 0, hits: 0, range: 0, overheat: true,
+  }),
+  skill({
+    id: 'quick_loader', name: 'Quick Loader', comboOpener: 'allowed',
+    desc: 'Adds one Cross Fire charge, starting it if needed.',
+    mp: 24, startup: 10, active: 2, recovery: 8, damage: 0, hits: 0, range: 0, loads: 'cross_fire',
+  }),
+  skill({
+    id: 'parabola_cannon', name: 'Parabola Cannon', comboOpener: 'allowed',
+    desc: 'Fires straight to the foe and leaves a trap that bursts a second later.',
+    mp: 32, startup: 30, active: 2, recovery: 26, damage: 90, range: 420,
+    projectile: { speed: 9, count: 1, spacing: 1, pierce: false, texture: 'quarrel', trap: { delay: 60, damage: 60, range: 120, frames: 22 } },
+  }),
+  skill({
+    id: 'vanquisher', name: 'Vanquisher', comboOpener: 'allowed',
+    desc: 'One heavy, armor-breaking blast. Spends 5 Overheat, or Kairiki Ranshin, for more power.',
+    mp: 55, startup: 44, active: 3, recovery: 40, damage: 180, range: 260, armorBreak: 240, consumesAura: 70, consumesHeat: 90,
+    projectile: { speed: 20, count: 1, spacing: 1, pierce: true, texture: 'quarrel', travel: 320 },
+  }),
+  skill({
+    id: 'kairiki_ranshin', name: 'Kairiki Ranshin', comboOpener: 'allowed',
+    desc: 'For 10s, deal 20% more damage.',
+    mp: 20, startup: 14, active: 2, recovery: 12, damage: 0, hits: 0, range: 0,
+    buff: { frames: 600, damageMultiplier: 1.2 },
+  }),
+  skill({
+    id: 'shield_cannon', name: 'Shield Cannon', comboOpener: 'allowed',
+    desc: 'Throw the shield. Stuns briefly.',
+    mp: 30, startup: 22, active: 2, recovery: 30, damage: 70, range: 200, stun: 45,
+    projectile: { speed: 12, count: 1, spacing: 1, pierce: false, texture: 'sub-shield', travel: 300 },
+  }),
   skill({
     id: "pierce_shot",
     name: "Piercing Shot",

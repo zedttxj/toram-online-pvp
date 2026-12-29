@@ -311,7 +311,7 @@ export function buildRig(
   if (look.accessory !== 'none' && look.accessory !== 'scarf') headPart(`acc-${look.accessory}`);
   /** One sword in a given hand. Position and angle only: scenes set the scale. */
   const sword = (hand: 'hand' | 'handB', angle: 'blade' | 'bladeB') => {
-    const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
+    const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' || cls === 'bowgun' ? 0.2 : 0.14, 0.5);
     tinted.push([img, 0xffffff, `wpn-${cls}`]);
     order.push(img);
     placers.push((j, p) => img.setPosition(j[hand].x, j[hand].y).setRotation(p[angle]));
