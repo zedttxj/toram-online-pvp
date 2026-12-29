@@ -161,7 +161,7 @@ export function result(m: Menu, ready: boolean): View {
         h('tr', {}, h('td', {}, you), h('th', {}, name), h('td', {}, ai))))),
       h('div', { class: 'actions' },
         button('REMATCH (Enter / R)', { key: 'fight', primary: true, disabled: !ready, onClick: () => m.fight('Battle') }),
-        button('Change Loadout (M)', { key: 'menu', disabled: !ready, onClick: () => m.go('hub') })),
+        button('Change Loadout (Esc / M)', { key: 'menu', disabled: !ready, onClick: () => m.go('hub') })),
     ],
   };
 }

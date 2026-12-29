@@ -167,7 +167,9 @@ export function createMenu(root: HTMLElement, start: (mode: 'Battle' | 'Practice
     if (e.code === 'Escape') {
       if (ui.dialog) return dismiss();
       if (screen === 'appearance') return finishAppearance(menu, false);
-      if (screen !== 'hub' && screen !== 'result') menu.back();
+      if (screen === 'result') {
+        if (ready && !e.repeat) menu.go('hub');
+      } else if (screen !== 'hub') menu.back();
     } else if (e.code.startsWith('Arrow') && !inSelect) {
       e.preventDefault();
       move(e.code);

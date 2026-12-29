@@ -21,9 +21,11 @@ export interface Layout {
 
 const DESIGN = { desktop: [1280, 720, 0.6, 1.6], landscape: [844, 390, 0.75, 1.5], portrait: [390, 844, 0.7, 1.4] };
 /** Height of the control band under the floor, in layout units. */
-export const BAND = { desktop: 148, landscape: 146 };
+export const BAND = { desktop: 160, landscape: 146 };
 /** Arena units that must stay visible above the floor: a jump and a little sky. */
 const HEADROOM = 340;
+/** Desktop keeps more sky, so wide monitors don't crop tall skill effects. */
+const DESKTOP_HEADROOM = 440;
 export const PORTRAIT = { floor: 388, below: 34 };
 
 export function layoutFor(width: number, height: number, touch: boolean): Layout {
@@ -56,7 +58,7 @@ export function shotFor(layout: Layout, fighters: readonly [number, number]): Sh
     zoom = view.width / span;
     middle = Math.min(WIDTH - span / 2, Math.max(span / 2, (fighters[0] + fighters[1]) / 2));
   } else {
-    zoom = Math.min(view.width / WIDTH, floor / HEADROOM);
+    zoom = Math.min(view.width / WIDTH, floor / (layout.mode === 'desktop' ? DESKTOP_HEADROOM : HEADROOM));
   }
   return { zoom, x: view.x + view.width / 2 - middle * zoom, y: floor - FLOOR_Y * zoom };
 }

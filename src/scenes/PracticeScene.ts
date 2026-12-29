@@ -71,6 +71,6 @@ export class PracticeScene extends BattleScene {
   }
 
   private leave(): void {
-    this.scene.start('Menu');
+    this.scene.start('Menu', { screen: 'hub' });
   }
 }

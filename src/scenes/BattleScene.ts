@@ -70,6 +70,7 @@ export class BattleScene extends Phaser.Scene {
     this.shots = new ProjectileViews(this, fx);
     this.createHud();
     this.listenForScreen();
+    this.steadyShake();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
   }
 
@@ -163,6 +164,19 @@ export class BattleScene extends Phaser.Scene {
     camera.centerOn((view.x + view.width / 2 - shot.x) / shot.zoom, (view.y + view.height / 2 - shot.y) / shot.zoom);
   }
 
+  /**
+   * Phaser scales a shake by the screen size and twice by the zoom, which throws
+   * a full-window arena around. This keeps each shake the size it is on the
+   * 1024x768 arena, whatever the window.
+   */
+  private steadyShake(): void {
+    const camera = this.cameras.main;
+    camera.on(Phaser.Cameras.Scene2D.Events.SHAKE_START,
+      (_c: unknown, shake: Phaser.Cameras.Scene2D.Effects.Shake, _d: number, power: number) => {
+        shake.intensity.set((power * WIDTH) / (camera.width * camera.zoom), (power * HEIGHT) / (camera.height * camera.zoom));
+      });
+  }
+
   /** Continues the backdrop past the arena, for screens that see further than its edges. */
   private extendArena(): void {
     const { skyTop, groundDark } = THEMES[session.theme];
@@ -193,7 +207,6 @@ export class BattleScene extends Phaser.Scene {
       window.removeEventListener('keydown', onKey);
       this.hud?.destroy();
       this.hud = undefined;
-      this.cameras.main.setZoom(1).setScroll(0, 0);
       this.scale.setGameSize(WIDTH, HEIGHT);
     });
   }
