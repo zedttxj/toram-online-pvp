@@ -15,9 +15,8 @@ import {
   MP_REGEN,
 } from "../data/ampr";
 import { DEFENSE } from "../data/defense";
-import { feelFor } from "../data/feel";
+import { HITSTOP } from "../data/hitstop";
 import { IMMUNITY, STUN_FROM } from "../data/interrupts";
-import { skillFx } from "../data/fx";
 import { SKILLS } from "../data/skills";
 import { AUTO_SWING_FRAMES, SUBS } from "../data/subweapons";
 import { TAGS } from "../data/tags";
@@ -118,7 +117,6 @@ export class Match {
   projectiles: Projectile[] = [];
   echoes: Echo[] = [];
   events: GameEvent[] = [];
-  hitstop = 0;
   timeLeft = ROUND_FRAMES;
   winner: 0 | 1 | "draw" | null = null;
   private seed: number;
@@ -142,12 +140,7 @@ export class Match {
   /** Advance one fixed 60 Hz frame. */
   step(inputs: [InputFrame, InputFrame]): void {
     if (this.winner !== null) return;
-    // Presses are buffered even during hitstop so they aren't eaten.
     this.fighters.forEach((f, i) => this.bufferInput(f, inputs[i].pressed));
-    if (this.hitstop > 0) {
-      this.hitstop--;
-      return;
-    }
     // Alternate who acts first so neither side wins every trade.
     const first = this.timeLeft % 2;
     for (const i of [first, 1 - first])
@@ -619,9 +612,6 @@ export class Match {
     if (tag.id !== "none") this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll)
       this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, "#7de0ff");
-    const feel = feelFor(f.def.id);
-    if (mods.smite || skillFx(def.id).heavy)
-      this.hitstop = Math.max(this.hitstop, feel.windup);
     if (tag.id === "smite") {
       this.events.push({ type: "flash" }, { type: "shake", power: 0.006 });
     }
@@ -629,7 +619,7 @@ export class Match {
   }
 
   /** Works out this use's hits, and spends or builds the Katana's stacks and buff. */
-  private plan(f: Fighter, def: SkillDef): { at: number; damage: number }[] {
+  private plan(f: Fighter, def: SkillDef): { at: number; damage: number; finisher?: boolean }[] {
     let damage = def.damage;
     if (def.id === "magic_cannon") {
       // Charge adds both power and hits.
@@ -670,7 +660,7 @@ export class Match {
       f.empower.frames = 0;
       this.tag(f, "EMPOWERED", "#ffe38a");
     }
-    const plan = Array.from({ length: def.hits }, (_, i) => ({
+    const plan: { at: number; damage: number; finisher?: boolean }[] = Array.from({ length: def.hits }, (_, i) => ({
       at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits),
       damage:
         def.id === KNIFE_FLURRY
@@ -682,6 +672,7 @@ export class Match {
       plan.push({
         at: extra.at,
         damage: extra.damage + extra.perStack * f.ransei.stacks,
+        finisher: true,
       });
       f.ransei = { frames: RANSEI_FRAMES + 180 * f.ransei.stacks, stacks: 0 };
       this.tag(f, "ZAN'I", "#ffd0e0");
@@ -818,6 +809,7 @@ export class Match {
         const damage =
           (a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0)) *
           (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
+        const finisher = !!a.plan[a.hitsDone].finisher;
         a.hitsDone++;
         // The charge is kept if the cast is broken before the beam leaves.
         if (d.id === "magic_cannon") f.charge = null;
@@ -867,6 +859,16 @@ export class Match {
             },
             d.area ? a.areaX : undefined,
           );
+          const pause =
+            d.id === "divine_slash"
+              ? HITSTOP.divineSlash
+              : d.id === "zantei_counter"
+                ? HITSTOP.zanteiCounter
+                : finisher
+                  ? HITSTOP.kasumisetsuFinisher
+                  : 0;
+          if (pause && outcome === "hit")
+            this.events.push({ type: "hitstop", frames: pause, who: [f.id, foe.id] });
           if (flurry && outcome === "hit") {
             // The Focus bonus is per auto attack, so it pays on the first strike only.
             this.recoverMp(
@@ -1249,7 +1251,6 @@ export class Match {
     if (target.deflecting && inFront) {
       target.deflects++;
       this.tag(target, "DEFLECT!", "#ffffff");
-      this.hitstop = feelFor(target.def.id).deflect;
       this.events.push({ type: "shake", power: 0.004 });
       this.events.push({
         type: "deflect",
@@ -1352,7 +1353,6 @@ export class Match {
         target: target.id,
         dir: target.x >= sourceX ? 1 : -1,
       });
-      this.hitstop = 3;
       if (target.guard === 0) this.breakGuard(target, true);
       return "block";
     }
@@ -1399,9 +1399,6 @@ export class Match {
     );
     this.heal(attacker, dealt * atk.lifesteal);
     const heavy = dealt >= 90;
-    const feel = feelFor(atk.src.cls);
-    // Field ticks repeat for seconds, so they never freeze the match.
-    if (!atk.field) this.hitstop = heavy ? feel.heavyHit : feel.hit;
     const hit: GameEvent = {
       type: "hit",
       x: target.x,

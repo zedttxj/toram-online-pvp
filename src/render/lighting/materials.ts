@@ -12,7 +12,7 @@ export function materialOf(key: string): Material {
   if (key === 'face' || key === 'hand') return 'skin';
   if (key.startsWith('hair')) return 'hair';
   if (/^(eye|iris|lash|brow|mouth|marking|complexion)-/.test(key) || key === 'acc-glasses' || key === 'acc-eyepatch') return 'flat';
-  if (key === 'acc-earring') return 'metal';
+  if (key === 'acc-earring' || key === '__WHITE') return 'metal'; // __WHITE: the iai steel
   if (key.startsWith('wpn-') || key === 'sub-dagger' || key === 'sub-knuckle') return 'weapon';
   if (key === 'pauldron' || key === 'greave' || key === 'bracer-metal' || PLATED.test(key)) return 'metal';
   if (key === 'boot' || key === 'scabbard' || key === 'hilt-katana' || key === 'bracer-leather' || key === 'hat-marksman') return 'leather';

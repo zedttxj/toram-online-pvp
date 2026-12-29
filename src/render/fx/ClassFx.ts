@@ -16,6 +16,9 @@ const MAGE_OWNED = new Set(['magic_impact', 'magic_lances', 'magic_storm', 'ench
 
 
 /** Turns combat events into visuals, using the class and skill tables in data/fx. */
+/** Katana skills whose effects are drawn frame by frame instead of from hit events. */
+const ownCuts = ['divine_slash', 'kasumisetsu', 'tenryu', 'zantei', 'zantei_counter', 'shadowless', 'garyou', 'triple_thrust'];
+
 export class ClassFx {
   private readonly kit: FxKit;
 
@@ -52,7 +55,7 @@ export class ClassFx {
   private readonly swings: Record<FxStyle, (s: Swing) => void> = {
     katana: ({ e, theme, big }) => {
       // These skills draw all of their own cuts (divineFx.ts, katanaFx.ts).
-      if (['divine_slash', 'kasumisetsu', 'tenryu', 'zantei'].includes(e.src.skill ?? '')) return;
+      if (ownCuts.includes(e.src.skill ?? '')) return;
       // Keep the arc's edge at about the skill's real reach.
       const size = e.range / 120;
       this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.1, 0.2, 210);
@@ -61,7 +64,6 @@ export class ClassFx {
       if (big) this.kit.arc(e.x, e.y, e.facing, theme.edge, size * 1.25, 0.25, 260, 60);
       // Extra lines are drawing only: damage comes from the match, one event per hit.
       const mid = e.x + e.facing * e.range * 0.6;
-      if (e.src.skill === 'shadowless') this.kit.streak(mid, e.y + [-20, 14, -6, 22, 0][e.hit % 5], e.facing, theme.core, 2.4, 0.9, [28, -34, 8, -16, 44][e.hit % 5], 200);
     },
     blade: ({ e, theme, big }) => {
       // The delayed moon blade stands up as a pillar of light, as in the footage.
@@ -91,6 +93,7 @@ export class ClassFx {
       this.kit.streak(e.x + e.facing * e.range * 0.6, e.y + (up ? -10 : 12), e.facing, theme.core, 1.4, 1, up ? -22 : 22, 120);
     },
     thrust: ({ e, theme, big }) => {
+      if (ownCuts.includes(e.src.skill ?? '')) return;
       // Successive hits land at different heights.
       const y = e.y + [-18, 10, -4][e.hit % 3];
       const x = e.x + e.facing * e.range * 0.55;

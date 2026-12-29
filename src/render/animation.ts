@@ -39,7 +39,7 @@ export interface AnimState {
 const STANCE: Pose = {
   lean: 0.08, head: 0, thighF: 0.38, kneeF: 0.4, thighB: -0.34, kneeB: 0.25,
   shoulder: 0.45, elbow: 0.85, shoulderB: 0.2, elbowB: 0.9, blade: -0.35, dx: 0, pull: 0, sway: 0, twist: 0,
-  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0, float: 0, yaw: 0, yawB: 0, bladeYaw: 0,
+  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, saya: 0, bare: 0, draw: 0, float: 0, yaw: 0, yawB: 0, bladeYaw: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -70,7 +70,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
  * The order a strike travels through the body: legs and hips first, then torso,
  * shoulder, elbow and blade. Each value is how late that part starts.
  */
-const LAG: Partial<Record<keyof Pose, number>> = {
+export const LAG: Partial<Record<keyof Pose, number>> = {
   twist: 0.08, lean: 0.1, dx: 0.06, shoulder: 0.16, shoulderB: 0.16, elbow: 0.26, elbowB: 0.26, blade: 0.22, head: 0.3,
 };
 
@@ -85,7 +85,7 @@ export function depth(from: Pose, to: Pose, t: number, pose: Pose): Partial<Pose
 }
 
 /** Like mix, but every part runs on its own delayed clock and all arrive together. */
-function chain(a: Pose, b: Pose, t: number): Pose {
+export function chain(a: Pose, b: Pose, t: number): Pose {
   const out = { ...a };
   for (const key of Object.keys(out) as (keyof Pose)[]) {
     const lag = LAG[key] ?? 0;
@@ -96,7 +96,7 @@ function chain(a: Pose, b: Pose, t: number): Pose {
 }
 
 /** Where momentum takes the body after contact. */
-function followThrough(windup: Pose, strike: Pose, amount: number): Pose {
+export function followThrough(windup: Pose, strike: Pose, amount: number): Pose {
   const out = { ...strike };
   for (const key of ['lean', 'shoulder', 'blade', 'twist', 'head'] as const) out[key] += (strike[key] - windup[key]) * amount;
   return out;
@@ -280,6 +280,8 @@ export class Animator {
     // Walking doesn't draw a Katana; fighting does.
     const walking = s.cls === 'katana' && s.moved !== 0 && !s.attack && s.autoSwing === 0 && !s.blocking && !s.dodging && !s.reaction;
     this.calm = busy && !walking ? 0 : this.calm + dt;
+    // Shadowless never takes the blade out, so it must not reappear in hand afterwards.
+    if (s.attack?.id === 'shadowless') this.calm = katana.SHEATHE_AFTER + 60;
     if (this.airborne && s.grounded) this.landing = 9;
     this.airborne = !s.grounded;
     this.landing = Math.max(0, this.landing - dt);

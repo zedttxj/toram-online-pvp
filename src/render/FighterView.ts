@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
 import { drawDivine } from './fx/divineFx';
+import { HitStop } from './impact';
 import { KATANA_FX } from './fx/katanaFx';
 import type { Fighter } from '../core/Fighter';
 import { HEIGHT_SCALES } from '../core/appearance';
@@ -31,6 +32,9 @@ export class FighterView {
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly aura: Phaser.GameObjects.Graphics;
   private readonly rig: Rig;
+  /** Holds the picture on the few hits that call for it. */
+  readonly hitStop = new HitStop();
+  private actionSeen: object | null = null;
   private readonly lit: Lit;
   /** What the shader should add this frame, besides the lights around. */
   private effects: LightState = {};
@@ -265,7 +269,16 @@ export class FighterView {
     const now = (this.scene.time.now * 60) / 1000;
     const dt = this.lastTime ? Math.min(4, now - this.lastTime) : 1;
     this.lastTime = now;
-    const a = f.action;
+    // Slow motion delays only what is drawn: `a` is the action as shown, a little
+    // behind the match during an impact. Match-stopped frames do not advance it.
+    if (f.action !== this.actionSeen) {
+      this.actionSeen = f.action;
+      this.hitStop.reset();
+    }
+    // Held: leave every part where it is. The match runs on underneath.
+    if (this.hitStop.step(dt)) return;
+    const lag = this.hitStop.lag;
+    const a = f.action && lag > 0 ? { ...f.action, frame: Math.max(0, f.action.frame - lag) } : f.action;
     const moved = f.x - previousX;
     const reaction = this.reactions.update({
       stun: f.stun,
@@ -282,7 +295,7 @@ export class FighterView {
         frame: a.frame,
         style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
       },
-      autoSwing: f.stun > 0 ? 0 : f.autoSwing,
+      autoSwing: f.stun > 0 || f.autoSwing <= 0 ? 0 : f.autoSwing + lag,
       autoLength: (SUBS[this.sub].autoSwingFrames ?? AUTO_SWING_FRAMES) + (f.def.autoWindup ?? 0),
       autoWindup: f.def.autoWindup,
       drawsSub: !!a && this.visual?.kind === 'drawn' && this.visual.drawFor.includes(a.def.id),

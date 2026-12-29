@@ -34,7 +34,7 @@ export interface ActiveSkill {
   frame: number;
   hitsDone: number;
   /** Every melee hit of this use: frame after startup and damage. */
-  plan: { at: number; damage: number }[];
+  plan: { at: number; damage: number; finisher?: boolean }[];
   /** The one-hit parry has been used. */
   parried: boolean;
   /** Divine Slash has been requested during Shadowless. */
