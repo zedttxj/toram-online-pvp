@@ -10,7 +10,8 @@
     "test:combo": "esbuild scripts/combo-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/combo-test.cjs && node node_modules/.tmp/combo-test.cjs",
     "test:mage": "esbuild scripts/mage-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/mage-test.cjs && node node_modules/.tmp/mage-test.cjs",
     "test:defense": "esbuild scripts/defense-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/defense-test.cjs && node node_modules/.tmp/defense-test.cjs",
-    "test:hitstop": "esbuild scripts/hitstop-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/hitstop-test.cjs && node node_modules/.tmp/hitstop-test.cjs"
+    "test:hitstop": "esbuild scripts/hitstop-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/hitstop-test.cjs && node node_modules/.tmp/hitstop-test.cjs",
+    "test:soul": "esbuild scripts/soul-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/soul-test.cjs && node node_modules/.tmp/soul-test.cjs"
   },
   "dependencies": {
     "phaser": "4.3.0"

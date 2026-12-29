@@ -47,12 +47,14 @@ import type {
   ProjectileDef,
   SkillDef,
 } from "./types";
+import { SOULS } from '../data/souls';
 
 const DODGE_FRAMES = 22;
 /** Swift can't speed up dashes, blinks, parries or a charge. */
 const canSwift = (d: SkillDef): boolean =>
   !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge;
 const REACH_Y = 90;
+const usesSouls = (f: Fighter): boolean => f.def.id === 'twohand' || f.def.id === 'halberd';
 export const MAX_STACKS = 5;
 export const DIVINE_STACKS = 4;
 const RANSEI_FRAMES = 600;
@@ -300,6 +302,7 @@ export class Match {
       f.buffs.speed = 1;
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
     if (f.moonFrames > 0) f.moonFrames--;
+    this.tickNightmare(f);
     if (f.boost && --f.boost.frames <= 0) f.boost = null;
     if (f.ward && --f.ward.frames <= 0) {
       this.restoreMp(f, f.ward.charges * f.ward.def.mpPerUnused);
@@ -499,9 +502,17 @@ export class Match {
       this.tag(f, "RESISTED", "#c9a2ff");
       return false;
     }
+    const cancelling = !!def.nightmare && f.nightmare.frames > 0;
+    if (def.nightmare && !cancelling) {
+      const reason = f.nightmare.cooldown > 0 ? 'RECHARGING' : f.hp <= f.def.hp * SOULS.nightmare.floor ? 'HP TOO LOW' : '';
+      if (reason) {
+        this.tag(f, reason, '#8899aa');
+        return false;
+      }
+    }
     const recast = def.id === "tenryu" && f.ransei.frames > 0;
     const full =
-      def.freeRepeat && f.freeRepeat === def.id ? 0 : recast ? 10 : def.mp;
+      cancelling || (def.freeRepeat && f.freeRepeat === def.id) ? 0 : recast ? 10 : def.mp;
     const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
     const base = discounted ? Math.round(full / 2) : full;
     // Skills a combo adds by itself (counters, follow-ups) start at place 0 and carry no tag.
@@ -522,7 +533,7 @@ export class Match {
     // Arcane Strike takes everything, unless a tag makes it free.
     const spent = def.spendsAll && cost > 0 ? f.mp : Math.min(cost, f.mp);
     f.mp -= spent;
-    f.hp -= hpCost;
+    this.payHp(f, hpCost);
     const place = index + 1;
     const run = step?.run;
     const mods: Mods = {
@@ -546,10 +557,7 @@ export class Match {
     if (tag.id === "bloodsucker") {
       mods.lifesteal = (place - 1) / 100;
       if (f.spirit > 0) {
-        f.hp = Math.max(
-          1,
-          f.hp - Math.round((f.def.hp * Math.max(0, 10 - place)) / 100),
-        );
+        this.payHp(f, Math.round((f.def.hp * Math.max(0, 10 - place)) / 100));
         mods.damage *= 1 + (10 + place) / 100;
       }
       f.spirit = 600;
@@ -608,6 +616,7 @@ export class Match {
       chain,
       wind,
       moon,
+      evade: !!def.soulHunter && f.souls >= def.soulHunter.evadeAt,
     };
     if (tag.id !== "none") this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll)
@@ -728,6 +737,8 @@ export class Match {
       // Turn round only once the slide has stopped.
       if (a.frame === dash.to) f.facing = foe.x >= f.x ? 1 : -1;
     }
+    if (d.nightmare && a.frame === d.startup) this.toggleNightmare(f, d);
+    if (d.soulHunter && a.frame === d.startup) this.releaseSouls(f, a);
     if (d.lunge?.at === a.frame) f.vx = f.facing * d.lunge.speed;
     if (d.buff && a.frame === d.startup) {
       const { frames, damageMultiplier, regenPerSecond, drainPerSecond } =
@@ -737,7 +748,7 @@ export class Match {
           frames,
           damage: damageMultiplier,
           drain: drainPerSecond ?? 0,
-        };
+    };
       if (regenPerSecond) f.regen = { frames, perSecond: regenPerSecond };
       if (d.buff.speedMultiplier) {
         f.buffs.speed = d.buff.speedMultiplier;
@@ -829,6 +840,8 @@ export class Match {
         const near = Math.abs(foe.y - f.y) < REACH_Y;
         const reached = d.area
           ? near && Math.abs(foe.x - a.areaX) <= d.area.radius
+          : d.soulHunter
+            ? near && Math.abs(foe.x - a.origin!.x) <= (a.hitsDone === 1 ? d.soulHunter.innerRange : d.range)
           : d.around
             ? near && Math.abs(foe.x - f.x) <= d.range
             : this.inReach(f, foe, flurry ? f.def.autoRange : d.range);
@@ -876,6 +889,9 @@ export class Match {
               KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit),
             );
           }
+          // Souls give MP back once, and only if the ring lands.
+          if (d.soulHunter && outcome === "hit" && !a.connected)
+            this.recoverMp(f, (a.souls ?? 0) * SOULS.mpPerSoul);
           if (outcome === "hit") a.connected = true;
           if (outcome === "hit" && d.empowers)
             f.empower = { frames: 480, bonus: d.empowers };
@@ -1484,6 +1500,59 @@ export class Match {
       kind,
       target: f.id,
     });
+  }
+
+  /**
+   * The only way a fighter pays HP, and so the only source of souls: each payment is
+   * counted once, and nothing that reacts to souls can pay HP again.
+   */
+  private payHp(f: Fighter, amount: number, floor = 1): void {
+    const paid = Math.max(0, Math.min(amount, f.hp - floor));
+    if (paid <= 0) return;
+    f.hp -= paid;
+    if (!usesSouls(f) || f.souls >= SOULS.max) return;
+    const unit = f.def.hp * SOULS.hpPerSoul;
+    f.soulHp += paid;
+    // The 0.001 absorbs rounding in "exactly one share" payments.
+    const whole = Math.floor(f.soulHp / unit + 0.001);
+    if (!whole) return;
+    const gained = Math.min(whole, SOULS.maxPerPayment, SOULS.max - f.souls);
+    f.soulHp = whole > gained ? 0 : Math.max(0, f.soulHp - whole * unit);
+    f.souls += gained;
+    if (f.souls === SOULS.max) this.tag(f, 'SOULS FULL', '#d9b3ff');
+  }
+
+  private toggleNightmare(f: Fighter, d: SkillDef): void {
+    if (f.nightmare.frames > 0) return this.endNightmare(f, 'NIGHTMARE ENDS');
+    f.nightmare.frames = SOULS.nightmare.frames;
+    this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
+    this.tag(f, d.name.toUpperCase(), '#c59bff');
+  }
+
+  private endNightmare(f: Fighter, label: string): void {
+    f.nightmare = { frames: 0, cooldown: SOULS.nightmare.cooldown };
+    this.tag(f, label, '#c59bff');
+  }
+
+  private tickNightmare(f: Fighter): void {
+    if (f.nightmare.cooldown > 0) f.nightmare.cooldown--;
+    if (f.nightmare.frames <= 0 || f.hp <= 0) return;
+    const { frames, interval, drain, floor } = SOULS.nightmare;
+    f.nightmare.frames--;
+    const elapsed = frames - f.nightmare.frames;
+    // It never kills: the drain stops at the floor and the effect goes out.
+    if (elapsed % interval === 0) this.payHp(f, f.def.hp * drain, f.def.hp * floor);
+    if (f.nightmare.frames === 0 || f.hp <= f.def.hp * floor) this.endNightmare(f, 'NIGHTMARE ENDS');
+  }
+
+  /** Souls leave when the ring does: a cast broken during the windup keeps them. */
+  private releaseSouls(f: Fighter, a: NonNullable<Fighter['action']>): void {
+    a.souls = f.souls;
+    a.origin = { x: f.x, y: f.y };
+    f.souls = 0;
+    f.soulHp = 0;
+    a.plan = a.plan.map((hit, i) => (i === 0 ? hit : { ...hit, damage: hit.damage + a.def.soulHunter!.perSoul * a.souls! }));
+    this.tag(f, `SOUL HUNTER x${a.souls}`, '#d9b3ff');
   }
 
   private heal(f: Fighter, amount: number): void {

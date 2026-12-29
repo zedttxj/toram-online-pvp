@@ -1,3 +1,4 @@
+import { soulAttack } from './soulMotion';
 /** Turns a fighter's state into a smoothly blended pose. Cosmetic only: no Phaser, no combat rules. */
 import type { ClassId } from '../core/types';
 import type { FxStyle } from '../data/fx';
@@ -188,6 +189,8 @@ export class Animator {
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
     if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
     if (s.attack && isDaggerSkill(s.attack.id)) return daggerSkill(s.attack, ready);
+    const soul = s.attack && soulAttack(s.attack, ready);
+    if (soul) return soul;
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready)
         : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : s.cls === 'mage' ? mage.attack(s.attack, ready) : null;
@@ -298,6 +301,10 @@ export class Animator {
     }
     // A finished spin or somersault is already home: don't unwind it.
     this.current.turn -= Math.round(this.current.turn - target.pose.turn);
+    // Soul Hunter swings the blade a whole circle overhead; that circle isn't unwound either.
+    if (s.attack?.id.startsWith('soul_hunter')) {
+      this.current.blade -= Math.PI * 2 * Math.round((this.current.blade - target.pose.blade) / (Math.PI * 2));
+    }
     this.current.flip -= Math.PI * 2 * Math.round((this.current.flip - target.pose.flip) / (Math.PI * 2));
     this.current = mix(this.current, target.pose, 1 - (1 - target.snap) ** dt);
     // Smoothing would make planted feet lag and skate, so a settled run skips it.

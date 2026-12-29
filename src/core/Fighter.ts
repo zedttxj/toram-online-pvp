@@ -58,6 +58,12 @@ export interface ActiveSkill {
   areaX: number;
   /** A Lunar Slash charge still owes this skill an echo. */
   moon: boolean;
+  /** Soul Hunter: enough souls were held at the cast to earn its evasion window. */
+  evade?: boolean;
+  /** Soul Hunter: souls spent on release. */
+  souls?: number;
+  /** Soul Hunter: where the slash was released. It expands from here and never moves. */
+  origin?: { x: number; y: number };
 }
 
 export class Fighter {
@@ -118,6 +124,10 @@ export class Fighter {
   /** Set on a training dummy. */
   dummy: DummyConfig | null = null;
   stacks = 0;
+  /** Soul Hunter gauge, and the paid HP not yet worth a whole soul. */
+  souls = 0;
+  soulHp = 0;
+  nightmare = { frames: 0, cooldown: 0 };
   /** Stored Magic Cannon charge, 0-200%. Null when not charging. */
   charge: number | null = null;
   barrier: (NonNullable<SkillDef['barrier']> & { x: number }) | null = null;
@@ -162,7 +172,7 @@ export class Fighter {
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
     const a = this.action;
-    const skill = a?.def.invulnerableFrom !== undefined && a.frame >= a.def.invulnerableFrom
+    const skill = a?.def.invulnerableFrom !== undefined && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
       && a.frame < (a.def.invulnerableUntil ?? Infinity);
     return dodging || skill || this.grace > 0;
   }

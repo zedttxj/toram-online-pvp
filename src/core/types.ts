@@ -190,6 +190,10 @@ export interface SkillDef {
   breakBonus?: number;
   /** Takes less damage and is not interrupted until the active frames end. */
   superArmor?: number;
+  /** Toggles Eternal Nightmare. */
+  nightmare?: boolean;
+  /** Spends souls on release. The first hit is the inner ring, the second the ring at full size. */
+  soulHunter?: { perSoul: number; innerRange: number; evadeAt: number };
   /** Invulnerable from this frame to the end. */
   invulnerableFrom?: number;
   /** Puts the user into Knife Combat instead of ending it. */
