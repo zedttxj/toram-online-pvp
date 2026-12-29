@@ -39,6 +39,8 @@ export class ClassFx {
   }
 
   slash(e: Of<'slash'>): void {
+    // Soul Hunter's ring is drawn from match state (soulView), not from hit events.
+    if (e.src.skill?.startsWith('soul_hunter')) return;
     const swing: Swing = { e, theme: this.theme(e.src), big: this.big(e.src) };
     if (e.src.skill === 'magic_cannon') {
       // Outer glow and hot core; thin enough to leave both fighters visible.

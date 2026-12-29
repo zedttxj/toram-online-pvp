@@ -1,3 +1,4 @@
+import { SoulView } from './soulView';
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
 import { drawDivine } from './fx/divineFx';
@@ -45,6 +46,7 @@ export class FighterView {
   private readonly stars: Phaser.GameObjects.Graphics;
   /** Spells fixed to the ground, which don't follow the fighter. */
   private readonly ground: Phaser.GameObjects.Graphics;
+  private readonly souls: SoulView;
   private readonly ribbon: WeaponTrail | null;
   private readonly ribbonB: WeaponTrail | null;
   /** Short trails for the daggers in each hand. */
@@ -92,6 +94,7 @@ export class FighterView {
       glow: scene.add.graphics().setDepth(12).setBlendMode(Phaser.BlendModes.ADD),
     };
     this.ground = scene.add.graphics().setDepth(9);
+    this.souls = new SoulView(scene);
     this.root.add(this.stars);
 
     const theme = themeFor(id, fighter.id);
@@ -256,7 +259,7 @@ export class FighterView {
     });
   }
 
-  sync(f: Fighter, frame: number): void {
+  sync(f: Fighter, frame: number, foe: Fighter): void {
     const previousX = this.lastX;
     this.lastX = f.x;
     this.frame = frame;
@@ -321,6 +324,7 @@ export class FighterView {
       const turned = angle + pose.flip;
       return { x: f.x + at.x * facing, y: f.y + at.y, angle: facing > 0 ? turned : Math.PI - turned };
     };
+    this.souls.draw(f, frame, foe, tip(joints.hand, pose.blade));
     this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
     this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
     // The daggers lie along the forearms, not at the main weapon's angle.

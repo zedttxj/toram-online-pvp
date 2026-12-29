@@ -113,7 +113,7 @@ export class BattleScene extends Phaser.Scene {
 
   private render(): void {
     this.lightField.collect(this.match);
-    this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame));
+    this.views.forEach((v, i) => v.sync(this.match.fighters[i], this.frame, this.match.fighters[1 - i]));
     this.shots.sync(this.match, this.frame);
     this.mageFx.sync(this.match);
     this.hud.update(this.match);
