@@ -16,6 +16,8 @@ const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 interface Cast {
   gather: Keys;
   release: Keys;
+  /** Frames at the end of startup spent moving into the release pose, so shots leave a finished cast. */
+  settle?: number;
   /** Turns the floating staff makes while gathering. */
   spins?: number;
 }
@@ -33,6 +35,7 @@ const CASTS: Record<string, Cast> = {
     gather: { ...STAND, float: 1, blade: -1.57, shoulder: 2.8, elbow: 0.3, shoulderB: 2.6, elbowB: 0.4, head: -0.25, lift: 12 },
     release: { ...BRACE, float: 1, blade: 0, shoulder: 1.55, elbow: 0, shoulderB: 1.4, elbowB: 0.2, lean: 0.22, dx: 6 },
     spins: 1,
+    settle: 10,
   },
   // Short crouch, then everything flung outward.
   magic_impact: {
@@ -68,18 +71,32 @@ const CASTS: Record<string, Cast> = {
   },
 };
 
+/**
+ * One staff movement per lance. A shot leaves every 14 frames from the first active frame:
+ * the staff snaps forward on it, recoils, then draws back for the next.
+ */
+function thrust(release: Pose, t: number): Pose {
+  const beat = t % 14;
+  const last = t >= 2 * 14;
+  if (beat < 5) return { ...release, dx: release.dx + 7, lean: release.lean + 0.14, shoulder: 1.6, elbow: 0, blade: 0.05 };
+  if (beat < 8 || last) return { ...release, dx: release.dx - 6, lean: release.lean - 0.1 };
+  return { ...release, dx: release.dx - 4, lean: -0.08, shoulder: 0.95, elbow: 1.5, blade: -0.5 };
+}
+
 /** Null for sub-weapon and support skills, which keep the shared animation. */
 export function attack(a: Attack, ready: Pose): Target | null {
   const cast = CASTS[a.id];
   if (!cast) return null;
   const t = a.frame - a.startup;
+  const release: Pose = { ...ready, ...cast.release };
+  if (t < 0 && t >= -(cast.settle ?? 0)) return { pose: release, snap: 0.45, cutting: false };
   if (t < 0) {
     const gather: Pose = { ...ready, ...cast.gather };
     // Spins run out exactly as the cast completes.
-    gather.blade -= (cast.spins ?? 0) * Math.PI * 2 * (1 - smooth(a.frame / a.startup));
+    gather.blade -= (cast.spins ?? 0) * Math.PI * 2 * (1 - smooth(a.frame / (a.startup - (cast.settle ?? 0))));
     return { pose: gather, snap: cast.spins ? 0.45 : 0.3, cutting: false };
   }
-  const release: Pose = { ...ready, ...cast.release };
+  if (a.id === 'magic_lances' && t < a.active) return { pose: thrust(release, t), snap: 0.75, cutting: false };
   if (t < a.active + a.recovery * 0.4) return { pose: release, snap: 0.6, cutting: false };
   return { pose: ready, snap: 0.18, cutting: false };
 }

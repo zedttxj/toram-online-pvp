@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test:combo": "esbuild scripts/combo-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/combo-test.cjs && node node_modules/.tmp/combo-test.cjs",
+    "test:mage": "esbuild scripts/mage-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/mage-test.cjs && node node_modules/.tmp/mage-test.cjs",
     "test:defense": "esbuild scripts/defense-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/defense-test.cjs && node node_modules/.tmp/defense-test.cjs"
   },
   "dependencies": {

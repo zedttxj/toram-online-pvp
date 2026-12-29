@@ -198,11 +198,13 @@ export class FighterView {
     this.rig.parts.setPosition(origin.x * this.spin(pose), origin.y).setRotation(pose.flip).setScale(this.spin(pose), 1);
   }
 
-  /** Cast circle, cannon charge, barrier and storm area. Outlines, so fighters stay visible. */
+  /** Cast circle, cannon charge and cannon beam. */
   private drawSpells(f: Fighter, frame: number, g: Phaser.GameObjects.Graphics): void {
     const world = this.ground.clear();
     const a = f.action;
-    if (a?.def.spell && a.frame < a.def.startup) {
+    // The reworked Mage spells draw their own buildup, storm and barrier (fx/mageFx.ts).
+    const own = a?.def.id === 'magic_impact' || a?.def.id === 'magic_lances' || a?.def.id === 'magic_storm' || a?.def.id === 'enchanted_barrier';
+    if (a?.def.spell && !own && a.frame < a.def.startup) {
       const color = themeFor(f.def.id, f.id, a.def.id).edge;
       const grow = 0.4 + 0.6 * (a.frame / a.def.startup);
       g.lineStyle(3, color, 0.9).strokeEllipse(0, 0, 100 * grow, 26 * grow);
@@ -218,15 +220,6 @@ export class FighterView {
       g.fillStyle(over ? 0xfff0a0 : 0xffa63a, 0.85).fillCircle(-30, -128, r);
       g.lineStyle(2, 0xffffff, 0.8).strokeCircle(-30, -128, r + 4 + Math.sin(frame / (over ? 3 : 8)) * 2);
     }
-    const b = f.barrier;
-    if (b) {
-      const full = SKILLS.enchanted_barrier.barrier!.hp;
-      // Fainter as it wears down; it blinks in its last two seconds.
-      const alpha = b.frames < 120 && frame % 12 < 6 ? 0.15 : 0.35 + 0.55 * (b.hp / full);
-      world.fillStyle(0x7fd4ff, 0.07).fillEllipse(b.x, FLOOR_Y - 60, b.radius * 2, 170);
-      world.lineStyle(3, 0x7fd4ff, alpha).strokeEllipse(b.x, FLOOR_Y - 60, b.radius * 2, 170);
-      world.lineStyle(4, 0xbfeaff, alpha).strokeEllipse(b.x, FLOOR_Y, b.radius * 2, 26);
-    }
     if (a?.def.id === 'magic_cannon' && a.frame >= a.def.startup && a.frame < a.def.startup + a.def.active) {
       // A standing beam for the whole release, thicker with more charge.
       const color = themeFor(f.def.id, f.id, a.def.id).edge;
@@ -235,18 +228,6 @@ export class FighterView {
       for (const [w, tone, alpha] of [[width * 2, color, 0.3], [width, color, 0.75], [width * 0.35, 0xffffff, 0.95]]) {
         world.lineStyle(w, tone, alpha).lineBetween(from, f.y - 62, to, f.y - 62);
         world.fillStyle(tone, alpha).fillCircle(from, f.y - 62, w * 0.75);
-      }
-    }
-    if (a?.def.area && a.frame < a.def.startup + a.def.active) {
-      const { radius } = a.def.area;
-      const color = themeFor(f.def.id, f.id, a.def.id).edge;
-      world.lineStyle(3, color, 0.9).strokeEllipse(a.areaX, FLOOR_Y, radius * 2, 30);
-      if (a.frame >= a.def.startup) {
-        for (let i = 0; i < 6; i++) {
-          const r = radius * (0.35 + (i % 3) * 0.3);
-          const turn = frame / 5 + i * 1.1;
-          world.lineStyle(4, color, 0.75).beginPath().arc(a.areaX, FLOOR_Y - 20 - i * 18, r, turn, turn + 2.4).strokePath();
-        }
       }
     }
   }

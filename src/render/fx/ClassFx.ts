@@ -11,6 +11,9 @@ interface Swing {
   theme: Theme;
   big: boolean;
 }
+/** Skills whose release, hit and buff effects live in mageFx.ts. */
+const MAGE_OWNED = new Set(['magic_impact', 'magic_lances', 'magic_storm', 'enchanted_barrier']);
+
 
 /** Turns combat events into visuals, using the class and skill tables in data/fx. */
 export class ClassFx {
@@ -34,12 +37,6 @@ export class ClassFx {
 
   slash(e: Of<'slash'>): void {
     const swing: Swing = { e, theme: this.theme(e.src), big: this.big(e.src) };
-    if (e.src.skill === 'magic_impact') {
-      // Rings leaving the caster, so the spell reads as coming from them.
-      this.kit.ring(e.x, e.y, swing.theme.edge, e.range / 30, 30, 7);
-      this.kit.ring(e.x, e.y, swing.theme.core, e.range / 45, 30, 3);
-      this.kit.flare(e.x, e.y, swing.theme.core, 1.6);
-    }
     if (e.src.skill === 'magic_cannon') {
       // Outer glow and hot core; thin enough to leave both fighters visible.
       const mid = e.x + e.facing * (e.range / 2 + 40);
@@ -165,6 +162,7 @@ export class ClassFx {
 
   /** A projectile leaving the caster or bow. */
   cast(e: Of<'cast'>): void {
+    if (MAGE_OWNED.has(e.src.skill ?? '')) return;
     const theme = this.theme(e.src);
     const big = this.big(e.src);
     if (this.style(e.src) === 'cast') {
@@ -181,6 +179,8 @@ export class ClassFx {
   }
 
   hit(e: Of<'hit'>): void {
+    // MageFx draws these hits itself.
+    if (MAGE_OWNED.has(e.src.skill ?? '')) return;
     const theme = this.theme(e.src);
     const big = e.heavy || e.src.smite;
     const { x, y, dir } = e;
@@ -244,6 +244,7 @@ export class ClassFx {
   }
 
   buff(e: Of<'buff'>): void {
+    if (MAGE_OWNED.has(e.src.skill ?? '')) return;
     const { edge, core } = this.theme(e.src);
     this.kit.ring(e.x, e.y - 55, edge, 2.4, 36, 3);
     if (e.src.skill === 'haste') {

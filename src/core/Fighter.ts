@@ -120,7 +120,9 @@ export class Fighter {
   stacks = 0;
   /** Stored Magic Cannon charge, 0-200%. Null when not charging. */
   charge: number | null = null;
-  barrier: { x: number; hp: number; radius: number; frames: number; repairPerMp: number } | null = null;
+  barrier: (NonNullable<SkillDef['barrier']> & { x: number }) | null = null;
+  /** Magic: Storm's field. It outlives the cast; one per caster, so control never stacks. */
+  storm: { x: number; y: number; def: SkillDef; age: number; damage: number; lifesteal: number } | null = null;
   /** Magic: Impact's discount on the next skill. */
   halfMp = false;
   wind = 0;
