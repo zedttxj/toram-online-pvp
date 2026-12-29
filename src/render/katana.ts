@@ -3,7 +3,7 @@
  * Taken from Toram frames: the upright neutral with the blade at the hip, the low
  * forward crouch and the held low finish (see docs/katana/skill-research.md).
  */
-import { type AnimState, depth, type Target } from './animation';
+import { type AnimState, chain, depth, followThrough, LAG, type Target } from './animation';
 import type { Pose } from './skeleton';
 
 type Keys = Partial<Pose>;
@@ -112,29 +112,78 @@ type Attack = NonNullable<AnimState['attack']>;
 /** Frames a cut starts before its hit lands, so contact and damage agree. */
 const LEAD = 3;
 
-function shadowless(a: Attack, t: number, ready: Pose): Target {
-  const rest: Pose = { ...ready, ...sheathed(0) };
-  if (t < 0) return { pose: blend(ready, { ...ready, ...DRAW[0] }, smooth(a.frame / (a.startup * 0.6))), snap: 0.6, cutting: false };
-  // One cut faster than the eye, then a slow resheathe while the hits arrive.
-  if (t < 6) return { pose: blend({ ...ready, ...DRAW[0], stow: 0 }, { ...ready, ...DRAW[1] }, snap((t + 1) / 3)), snap: 0.95, cutting: true };
-  const out: Pose = { ...ready, ...DRAW[1] };
-  const putting: Pose = { ...ready, ...CROUCH, lean: 0.2, shoulder: 0.5, elbow: 1.6, blade: -0.25 };
-  if (t < 18) return { pose: blend(out, putting, smooth((t - 6) / 12)), snap: 0.5, cutting: false };
-  return { pose: blend({ ...putting, stow: 1 }, rest, smooth((t - 18) / (a.active - 18))), snap: 0.4, cutting: false };
+/** Loads up without ever coming to rest: quick at first, still creeping at the end. */
+const gather = (t: number) => clamp(t) * (1.7 - 0.7 * clamp(t));
+
+/** The body keeps winding while it waits, hips back and chest turning away. */
+function coil(ready: Pose, windup: Pose, u: number): Pose {
+  const pose = blend(ready, windup, gather(u));
+  pose.twist -= 0.14 * clamp(u);
+  pose.sway -= 2.5 * clamp(u);
+  return pose;
 }
 
-function divine(a: Attack, t: number, ready: Pose): Target {
-  const coil: Pose = { ...ready, ...DRAW[0], lean: 0.7, kneeF: 1.9, kneeB: 1.3 };
-  if (t < 0) return { pose: blend({ ...ready, ...sheathed(0) }, coil, smooth(a.frame / 14)), snap: 0.55, cutting: false };
-  const wide: Pose = { ...ready, ...DRAW[1], shoulder: 2.0, blade: -0.7, dx: 24 };
-  // The blade is held low and diagonal while the cuts hang in the air.
-  const low: Pose = { ...ready, ...CROUCH, lean: 0.34, thighF: 1.4, thighB: -1.05, kneeB: 0.35, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 22 };
-  if (t < a.active) {
-    return { pose: { ...blend({ ...coil, stow: 0 }, wide, snap(t / (a.active * 0.6))), turn: smooth(t / a.active) }, snap: 0.95, cutting: true };
+/**
+ * From the last cut, out through the next wind-up and into its strike in one unbroken
+ * curve, so consecutive cuts never stop between each other. Hips lead, blade trails.
+ */
+function through(from: Pose, windup: Pose, to: Pose, t: number): Pose {
+  const out = { ...from };
+  for (const k of Object.keys(out) as (keyof Pose)[]) {
+    const lag = (LAG[k] ?? 0) * 0.6;
+    const u = clamp((t - lag) / (1 - lag)) ** 1.25;
+    // A control point past the wind-up, so the curve really reaches back to it.
+    const bend = windup[k] + (windup[k] - (from[k] + to[k]) / 2) * 0.45;
+    out[k] = (1 - u) ** 2 * from[k] + 2 * u * (1 - u) * bend + u * u * to[k];
   }
-  const back = (t - a.active) / a.recovery;
-  if (back < 0.75) return { pose: { ...low, turn: 1 }, snap: 0.45, cutting: back < 0.1 };
-  return { pose: { ...blend(low, { ...ready, ...sheathed(0) }, smooth((back - 0.75) / 0.25)), turn: 1 }, snap: 0.45, cutting: false };
+  return out;
+}
+
+/**
+ * Iai, in the manner of a judgement cut: the right hand takes the hilt, the thumb
+ * pushes a few inches of steel out, and it slides home again while the delayed cuts
+ * arrive, clicking shut on the last. The scabbard never leaves the waist and the
+ * blade never leaves the scabbard.
+ */
+function shadowless(a: Attack, t: number, ready: Pose): Target {
+  const stance = (keys: Keys): Pose => ({ ...ready, ...sheathed(0), saya: 1, bare: 0, ...keys });
+  const coiled = stance({ ...CROUCH, lean: 0.42, head: -0.05, sway: -3, twist: -0.7, dx: -2 });
+  const released = stance({ ...CROUCH, lean: 0.34, head: 0.12, sway: 2, twist: -0.25, dx: 3 });
+  if (t < 0) return { pose: blend(stance({ saya: 0 }), coiled, smooth(a.frame / (a.startup * 0.7))), snap: 0.6, cutting: false };
+
+  const click = a.at?.[a.at.length - 1] ?? 26;
+  // Out fast, held for the glint, eased most of the way home, then shut with a snap.
+  const bare = t < 3 ? 20 * snap((t + 1) / 3)
+    : t < 9 ? 20
+    : t < click - 3 ? 20 - 11 * smooth((t - 9) / (click - 12))
+    : 9 * (1 - clamp((t - (click - 3)) / 3));
+  if (t < click) return { pose: { ...blend(coiled, released, snap(t / 4)), bare }, snap: 0.9, cutting: false };
+  // Hold on the click, then rise and let go.
+  const back = (t - click) / (a.active + a.recovery - click);
+  const settled = blend(released, stance({ saya: 0 }), smooth((back - 0.45) / 0.55));
+  return { pose: { ...settled, bare: 0 }, snap: 0.45, cutting: false };
+}
+
+/** Coil over the scabbard, cut while still rising, carry the blade down and hold it low. */
+function divine(a: Attack, t: number, ready: Pose): Target {
+  const home: Pose = { ...ready, ...sheathed(0) };
+  const loaded: Pose = { ...ready, ...DRAW[0], lean: 0.7, kneeF: 1.9, kneeB: 1.3 };
+  // The draw starts before the damage frame, so contact shows the blade fully out.
+  const release = -LEAD;
+  if (t < release) return { pose: coil(home, loaded, a.frame / (a.startup + release)), snap: 0.6, cutting: false };
+  const wound: Pose = { ...coil(home, loaded, 1), stow: 0 };
+  const wide: Pose = { ...ready, ...DRAW[1], shoulder: 2.0, blade: -0.7, dx: 24, twist: 1, sway: 9 };
+  // The blade comes to rest low and diagonal while the cuts hang in the air.
+  const low: Pose = { ...ready, ...CROUCH, lean: 0.34, thighF: 1.4, thighB: -1.05, kneeB: 0.35, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 22, twist: 0.6 };
+  const turn = smooth((t - release) / (a.active - release));
+  if (t <= 1) return { pose: { ...chain(wound, wide, (t - release + 1) / 4), turn }, snap: 0.95, cutting: true };
+  const carry = a.active + 4;
+  if (t < carry) return { pose: { ...chain(wide, low, (t - 1) / (carry - 1)), turn }, snap: 0.8, cutting: t < a.active };
+  const back = clamp((t - carry) / (a.active + a.recovery - carry));
+  // Settling under its own weight, never quite still, then up and away.
+  const sunk: Pose = { ...low, lean: low.lean + 0.07, sway: low.sway + 2.5, head: low.head + 0.1, blade: low.blade + 0.12 };
+  const pose = back < 0.6 ? blend(low, sunk, gather(back / 0.6)) : blend(sunk, home, smooth((back - 0.6) / 0.4));
+  return { pose: { ...pose, turn: 1 }, snap: 0.6, cutting: false };
 }
 
 /** Null for sub-weapon and support skills, which keep the shared animation. */
@@ -145,33 +194,48 @@ export function attack(a: Attack, ready: Pose): Target | null {
   const move = MOVES[a.id];
   if (!move) return null;
   const at = a.at ?? [0];
-  const open: Pose = { ...ready, ...move.cuts[0][0] };
-  const first = at[0] - LEAD;
-  if (t < first) {
-    // Gather, then hold still until the cut.
-    return { pose: blend(ready, open, smooth(a.frame / ((a.startup + first) * 0.65))), snap: 0.55, cutting: false };
-  }
-  const end = at[at.length - 1] + 4;
-  if (t < Math.max(a.active, end)) {
-    let i = 0;
-    while (i + 1 < at.length && t >= at[i + 1] - LEAD) i++;
-    // Kasumisetsu's extra hit, with Tenryu's buff, is a full turning cut.
+  // Hits past the listed cuts are Kasumisetsu's extra one: a deep, full turning cut.
+  const cut = (i: number): [Pose, Pose] => {
     const extra = i >= move.cuts.length;
-    const [windup, strike] = extra ? KESA : move.cuts[i];
-    const local = (t - (at[i] - LEAD) + 1) / 5;
-    const [wound, struck] = [{ ...ready, ...windup }, { ...ready, ...strike }];
-    const pose = blend(wound, struck, snap(local));
-    Object.assign(pose, depth(wound, struck, snap(local), pose));
-    if (extra) pose.turn = smooth(local / 1.6);
-    return { pose, snap: 0.92, cutting: local < 1.6 };
+    const [windup, strike] = extra
+      ? [{ ...DROP[0], ...CROUCH, twist: -1, sway: -9, shoulder: 2.9, blade: -3.0 }, { ...DROP[1], sway: 11, twist: 1, dx: 24, lean: 0.55 }]
+      : move.cuts[i];
+    return [{ ...ready, ...windup }, { ...ready, ...strike }];
+  };
+  const finisher = at.length > move.cuts.length ? at.length - 1 : -1;
+  const [windup, first] = cut(0);
+  const start = at[0] - LEAD;
+  if (t < start) return { pose: coil(ready, windup, a.frame / (a.startup + start)), snap: 0.65, cutting: false };
+
+  const last = at.length - 1;
+  if (t <= at[last] + 1) {
+    let i = 0;
+    while (i < last && t > at[i] + 1) i++;
+    let pose: Pose;
+    if (i === 0) {
+      const wound = coil(ready, windup, 1);
+      pose = chain(wound, first, (t - start + 1) / 5);
+    } else {
+      const [wound, struck] = cut(i);
+      const [, previous] = cut(i - 1);
+      const from = at[i - 1] + 1;
+      const u = (t - from) / (at[i] + 1 - from);
+      pose = through(previous, wound, struck, u);
+      Object.assign(pose, depth(wound, struck, clamp(u), pose));
+    }
+    pose.turn = finisher < 0 || i < finisher ? 0 : smooth((t - at[i - 1] - 1) / (at[i] - at[i - 1]));
+    return { pose, snap: 0.92, cutting: true };
   }
-  const last: Pose = { ...ready, ...move.cuts[move.cuts.length - 1][1] };
-  const held: Pose = move.finish ? { ...ready, ...move.finish } : last;
-  const back = clamp((t - Math.max(a.active, end)) / Math.max(1, a.active + a.recovery - Math.max(a.active, end)));
-  const turn = at.length > move.cuts.length ? 1 : 0;
-  // Settle into the finish, hold it, then return to guard.
-  const pose = back < 0.55 ? blend(last, held, smooth(back / 0.25)) : blend(held, ready, smooth((back - 0.55) / 0.45));
-  return { pose: { ...pose, turn }, snap: 0.55, cutting: false };
+
+  const [wound, struck] = cut(last);
+  // Momentum carries past contact before the body gathers itself.
+  const follow: Pose = { ...followThrough(wound, struck, 0.2), sway: struck.sway + 2 };
+  const held: Pose = move.finish ? { ...ready, ...move.finish } : { ...follow, lean: follow.lean + 0.05 };
+  const since = t - (at[last] + 1);
+  const back = clamp(since / Math.max(1, a.active + a.recovery - at[last] - 1));
+  const carried = blend(struck, follow, gather(since / 6));
+  const pose = back < 0.4 ? blend(carried, held, smooth(back / 0.4)) : blend(held, ready, smooth((back - 0.4) / 0.6));
+  return { pose: { ...pose, turn: finisher < 0 ? 0 : 1 }, snap: 0.65, cutting: since < 3 };
 }
 
 /** Diagonal and rising cuts in turn. */
@@ -179,10 +243,8 @@ export function autoAttack(frame: number, swing: number, ready: Pose): Target {
   const [windup, strike] = swing % 2 ? RISING : KESA;
   const wound: Pose = { ...ready, ...windup };
   const struck: Pose = { ...ready, ...strike };
-  const t = snap((frame - 1) / 4);
-  const swung = blend(wound, struck, t);
-  return {
-    pose: frame < 2 ? wound : { ...swung, ...depth(wound, struck, t, swung) },
-    snap: 0.8, cutting: frame >= 2 && frame < 8,
-  };
+  if (frame < 2) return { pose: coil(ready, wound, (frame + 1) / 2), snap: 0.8, cutting: false };
+  const pose = frame < 7 ? chain(wound, struck, (frame - 1) / 5)
+    : blend(struck, followThrough(wound, struck, 0.2), gather((frame - 6) / 5));
+  return { pose, snap: 0.8, cutting: frame < 8 };
 }

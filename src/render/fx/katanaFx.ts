@@ -158,4 +158,137 @@ function sweeps(l: Layers, c: SkillCast, ink: Ink, cuts: readonly Cut[]): void {
 const tenryu = (l: Layers, c: SkillCast): void => sweeps(l, c, DRAGON, TENRYU_CUTS);
 const zantei = (l: Layers, c: SkillCast): void => sweeps(l, c, FROST, ZANTEI_CUTS);
 
-export const KATANA_FX: Record<string, (l: Layers, c: SkillCast) => void> = { kasumisetsu, tenryu, zantei };
+/** Violet-white, as Shadowless already was. */
+const SHADE: Ink = { rim: 0x2b0a4f, body: 0xa855f7, inner: 0xd3a8ff, edge: 0xf3e4ff, core: 0xffffff };
+const EMBER: Ink = { rim: 0x4a1500, body: 0xff7a1a, inner: 0xffab5c, edge: 0xfff0d0, core: 0xffffff };
+const CRIMSON: Ink = { rim: 0x4a0014, body: 0xff3f62, inner: 0xff8aa0, edge: 0xffe3e8, core: 0xffffff };
+
+/** A straight hairline cut, needle-pointed at both ends. */
+function line(l: Layers, x: number, y: number, turn: number, half: number, width: number, ink: Ink, alpha: number): void {
+  for (const side of [0, Math.PI]) {
+    const cx = x + Math.cos(turn + side) * half * 0.7;
+    const cy = y + Math.sin(turn + side) * half * 0.7;
+    shard(l.body, cx, cy, turn + side, half, width * 2.2, ink.body, alpha * 0.8);
+    shard(l.glow, cx, cy, turn + side, half, width, ink.core, alpha);
+  }
+}
+
+/** Shadowless: space splits in thin lines that stay, then all flare as the blade clicks home. */
+function shadowless(l: Layers, c: SkillCast): void {
+  const { frame, facing, x, y } = c;
+  const t = frame - c.startup;
+  const hx = x + facing * 84;
+  const chest = y - 62;
+  const click = c.at[c.at.length - 1];
+  // Stillness drawing in before the draw.
+  if (t < 0) {
+    const u = clamp(frame / c.startup);
+    for (let i = 0; i < 12; i++) {
+      const turn = noise(i) * Math.PI * 2;
+      const r = (1 - u) * 80 + 16;
+      shard(l.glow, x + facing * 10 + Math.cos(turn) * r, y - 40 + Math.sin(turn) * r * 0.7, turn, 20 * u, 1.6, SHADE.inner, u);
+    }
+    return;
+  }
+  const after = t - click;
+  const flare = after >= 0 ? 1 - clamp(after / 12) : 0;
+  const fade = 1 - clamp((after - 6) / 14);
+  c.at.forEach((hit, i) => {
+    const age = t - hit;
+    if (age < 0 || fade <= 0) return;
+    const turn = [0.5, -0.75, 0.12, -0.3, 1.25][i % 5];
+    const open = easeOut((age + 1) / 3);
+    line(l, hx + (noise(i + 30) - 0.5) * 40, chest + (noise(i + 50) - 0.5) * 44, facing * turn,
+      (78 + 30 * noise(i + 70)) * open, 1.3 + 3.5 * Math.max(flare, 1 - clamp(age / 5)), SHADE, fade);
+  });
+  // A broken sphere round the target while the cuts hang there.
+  const hang = clamp(t / 6) * (1 - clamp(after / 8));
+  for (let i = 0; i < 5 && hang > 0; i++) {
+    crescent(l, hx, chest, 62 + 7 * i, (62 + 7 * i) * (0.45 + 0.5 * noise(i + 2)), (noise(i + 8) - 0.5) * 2,
+      i * 1.3 + facing * t * 0.09, facing * 1.4, 4, hang * 0.6, false, SHADE);
+  }
+  // The click: a glint at the scabbard and fragments off the cuts.
+  if (after >= 0 && after < 18) {
+    const spark = 1 - clamp(after / 9);
+    for (let p = 0; p < 4; p++) shard(l.glow, x + facing * 12, y - 46, (p * Math.PI) / 2 + 0.4, 40 * spark, 3 * spark, SHADE.core, spark);
+    for (let i = 0; i < 24; i++) {
+      const turn = noise(i + 90) * Math.PI * 2;
+      const r = (20 + 90 * noise(i + 110)) * easeOut(after / 14);
+      shard(l.glow, hx + Math.cos(turn) * r, chest + Math.sin(turn) * r * 0.7, turn, 22 * (1 - after / 18), 2.6 * (1 - after / 18),
+        i % 2 ? SHADE.body : SHADE.edge, 1 - after / 18);
+    }
+  }
+}
+
+/** Zantei's counter: one long, flat, decisive line. */
+function counter(l: Layers, c: SkillCast): void {
+  const age = c.frame - c.startup;
+  if (age < -1 || age > 18) return;
+  const fade = 1 - clamp((age - 5) / 13);
+  const grow = easeOut((age + 2) / 4);
+  const chest = c.y - 56;
+  line(l, c.x + c.facing * 100, chest, c.facing * -0.05, 190 * grow, 4.5 * fade, FROST, fade);
+  crescent(l, c.x + c.facing * 40, chest, 150, 30, c.facing * -0.05, Math.PI / 2 + c.facing * 1.7, -c.facing * 3.1 * grow,
+    26 * fade, fade, false, FROST);
+}
+
+/** Garyou: one heavy descending crescent, then the ground splits. */
+function garyou(l: Layers, c: SkillCast): void {
+  const { facing, x, y } = c;
+  const t = c.frame - c.startup;
+  const hx = x + facing * 80;
+  // Heat gathering above the raised blade.
+  if (t < -3) {
+    const u = clamp(c.frame / (c.startup - 3));
+    for (let i = 0; i < 18; i++) {
+      const turn = noise(i + 4) * Math.PI * 2;
+      const r = (1 - ((u * 2 + noise(i)) % 1)) * 70 + 8;
+      shard(l.glow, x - facing * 20 + Math.cos(turn) * r, y - 120 + Math.sin(turn) * r * 0.7, turn, 18 * u, 2.4 * u, i % 2 ? EMBER.body : EMBER.edge, u);
+    }
+    return;
+  }
+  if (t > 24) return;
+  const grow = easeOut((t + 4) / 5);
+  const cut = 1 - clamp((t - 6) / 12);
+  // An upright crescent: from behind the head, over, and into the floor.
+  const start = -Math.PI / 2 - facing * 1.2;
+  crescent(l, x + facing * 26, y - 66, 92, 96, 0, start, facing * 3.95 * grow, 36 * cut, cut, false, EMBER);
+  if (t < 0) return;
+  const fade = 1 - clamp((t - 8) / 16);
+  for (let i = 0; i < 10; i++) {
+    const length = (40 + 110 * noise(i + 70)) * easeOut((t + 1) / 5);
+    const side = i % 2 ? 1 : -1;
+    shard(l.body, hx + side * length * 0.55, y - 2 + noise(i) * 5, side > 0 ? 0 : Math.PI, length, 3.6 * fade, EMBER.rim, fade);
+    shard(l.glow, hx + side * length * 0.5, y - 2 + noise(i) * 5, side > 0 ? 0 : Math.PI, length * 0.7, 1.6 * fade, EMBER.body, fade);
+    const up = -Math.PI / 2 + (noise(i + 80) - 0.5) * 1.8;
+    const out = 100 * easeOut(t / 10) * (0.4 + noise(i + 85));
+    shard(l.body, hx + Math.cos(up) * out, y + Math.sin(up) * out + t * t * 0.12, up, 26 * fade, 4.5 * fade, i % 3 ? EMBER.body : EMBER.edge, fade);
+  }
+}
+
+/** Triple Thrust: a needle of force for each stab, high, middle, low. */
+function thrusts(l: Layers, c: SkillCast): void {
+  const { facing, x, y } = c;
+  const t = c.frame - c.startup;
+  c.at.forEach((hit, i) => {
+    const age = t - hit + 2;
+    if (age < 0 || age > 10) return;
+    const fade = 1 - clamp((age - 3) / 7);
+    const height = y - [76, 60, 42][i % 3];
+    const reach = 145 * easeOut((age + 1) / 3);
+    const turn = facing > 0 ? 0 : Math.PI;
+    shard(l.body, x + facing * (20 + reach * 0.7), height, turn, reach, 8 * fade, CRIMSON.body, fade);
+    shard(l.glow, x + facing * (26 + reach * 0.7), height, turn, reach * 0.85, 2.6 * fade, CRIMSON.core, fade);
+    for (const off of [-13, 13]) shard(l.glow, x + facing * (20 + reach * 0.35), height + off, turn, reach * 0.55, 1.3 * fade, CRIMSON.inner, fade);
+    const tip = x + facing * (20 + reach);
+    for (let p = 0; p < 8; p++) {
+      const around = (p / 8) * Math.PI * 2;
+      const r = 6 + age * 3;
+      shard(l.glow, tip + Math.cos(around) * r * 0.45, height + Math.sin(around) * r, around + Math.PI / 2, 11, 1.8 * fade, CRIMSON.edge, fade);
+    }
+  });
+}
+
+export const KATANA_FX: Record<string, (l: Layers, c: SkillCast) => void> = {
+  kasumisetsu, tenryu, zantei, shadowless, zantei_counter: counter, garyou, triple_thrust: thrusts,
+};
