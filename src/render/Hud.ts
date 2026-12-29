@@ -1,3 +1,4 @@
+import { DEFENSE } from '../data/defense';
 import * as Phaser from 'phaser';
 import { FPS, WIDTH } from '../config';
 import type { Fighter } from '../core/Fighter';
@@ -77,13 +78,16 @@ export class Hud {
     this.bar(i, 54, 10, 1, 0x282544);
     this.bar(i, 54, 10, f.mp / f.def.mp, 0x4a93ff);
     this.bar(i, 68, 7, 1, 0x282544);
-    if (f.shieldDef) this.bar(i, 68, 7, f.shield / f.shieldMax, 0x9fe4ff);
+    // Grey while locked after a break.
+    if (f.defense.guard) this.bar(i, 68, 7, f.guard / DEFENSE.guard.max, f.guardLocked ? 0x8a6a7a : 0x9fe4ff);
     else if (f.def.autoGuard && !f.dummy) this.bar(i, 68, 7, f.armorBroken ? 0 : 1, 0x4f9a72);
     this.bar(i, 79, 5, 1, 0x282544);
     this.bar(i, 79, 5, f.posture / 100, 0xffa23c);
 
-    const guard = f.dummy ? 'No guard' : f.shieldDef ? `Shield ${Math.ceil(f.shield)}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
-    this.stats[i].setText(`HP ${f.dummy?.infiniteHealth ? '∞' : Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}`);
+    const guard = f.dummy ? 'No guard'
+      : f.defense.guard ? `Guard ${Math.floor(f.guard)}${f.guardLocked ? ' LOCKED' : ''}` : f.def.autoGuard ? 'Auto-Guard' : 'No guard';
+    const dodges = '◆'.repeat(f.evasion) + '◇'.repeat(Math.max(0, f.defense.evasionCharges - f.evasion));
+    this.stats[i].setText(`HP ${f.dummy?.infiniteHealth ? '∞' : Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}   Dodge ${dodges}`);
     const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', i === 0 ? `Auto ${f.autoOn ? 'ON' : 'OFF'}` : '', f.knife ? 'Knife Combat' : '', f.aura.frames > 0 ? 'Saber Aura' : '', f.empower.frames > 0 ? 'Empowered' : '', f.armorBroken ? 'Armor Break' : ''];
     if (f.wind) flags.push(`Wind ${f.wind}`);
     if (f.ward) flags.push(`Gladiate ${f.ward.charges}`);

@@ -49,9 +49,12 @@ export class AIController implements Controller {
     if (me.loadout.sub === 'daggers' && !me.knife && me.mp < me.def.mp * 0.45) press('sub');
 
     if (threatened && roll < 0.5) {
-      if (me.shieldDef && me.shield > 60) plan.block = true;
+      // Block and dodge are limited: keep a quarter of the gauge, and the last charge for big hits.
+      const def = foe.action?.def;
+      const heavy = (!!def && (def.damage * def.hits >= 100 || def.startup >= 24)) || foe.autoWait > 0;
+      if (me.defense.guard && !me.guardLocked && me.guard > 25) plan.block = true;
       else if (roll < 0.2) press('skill');
-      else press('dodge');
+      else if (me.evasion > 1 || (me.evasion === 1 && (heavy || me.defense.evasionCharges === 1))) press('dodge');
     } else if (dist > (ranged ? 420 : me.def.autoRange)) {
       plan[toward] = true;
       if (ranged && roll < 0.5) press(roll < 0.25 ? 'skill' : 'special');

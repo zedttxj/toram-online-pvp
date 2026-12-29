@@ -1,5 +1,6 @@
 import { FLOOR_Y, GRAVITY, JUMP_VY, ROUND_FRAMES, WALL_L, WALL_R } from '../config';
 import { AMPR, AUTO, KNIFE, KNIFE_COMBAT, KNIFE_FLURRY, MP_REGEN } from '../data/ampr';
+import { DEFENSE } from '../data/defense';
 import { feelFor } from '../data/feel';
 import { IMMUNITY, STUN_FROM } from '../data/interrupts';
 import { skillFx } from '../data/fx';
@@ -132,7 +133,7 @@ export class Match {
     if (f.hp <= 0) return;
 
     const free = f.stun === 0 && !f.action && f.dodge === 0;
-    f.blocking = free && f.grounded && input.block && !!f.shieldDef && f.shield > 0;
+    f.blocking = free && f.grounded && input.block && !!f.defense.guard && !f.guardLocked && f.guard > 0;
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
     if (f.stun === 0) this.consumeBuffer(f, foe, input);
@@ -152,7 +153,7 @@ export class Match {
     const sheathing = !!a?.def.moveInRecovery && a.frame >= a.def.startup + a.def.active;
     if ((!a || sheathing) && f.stun === 0 && f.dodge === 0) {
       move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-      const factor = f.blocking ? f.equipment.guard.blockMoveMultiplier : sheathing ? 0.7 : 1;
+      const factor = f.blocking ? f.defense.guard!.moveMultiplier : sheathing ? 0.7 : 1;
       f.x += move * f.moveSpeed * factor;
     }
     // A long auto-attack animation stops as soon as the fighter does anything else.
@@ -227,8 +228,8 @@ export class Match {
     if (f.barrier && --f.barrier.frames <= 0) f.barrier = null;
     f.posture = Math.max(0, f.posture - 0.12);
     f.gainMp(MP_REGEN);
-    const shield = f.shieldDef;
-    if (shield && !f.blocking) f.shield = Math.min(f.shieldMax, f.shield + shield.regenPerFrame);
+    this.updateEvasion(f);
+    this.updateGuard(f);
     if (f.poison) {
       f.poison.frames--;
       if (f.poison.frames % f.poison.interval === 0) {
@@ -239,6 +240,46 @@ export class Match {
     }
   }
 
+  /** Charges refill one at a time. */
+  private updateEvasion(f: Fighter): void {
+    if (f.evasion >= f.defense.evasionCharges) {
+      f.evasionProgress = 0;
+      return;
+    }
+    f.evasionProgress += f.defense.evasionRecharge;
+    if (f.evasionProgress >= DEFENSE.dodge.rechargeFrames) {
+      f.evasion++;
+      f.evasionProgress = 0;
+    }
+  }
+
+  private updateGuard(f: Fighter): void {
+    const guard = f.defense.guard;
+    if (!guard) return;
+    const rules = DEFENSE.guard;
+    if (f.blocking) {
+      f.guardDelay = rules.delayFrames;
+      f.guard = Math.max(0, f.guard - (rules.holdPerSecond * f.defense.guardCost) / 60);
+      // Holding it dry only drops the guard: a self-inflicted stun would also hand out stun immunity.
+      if (f.guard === 0) this.breakGuard(f, false);
+    } else if (f.guardDelay > 0) {
+      f.guardDelay--;
+    } else {
+      f.guard = Math.min(rules.max, f.guard + guard.rechargePerSecond / 60);
+      if (f.guard >= rules.unlockAt) f.guardLocked = false;
+    }
+  }
+
+  private breakGuard(f: Fighter, stun: boolean): void {
+    f.guard = 0;
+    f.guardLocked = true;
+    f.blocking = false;
+    f.guardDelay = DEFENSE.guard.delayFrames;
+    if (stun && this.tryInterrupt(f, 'stun')) f.stun = DEFENSE.guard.breakStun;
+    this.tag(f, 'GUARD BREAK', '#ff9a3c');
+    this.breakEvent(f, 'shield');
+  }
+
   private consumeBuffer(f: Fighter, foe: Fighter, input: InputFrame): void {
     const b = f.buffer;
     if (!b) return;
@@ -246,9 +287,15 @@ export class Match {
       // A dodge is the one thing that cuts a Knife Combat flurry short.
       const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY;
       if (!f.def.dodgeExempt && cancellable && f.dodgeCooldown === 0 && f.dodge === 0) {
+        if (f.evasion <= 0) {
+          this.tag(f, 'NO EVASION', '#8899aa');
+          f.buffer = null;
+          return;
+        }
+        f.evasion--;
         f.action = null;
         f.dodge = DODGE_FRAMES;
-        f.dodgeCooldown = 40;
+        f.dodgeCooldown = DEFENSE.dodge.cooldownFrames;
         // Dash the held direction; backstep if none.
         f.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0) || -f.facing) * 18;
         f.buffer = null;
@@ -793,23 +840,23 @@ export class Match {
       }
     }
 
-    const shield = target.shieldDef;
-    if (target.blocking && shield && inFront && !atk.breaksBlock) {
+    const block = target.defense.guard;
+    if (target.blocking && block && inFront && !atk.breaksBlock) {
       const armor = target.armorBroken > 0 ? 0.5 : 1;
-      const reduction = Math.min(0.95, (shield.reduction + target.equipment.guard.blockReductionBonus) * armor);
-      this.heal(attacker, this.damage(attacker, target, atk.damage * (1 - reduction)) * atk.lifesteal);
-      target.shield = Math.max(0, target.shield - atk.damage - (atk.armorBreak ? 60 : 0));
-      if (atk.damage > 0) target.gainMp(shield.mpRefund);
+      this.heal(attacker, this.damage(attacker, target, atk.damage * (1 - block.reduction * armor)) * atk.lifesteal);
+      if (atk.damage > 0) {
+        const rules = DEFENSE.guard;
+        const share = (100 * atk.damage) / target.def.hp;
+        const cost = (rules.hitCost + rules.damageCost * share) * target.defense.guardCost * (atk.armorBreak ? rules.armorBreakCost : 1);
+        target.guard = Math.max(0, target.guard - cost);
+        target.guardDelay = rules.delayFrames;
+        target.gainMp(block.mpRefund);
+      }
       if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
       this.tag(target, 'BLOCKED', '#8fc7ff');
       this.events.push({ type: 'block', x: target.x, y: target.y - 58, target: target.id, dir: target.x >= sourceX ? 1 : -1 });
       this.hitstop = 3;
-      if (target.shield <= 0) {
-        target.blocking = false;
-        if (this.tryInterrupt(target, 'stun')) target.stun = 70;
-        this.tag(target, 'SHIELD BREAK', '#ff9a3c');
-        this.breakEvent(target, 'shield');
-      }
+      if (target.guard === 0) this.breakGuard(target, true);
       return 'block';
     }
 
@@ -818,7 +865,7 @@ export class Match {
     let guarded = false;
     const guard = target.def.autoGuard;
     if (guard && !target.dummy && !atk.pierce && inFront && !target.action && target.stun === 0 && target.armorBroken === 0) {
-      if (this.random() < guard.chance + target.equipment.guard.autoGuardChanceBonus) {
+      if (this.random() < guard.chance + target.defense.autoGuardChance) {
         damage *= 1 - guard.reduction;
         guarded = true;
         target.guardFlash = 12;

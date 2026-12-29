@@ -1,6 +1,8 @@
 import { FLOOR_Y } from '../config';
-import { CLASSES, NO_EQUIPMENT } from '../data/classes';
-import type { Action, DummyConfig, Interrupt, ClassDef, Combo, ComboSlot, Equipment, Loadout, ShieldDef, SkillDef, WardDef } from './types';
+import { CLASSES } from '../data/classes';
+import { DEFENSE, defenseStats } from '../data/defense';
+import { SUBS } from '../data/subweapons';
+import type { Action, DummyConfig, Interrupt, ClassDef, Combo, ComboSlot, DefenseStats, Loadout, SkillDef, WardDef } from './types';
 import type { ComboRun } from './combo';
 
 /** What the combo's tags do to one skill. */
@@ -67,7 +69,17 @@ export class Fighter {
   facing: 1 | -1;
   hp: number;
   mp: number;
-  shield: number;
+  /** Guard gauge, 0..DEFENSE.guard.max. */
+  guard: number = DEFENSE.guard.max;
+  /** Set by a break; Block is refused until the gauge recovers. */
+  guardLocked = false;
+  /** Frames before the gauge starts to refill. */
+  guardDelay = 0;
+  /** Dodges stored, and progress toward the next in frames. */
+  evasion: number;
+  evasionProgress = 0;
+  /** Totals from class, sub-weapon and equipment, fixed for the match. */
+  readonly defense: DefenseStats;
   posture = 0;
   stun = 0;
   /** Frames of immunity left to each kind of interruption. */
@@ -132,23 +144,16 @@ export class Fighter {
   constructor(
     readonly id: 0 | 1,
     readonly loadout: Loadout,
-    readonly equipment: Equipment = NO_EQUIPMENT,
   ) {
     this.def = CLASSES[loadout.cls];
+    this.defense = defenseStats(this.def, SUBS[loadout.sub], loadout.equipment);
+    this.evasion = this.defense.evasionCharges;
     this.x = id === 0 ? 280 : 744;
     this.facing = id === 0 ? 1 : -1;
     this.hp = this.def.hp;
     this.mp = this.def.mp;
-    this.shield = this.shieldMax;
   }
 
-  get shieldDef(): ShieldDef | null {
-    return this.def.shield ?? this.equipment.guard.grantsShield ?? null;
-  }
-  get shieldMax(): number {
-    const s = this.shieldDef;
-    return s ? s.max + this.equipment.guard.shieldMaxBonus : 0;
-  }
   get grounded(): boolean {
     return this.y >= FLOOR_Y;
   }
@@ -160,7 +165,7 @@ export class Fighter {
     return dodging || skill || this.grace > 0;
   }
   get moveSpeed(): number {
-    return this.def.speed * this.def.motionSpeedMultiplier * this.equipment.motionSpeedMultiplier * this.buffs.speed;
+    return this.def.speed * this.def.motionSpeedMultiplier * (this.loadout.equipment ?? []).reduce((m, e) => m * e.motionSpeedMultiplier, 1) * this.buffs.speed;
   }
   get deflecting(): boolean {
     const a = this.action;
