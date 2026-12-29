@@ -1,0 +1,99 @@
+/* The battle HUD, drawn over the game canvas. Sizes are layout units; the stage is scaled. */
+#hud{position:fixed;inset:0;z-index:1;overflow:hidden;pointer-events:none;color:#f6f2ff;font:13px/1.2 Verdana,'DejaVu Sans',sans-serif;
+ user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;
+ --ink:#0d0f22;--gilt:#e7c078;--serif:Georgia,'Times New Roman',serif}
+:where(#hud, #hud *){box-sizing:border-box;margin:0;padding:0}
+#hud .hstage{position:absolute;left:0;top:0;transform-origin:0 0}
+#hud .gone,#hud [hidden]{display:none!important}
+#hud .slot,#hud .act,#hud .practice button{pointer-events:auto;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#hud .deck{position:absolute;background:var(--ink)}
+#hud.hud-desktop .hstage::before,#hud.hud-landscape .hstage::before{content:'';position:absolute;left:0;right:0;bottom:0;height:140px;background:linear-gradient(#0d0f2200,#0d0f22d0 40%)}
+
+/* Skill tile: the icon is the button. */
+#hud .slot{position:absolute;border-radius:11px}
+#hud .art{position:absolute;inset:0;border-radius:11px;overflow:hidden;background:#1b1d3b;box-shadow:0 0 0 2px var(--ink),0 0 0 3px #e7c07888,0 5px 10px #000a}
+#hud .art .ico,#hud .art .ico img,#hud .art .ico svg{display:block;width:100%;height:100%}
+#hud .slot.none{opacity:.4}
+#hud .slot.down,#hud .act.down{filter:brightness(1.45)}
+#hud .key{position:absolute;left:-4px;top:-6px;min-width:17px;padding:1px 4px;border-radius:5px;background:var(--ink);border:1px solid #e7c07899;font:700 11px Verdana,sans-serif;color:var(--gilt);text-align:center;white-space:nowrap;z-index:2}
+#hud .gem{position:absolute;right:-5px;bottom:-5px;width:23px;height:23px;display:grid;place-items:center;z-index:2;font:700 11px Verdana,sans-serif;color:#fff;text-shadow:0 1px 1px #000}
+#hud .gem::before{content:'';position:absolute;inset:3px;transform:rotate(45deg);background:linear-gradient(135deg,#2f9fe8,#173d8f);border:1px solid #bfe9ff;border-radius:3px}
+#hud .gem b{position:relative}
+#hud .link{position:absolute;right:-5px;top:-7px;display:flex;align-items:center;gap:1px;padding:1px 4px 1px 3px;border-radius:8px;background:linear-gradient(#ffd27a,#d98a24);color:#2a1600;font:700 10px Verdana,sans-serif;z-index:2}
+#hud .link svg{width:11px;height:11px;stroke:#2a1600;stroke-width:2.4;fill:none}
+#hud .sname{position:absolute;left:-4px;right:-4px;top:calc(100% + 6px);text-align:center;font:9.5px/1.15 Verdana,sans-serif;text-shadow:0 1px 2px #000,0 0 3px #000}
+#hud .fill{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#4cc4ff99,#1f5fb0aa)}
+#hud .need{position:absolute;inset:0;display:grid;place-items:center;text-align:center;font:700 12px Verdana,sans-serif;text-shadow:0 1px 2px #000,0 0 4px #000}
+#hud .slot.poor .ico{filter:grayscale(1) brightness(.45)}
+#hud .slot.poor .art{box-shadow:0 0 0 2px var(--ink),0 0 0 3px #8f8ba8aa}
+#hud .slot.poor .gem::before{background:#45304a;border-color:#ea4f6a}
+#hud .slot.busy .ico{filter:brightness(.55) saturate(.6)}
+#hud .slot.playing .art{box-shadow:0 0 0 2px #fff,0 0 14px 4px var(--gilt)}
+
+/* Actions are round, so they are never mistaken for skills. */
+#hud .act{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;background:radial-gradient(circle at 50% 30%,#343766,#15162e 75%);box-shadow:0 0 0 2px var(--ink),0 0 0 3px #e7c07899,0 5px 10px #000a}
+#hud .act svg{width:46%;height:46%;fill:none;stroke:#f6f2ff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#hud .act .lbl{font:700 10px Verdana,sans-serif;white-space:nowrap}
+#hud .act .key{left:50%;transform:translateX(-50%);top:-8px}
+#hud .act.main{background:radial-gradient(circle at 50% 30%,#d9594f,#7c1f33 75%);box-shadow:0 0 0 2px var(--ink),0 0 0 4px var(--gilt),0 0 0 7px #e7c07833,0 6px 14px #000b}
+#hud .act.toggle .lbl{font-size:9px}
+#hud .act.toggle.lit{box-shadow:0 0 0 2px var(--ink),0 0 0 4px #5fe0a0b0}
+#hud .act.toggle.lit .lbl{color:#9bffcb}
+#hud .act.spent{opacity:.45}
+#hud .act.cooling>svg,#hud .act.cooling>.lbl{opacity:.18}
+#hud .sweep{position:absolute;inset:0;border-radius:50%;background:conic-gradient(#000c var(--a),#0000 0);display:grid;place-items:center;font:700 17px var(--serif);text-shadow:0 1px 2px #000}
+
+/* Status plates */
+#hud .status{position:absolute;display:flex;gap:6px;align-items:flex-start;--e:70px;--f:17px}
+#hud .status.right{flex-direction:row-reverse;text-align:right}
+#hud:not(.hud-desktop) .status{--e:38px;--f:11px}
+#hud .emblem{flex:none;position:relative;width:var(--e);height:var(--e)}
+#hud .emblem i{position:absolute;inset:12%;transform:rotate(45deg);border-radius:8px;border:2px solid var(--gilt);box-shadow:0 0 0 2px var(--ink),0 4px 8px #000a}
+#hud .bars{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+#hud .who{font:italic 700 var(--f) var(--serif);text-shadow:0 1px 0 #000,0 0 4px #000;white-space:nowrap;overflow:hidden}
+#hud .slant{position:relative;height:13px;transform:skewX(-18deg);background:#090a16cc;box-shadow:0 0 0 1px #e7c07877;margin:0 5px}
+#hud .status.right .slant{transform:skewX(18deg)}
+#hud .slant.life{height:17px}
+#hud:not(.hud-desktop) .slant{height:10px}
+#hud:not(.hud-desktop) .slant.life{height:12px}
+#hud .slant.posture{height:4px!important}
+#hud .slant>i{position:absolute;top:1px;bottom:1px;left:2px;max-width:calc(100% - 4px)}
+#hud .status.right .slant>i{left:auto;right:2px}
+#hud .slant.mana>i{background:linear-gradient(#8fdcff,#2c7fd6)}
+#hud .slant.guard>i{background:linear-gradient(#d6f6ff,#62a9c4)}
+#hud .slant.posture>i{background:#ffae42}
+#hud .cells{position:absolute;inset:2px;display:flex;gap:2px}
+#hud .status.right .cells{flex-direction:row-reverse}
+#hud .cells span{flex:1;position:relative;background:#2a2b47}
+#hud .cells i,#hud .cells b{position:absolute;top:0;bottom:0;left:0}
+#hud .status.right .cells i,#hud .status.right .cells b{left:auto;right:0}
+#hud .cells b{background:#fff1d6}
+#hud .cells i{background:linear-gradient(#ff8296,#c22747)}
+#hud .poisoned .cells i{background:linear-gradient(#a5ee7d,#4a9a2c)}
+#hud .val{position:absolute;inset:0;display:flex;align-items:center;padding:0 8px;transform:skewX(18deg);font:700 11px Verdana,sans-serif;text-shadow:0 1px 2px #000,0 0 3px #000;white-space:nowrap}
+#hud:not(.hud-desktop) .val{font-size:9px}
+#hud .status.right .val{transform:skewX(-18deg);justify-content:flex-end}
+#hud .pips{display:flex;gap:4px;margin:2px 5px 0;flex-wrap:wrap}
+#hud .status.right .pips{justify-content:flex-end}
+#hud .pips span{font:700 9px Verdana,sans-serif;padding:2px 5px;border-radius:7px;background:#0d0f22d9;border:1px solid #e7c07866;white-space:nowrap}
+#hud .timer{position:absolute;display:grid;place-items:center;font:700 26px var(--serif)}
+#hud:not(.hud-desktop) .timer{font-size:17px}
+#hud .timer::before{content:'';position:absolute;inset:14%;transform:rotate(45deg);background:#1b1d3b;border:2px solid var(--gilt);box-shadow:0 0 0 3px var(--ink),0 0 0 4px #e7c07855}
+#hud .timer b{position:relative}
+
+#hud .mp{position:absolute;background:#090a16cc;box-shadow:0 0 0 1px #e7c07877;transform:skewX(-18deg)}
+#hud .mp i{position:absolute;top:2px;bottom:2px;left:2px;max-width:calc(100% - 4px);background:linear-gradient(#8fdcff,#2c7fd6)}
+#hud .mp b{position:absolute;inset:0;display:grid;place-items:center;transform:skewX(18deg);font:700 11px Verdana,sans-serif;text-shadow:0 1px 2px #000,0 0 3px #000}
+
+/* The combo being played */
+#hud .steps{display:flex;gap:6px}
+#hud .steps.mine{position:absolute;justify-content:center}
+#hud .step{flex:0 1 160px;min-width:0;height:17px;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 6px;background:#1b1d3be6;border:1px solid #e7c07877;transform:skewX(-12deg)}
+#hud .step b{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:10px}
+#hud .step small{flex:none;font-size:8px;white-space:nowrap}
+#hud .step.active{background:#8a5a1d;border-color:#fff}
+#hud .step.off{opacity:.4}
+#hud .status .steps{margin:4px 5px 0;justify-content:flex-end}
+
+#hud .practice{position:absolute;display:flex;gap:8px;transform:translateX(-50%);white-space:nowrap}
+#hud .practice button{font:700 12px var(--serif);color:#fff6dd;padding:7px 10px;background:#1b1d3be6;border:1px solid #d9b56a88}

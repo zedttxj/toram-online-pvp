@@ -9,9 +9,11 @@ import { TAGS } from '../data/tags';
 import { comboStep, MP_UNIT, newRun } from './combo';
 import { type ActiveSkill, type ChainStep, Fighter, type Mods } from './Fighter';
 import { activeCombo, hotbar, sanitize, skillPool, specialSkill, usableSlots } from './loadout';
+import { skillCost, skillToUse } from './skillCost';
 import type { Action, ComboSlot, FxSource, GameEvent, InputFrame, Interrupt, Loadout, MatchRules, ProjectileDef, SkillDef } from './types';
 
 const DODGE_FRAMES = 22;
+export const DODGE_COOLDOWN = 40;
 /** Swift can't speed up dashes, blinks, parries or a charge. */
 const canSwift = (d: SkillDef): boolean => !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge;
 const REACH_Y = 90;
@@ -248,7 +250,7 @@ export class Match {
       if (!f.def.dodgeExempt && cancellable && f.dodgeCooldown === 0 && f.dodge === 0) {
         f.action = null;
         f.dodge = DODGE_FRAMES;
-        f.dodgeCooldown = 40;
+        f.dodgeCooldown = DODGE_COOLDOWN;
         // Dash the held direction; backstep if none.
         f.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0) || -f.facing) * 18;
         f.buffer = null;
@@ -327,18 +329,14 @@ export class Match {
 
   private startSkill(f: Fighter, slot: ComboSlot, index: number, chain: ChainStep | null = null): boolean {
     const foe = this.fighters[1 - f.id];
-    // Magic Cannon fires only once something is stored; before that it starts storing.
-    const def = SKILLS[slot.skill === 'magic_cannon' && f.charge === null ? 'cannon_charge' : slot.skill];
+    const def = skillToUse(f, slot.skill);
     const tag = TAGS[index === 0 ? 'none' : slot.tag];
     // Mind's Eye gives up the combo rather than waste a skill on an immune foe.
     if (tag.id === 'mindseye' && this.resists(foe, def)) {
       this.tag(f, 'RESISTED', '#c9a2ff');
       return false;
     }
-    const recast = def.id === 'tenryu' && f.ransei.frames > 0;
-    const full = def.freeRepeat && f.freeRepeat === def.id ? 0 : (recast ? 10 : def.mp);
-    const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
-    const base = discounted ? Math.round(full / 2) : full;
+    const { cost: base, discounted } = skillCost(f, def);
     // Skills a combo adds by itself (counters, follow-ups) start at place 0 and carry no tag.
     const step = chain ? comboStep(chain.run, tag.id, index, chain.combo.length, base) : null;
     const cost = step ? Math.round(step.cost) : base;
