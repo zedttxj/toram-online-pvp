@@ -207,7 +207,9 @@ export function sanitize(input: Loadout): Loadout {
     if (owned.has(openerOf(c))) c.enabled = false;
     else owned.add(openerOf(c));
   }
-  return { cls, sub, combos, ...(input.hotbars ? { hotbars: input.hotbars } : {}) };
+  return {
+    cls, sub, combos, ...(input.hotbars ? { hotbars: input.hotbars } : {}), ...(input.equipment ? { equipment: input.equipment } : {}),
+  };
 }
 
 /**
