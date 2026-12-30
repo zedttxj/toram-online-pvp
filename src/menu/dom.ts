@@ -43,6 +43,10 @@ export const panel = (title: string | null, ...body: Child[]): HTMLElement =>
 export const row = (name: string, value: Child): HTMLElement =>
   h('div', { class: 'row' }, h('span', {}, name), h('span', {}, value));
 
+/** A value with a bar showing how it compares. */
+export const stat = (name: string, value: number, share: number): HTMLElement =>
+  h('div', { class: 'stat' }, h('span', {}, name), h('b', {}, value), h('i', { style: `--v:${Math.min(1, share)}` }));
+
 /** A character the canvas behind the menu draws inside this element. */
 export interface Actor {
   cls: string;
@@ -58,6 +62,10 @@ export interface Actor {
   portrait?: 'head' | 'face';
   /** Plays a reaction each time `nonce` changes. */
   react?: { kind: 'flinch' | 'stun' | 'tumble'; nonce: number };
+  /** Plays these skills each time `nonce` changes. An empty name is a plain attack. */
+  perform?: { skills: string[]; nonce: number };
+  /** The player's own character, which stays on screen and walks between sections. */
+  hero?: boolean;
 }
 
 export const actor = (a: Actor, cls = 'stage'): HTMLElement => h('div', { class: cls, 'data-actor': JSON.stringify(a) });

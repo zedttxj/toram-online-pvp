@@ -1,7 +1,7 @@
 import type { Appearance } from '../core/appearance';
 import type { Actor } from './dom';
 
-export type Screen = 'hub' | 'character' | 'equipment' | 'skills' | 'battle' | 'appearance' | 'settings' | 'result';
+export type Screen = 'hub' | 'character' | 'equipment' | 'skills' | 'combos' | 'battle' | 'appearance' | 'settings' | 'result';
 
 export interface Dialog {
   text: string;
@@ -11,7 +11,7 @@ export interface Dialog {
 
 /** What only the menus need to remember. Game choices live in the session. */
 export interface UiState {
-  skillsTab: 'list' | 'combos' | 'hotbar';
+  skillsTab: 'list' | 'hotbar';
   skill: string | null;
   combo: number;
   slot: number;
@@ -19,6 +19,8 @@ export interface UiState {
   draft: Appearance | null;
   lookTab: 'Body' | 'Hair' | 'Face' | 'Outfit' | 'Equipment';
   react: Actor['react'];
+  /** What the hero was last asked to show. */
+  perform: Actor['perform'];
   /** The key slot or action waiting for a key press. */
   waiting: number | 'toggleAuto' | null;
   message: string;
@@ -30,6 +32,8 @@ export interface Menu {
   go(screen: Screen): void;
   back(): void;
   redraw(): void;
+  /** The hero acts these skills out; '' is a plain attack. */
+  perform(...skills: string[]): void;
   fight(mode: 'Battle' | 'Practice'): void;
   confirm(text: string, confirm: string, run: () => void): void;
 }

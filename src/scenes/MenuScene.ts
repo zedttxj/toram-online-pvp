@@ -1,11 +1,12 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y, HEIGHT, WIDTH } from '../config';
 import type { Appearance } from '../core/appearance';
-import { session } from '../core/session';
+import { motionCalm, session } from '../core/session';
 import type { ClassId, SubId } from '../core/types';
 import { CLASS_FX } from '../data/fx';
 import { createMenu, type MenuHandle } from '../menu/menu';
 import type { Screen } from '../menu/context';
+import { HeroStage } from '../menu/heroStage';
 import type { Actor } from '../menu/dom';
 import { Animator, type AnimState } from '../render/animation';
 import { ReactionTracker, TIMING } from '../render/reactions';
@@ -50,6 +51,10 @@ export class MenuScene extends Phaser.Scene {
   private arena!: Phaser.GameObjects.Container;
   private theme!: ThemeId;
   private frame = 0;
+  private hero!: HeroStage;
+  /** Where the arena sits before the parallax shift. */
+  private arenaX = 0;
+  private pointer = 0;
 
   constructor() {
     super('Menu');
@@ -62,6 +67,7 @@ export class MenuScene extends Phaser.Scene {
     // A battle captures Space, Tab and the arrows; menus need them back.
     this.input.keyboard!.clearCaptures();
     this.buildArena();
+    this.hero = new HeroStage(this);
     this.menu ??= createMenu(this.root, (mode) => {
       // Battles are laid out for a fixed size.
       this.scale.setGameSize(WIDTH, HEIGHT);
@@ -69,8 +75,10 @@ export class MenuScene extends Phaser.Scene {
     });
     this.fit();
     window.addEventListener('resize', this.fit);
+    window.addEventListener('pointermove', this.follow);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       window.removeEventListener('resize', this.fit);
+      window.removeEventListener('pointermove', this.follow);
       this.figures.forEach((f) => this.remove(f));
       this.figures = [];
     });
@@ -82,15 +90,20 @@ export class MenuScene extends Phaser.Scene {
     return Math.min(2, window.devicePixelRatio || 1);
   }
 
+  private follow = (e: PointerEvent): void => {
+    this.pointer = e.clientX / window.innerWidth - 0.5;
+  };
+
   private fit = (): void => {
     const box = this.scale.parent as HTMLElement;
     const w = Math.round(box.clientWidth * this.density);
     const h = Math.round(box.clientHeight * this.density);
     this.scale.setGameSize(w, h);
     this.cameras.resize(w, h);
-    // Cover the window, keeping the floor at the bottom.
-    const s = Math.max(w / WIDTH, h / HEIGHT);
-    this.arena.setScale(s).setPosition((w - WIDTH * s) / 2, h - FLOOR_Y * s - Math.min((HEIGHT - FLOOR_Y) * s, h * 0.14));
+    // Cover the window, keeping the floor at the bottom, with room at the sides to drift.
+    const s = Math.max(w / WIDTH, h / HEIGHT) * 1.1;
+    this.arenaX = (w - WIDTH * s) / 2;
+    this.arena.setScale(s).setPosition(this.arenaX, h - FLOOR_Y * s - Math.min((HEIGHT - FLOOR_Y) * s, h * 0.14));
   };
 
   private buildArena(): void {
@@ -111,13 +124,33 @@ export class MenuScene extends Phaser.Scene {
       this.buildArena();
       this.fit();
     }
-    const slots = this.root.hidden ? [] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-actor]'));
+    // A section on its way out no longer owns any characters.
+    const slots = this.root.hidden ? [] : Array.from(this.root.querySelectorAll<HTMLElement>('[data-actor]'))
+      .filter((slot) => !slot.closest('.leaving'));
+    let seen = false;
     const spare = new Set(this.figures);
     this.figures = slots.flatMap((slot) => {
       const box = slot.getBoundingClientRect();
       if (box.width < 8 || box.height < 8) return [];
       const json = slot.dataset.actor!;
       const actor = JSON.parse(json) as Actor;
+      if (actor.hero) {
+        // A layout may leave the hero out.
+        if (!box.width) return [];
+        seen = true;
+        const d = this.density;
+        const calm = motionCalm();
+        const stand = {
+          x: (box.x + box.width / 2) * d,
+          y: box.bottom * d - FOOT * d,
+          // The hero may let a long weapon reach past the box, behind the panels.
+          scale: Math.min(4, Math.min(box.width / 150, box.height / BODY.h) * d),
+        };
+        // Sharp enough for the largest stand this window has, so moving doesn't rebuild textures.
+        const top = Math.min(4, Math.ceil((this.scale.height * 0.7 / BODY.h) * 2) / 2);
+        this.hero.update(actor, stand, top, dt, calm);
+        return [];
+      }
       // Capped, because each shaded character draws textures that grow with its scale.
       const room = actor.portrait ? PORTRAITS[actor.portrait] : BODY;
       const scale = Math.min(actor.portrait ? 8 : 4, Math.round(Math.min(box.width / room.w, box.height / room.h) * this.density * 50) / 50);
@@ -138,6 +171,10 @@ export class MenuScene extends Phaser.Scene {
       return [figure];
     });
     spare.forEach((f) => this.remove(f));
+    if (!seen) this.hero.hide();
+    const shift = motionCalm() ? 0 : -this.hero.offset * 0.05 - this.pointer * 18 * this.density;
+    const slack = -this.arenaX;
+    this.arena.x += (this.arenaX + Phaser.Math.Clamp(shift, -slack, slack) - this.arena.x) * Math.min(1, dt / 12);
   }
 
   private build(key: string, actor: Actor, scale: number): Figure {

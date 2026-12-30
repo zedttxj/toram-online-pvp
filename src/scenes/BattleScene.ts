@@ -1,14 +1,13 @@
 import * as Phaser from 'phaser';
-import { STEP_MS } from '../config';
-import { aiLoadout, hotbar } from '../core/loadout';
+import { HEIGHT, STEP_MS, WIDTH } from '../config';
+import { aiLoadout } from '../core/loadout';
 import { Match } from '../core/Match';
 import { recordResult, saveAutoAttack, session } from '../core/session';
 import { AIController } from '../input/AIController';
 import type { Controller } from '../input/Controller';
 import { HumanController } from '../input/HumanController';
-import { bindingsFor, type Control, keyLabel } from '../core/keybindings';
+import { bindingsFor } from '../core/keybindings';
 import { Effects } from '../render/effects';
-import { SKILLS } from '../data/skills';
 import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
 import { LightField } from '../render/lighting/LightField';
@@ -16,21 +15,24 @@ import { ClassFx } from '../render/fx/ClassFx';
 import { BowgunFx } from '../render/fx/bowgunFx';
 import { MageFx } from '../render/fx/mageFx';
 import { ProjectileViews } from '../render/ProjectileViews';
-import { Hud } from '../render/Hud';
-import { addArena } from '../textures/backdrops';
-import { addSkillIcon } from '../ui/skillIcon';
-import { bevel, FONT } from '../ui/widgets';
-
-const BUTTONS: [string, Control, number, number][] = [
-  ['<', 'left', 60, 670], ['>', 'right', 150, 670], ['JUMP\nW', 'jump', 105, 596], ['DODGE\nShift', 'dodge', 245, 670],
-  ['BLOCK\nB', 'block', 335, 670], ['CHAIN\nTab', 'toggleChain', 470, 670], ['ATTACK\nV', 'auto', 560, 670],
-];
+import { type Layout, layoutFor, type Shot, shotFor } from '../hud/layout';
+import { hudModel } from '../hud/model';
+import { Portraits } from '../hud/portraits';
+import { createHud, type HudHandlers, type HudView } from '../hud/view';
+import { addArena, THEMES } from '../textures/backdrops';
 
 export class BattleScene extends Phaser.Scene {
   protected match!: Match;
   private controllers!: [Controller, Controller];
   protected views!: FighterView[];
-  private hud!: Hud;
+  private hud?: HudView;
+  private portraits!: Portraits;
+  private human!: HumanController;
+  private layout!: Layout;
+  private shot: Shot | null = null;
+  /** HP still draining on each status panel. */
+  private ghost: number[] = [];
+  private touch = window.matchMedia('(pointer: coarse)').matches;
   private effects!: Effects;
   private lightField!: LightField;
   private shots!: ProjectileViews;
@@ -57,20 +59,24 @@ export class BattleScene extends Phaser.Scene {
     this.accumulator = 0;
     this.frame = 0;
     this.ending = false;
+    this.ghost = [];
     addArena(this, session.theme);
+    this.extendArena();
     this.match = this.createMatch();
     this.match.fighters[0].autoOn = session.autoAttack;
-    const human = new HumanController(this, bindingsFor(session.keys));
-    this.controllers = [human, this.createOpponent()];
+    this.human = new HumanController(this, bindingsFor(session.keys));
+    this.controllers = [this.human, this.createOpponent()];
     this.lightField = new LightField(this);
     this.views = this.match.fighters.map((f) => new FighterView(this, f, this.lightField));
-    this.hud = new Hud(this, this.match);
+    this.portraits = new Portraits(this, this.match.fighters);
     const fx = new ClassFx(this);
     this.effects = new Effects(this, fx);
     this.shots = new ProjectileViews(this, fx);
     this.mageFx = new MageFx(this);
     this.bowgunFx = new BowgunFx(this);
-    this.createTouchButtons(human);
+    this.createHud();
+    this.listenForScreen();
+    this.steadyShake();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
   }
 
@@ -80,6 +86,7 @@ export class BattleScene extends Phaser.Scene {
       this.accumulator -= STEP_MS;
       this.tick();
     }
+    this.frameArena(delta);
     this.render();
   }
 
@@ -121,36 +128,99 @@ export class BattleScene extends Phaser.Scene {
     this.shots.sync(this.match, this.frame);
     this.mageFx.sync(this.match);
     this.bowgunFx.sync(this.match);
-    this.hud.update(this.match);
+    this.hud?.update(hudModel(this.match, this.ghost));
+    if (this.hud) this.portraits.sync(this.cameras.main, this.hud.emblems(), this.density);
   }
 
-  private createTouchButtons(human: HumanController): void {
-    this.input.addPointer(3);
-    const buttons = BUTTONS.map(([text, control, x, y]) => ({ text, control, x, y, w: 82, h: 68 }));
-    buttons.push({ text: `AUTO\n${keyLabel(session.keys.toggleAuto)}`, control: 'toggleAuto', x: 650, y: 670, w: 82, h: 68 });
-    hotbar(this.match.fighters[0].loadout).forEach((skill, i) => buttons.push({
-      text: `${keyLabel(session.keys.hotbar[i])}\n${skill ? SKILLS[skill].name.replace('Poison Death Reception', 'Poison Reception') : ''}`,
-      control: `slot${i}`, x: 53 + i * 102, y: 736, w: 98, h: 56,
-    }));
-    for (const { text, control, x, y, w, h } of buttons) {
-      const id = `touch-${control}`;
-      bevel(this.add.graphics().setDepth(59), x - w / 2, y - h / 2, w, h, 0x141226, 0.8, 0xd9b56a, 0.6, 14);
-      const box = this.add.rectangle(x, y, w, h, 0xffffff, 0.001).setDepth(60).setInteractive();
-      const slot = control.startsWith('slot') ? Number(control.slice(4)) : -1;
-      const skill = slot < 0 ? null : hotbar(this.match.fighters[0].loadout)[slot];
-      // Hotbar buttons: key in the corner, icon above the skill name.
-      const [key, name = ''] = skill ? text.split('\n') : [];
-      if (skill) {
-        addSkillIcon(this, skill, x, y - 10, 30).setDepth(61);
-        this.add.text(x - w / 2 + 8, y - h / 2 + 4, key, { fontFamily: FONT, fontSize: '12px', color: '#ffd98a' }).setDepth(61);
-      }
-      this.add.text(x, skill ? y + 17 : y, skill ? name : text, {
-        fontFamily: FONT, fontSize: skill ? '10px' : h < 68 ? '12px' : '14px', color: '#ffffff', align: 'center', wordWrap: { width: w - 4 },
-      })
-        .setOrigin(0.5).setDepth(61);
-      box.on('pointerdown', () => human.press(id, control));
-      box.on('pointerup', () => human.release(id));
-      box.on('pointerout', () => human.release(id));
+  protected createHud(): void {
+    this.hud?.destroy();
+    const layout = layoutFor(window.innerWidth, window.innerHeight, this.touch);
+    this.layout = layout;
+    this.hud = createHud(layout, hudModel(this.match, this.ghost), session.keys, {
+      press: (source, control) => this.human.press(source, control),
+      release: (source) => this.human.release(source),
+      ...this.hudExtras(),
+    });
+    const density = this.density;
+    const { x, y, width, height } = layout.view;
+    this.scale.setGameSize(Math.round(window.innerWidth * density), Math.round(window.innerHeight * density));
+    this.cameras.main.setViewport(x * density, y * density, width * density, height * density);
+    this.shot = null;
+  }
+
+  /** Buttons only some modes have. */
+  protected hudExtras(): Pick<HudHandlers, 'reset' | 'exit'> {
+    return {};
+  }
+
+  /** Canvas pixels per CSS pixel. */
+  private get density(): number {
+    return Math.min(2, window.devicePixelRatio || 1);
+  }
+
+  /** Aims the camera so the fighters' floor sits just above the controls. */
+  private frameArena(delta: number): void {
+    const [a, b] = this.match.fighters;
+    const goal = shotFor(this.layout, [a.x, b.x]);
+    // Only the portrait camera moves; it eases so it doesn't jerk with every step.
+    const t = this.shot ? 1 - Math.exp(-delta / 120) : 1;
+    const last = this.shot ?? goal;
+    const shot = {
+      zoom: last.zoom + (goal.zoom - last.zoom) * t,
+      x: last.x + (goal.x - last.x) * t,
+      y: last.y + (goal.y - last.y) * t,
+    };
+    this.shot = shot;
+    const { view } = this.layout;
+    const camera = this.cameras.main;
+    camera.setZoom(shot.zoom * this.density);
+    camera.centerOn((view.x + view.width / 2 - shot.x) / shot.zoom, (view.y + view.height / 2 - shot.y) / shot.zoom);
+  }
+
+  /**
+   * Phaser scales a shake by the screen size and twice by the zoom, which throws
+   * a full-window arena around. This keeps each shake the size it is on the
+   * 1024x768 arena, whatever the window.
+   */
+  private steadyShake(): void {
+    const camera = this.cameras.main;
+    camera.on(Phaser.Cameras.Scene2D.Events.SHAKE_START,
+      (_c: unknown, shake: Phaser.Cameras.Scene2D.Effects.Shake, _d: number, power: number) => {
+        shake.intensity.set((power * WIDTH) / (camera.width * camera.zoom), (power * HEIGHT) / (camera.height * camera.zoom));
+      });
+  }
+
+  /** Continues the backdrop past the arena, for screens that see further than its edges. */
+  private extendArena(): void {
+    const { skyTop, groundDark } = THEMES[session.theme];
+    this.add.rectangle(WIDTH / 2, 0, WIDTH * 5, 1600, skyTop).setOrigin(0.5, 1).setDepth(-12);
+    this.add.rectangle(WIDTH / 2, HEIGHT, WIDTH * 5, 1600, groundDark).setOrigin(0.5, 0).setDepth(-12);
+    for (const x of [-WIDTH, WIDTH]) {
+      this.add.image(x, 0, `bg-${session.theme}`).setOrigin(0).setFlipX(true).setDepth(-11);
+      this.add.image(x, 0, `fg-${session.theme}`).setOrigin(0).setFlipX(true).setDepth(55);
     }
+  }
+
+  private listenForScreen(): void {
+    const redraw = () => this.createHud();
+    const use = (touch: boolean) => {
+      this.touch = touch;
+      // Rebuild only when the layout itself changes, so no press is lost otherwise.
+      if (layoutFor(window.innerWidth, window.innerHeight, touch).mode !== this.layout.mode) redraw();
+    };
+    // Follow whatever was used last.
+    const onPointer = (e: PointerEvent) => use(e.pointerType !== 'mouse');
+    const onKey = () => use(false);
+    window.addEventListener('resize', redraw);
+    window.addEventListener('pointerdown', onPointer, true);
+    window.addEventListener('keydown', onKey);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      window.removeEventListener('resize', redraw);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey);
+      this.hud?.destroy();
+      this.hud = undefined;
+      this.scale.setGameSize(WIDTH, HEIGHT);
+    });
   }
 }
