@@ -1,4 +1,4 @@
-export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman' | 'bowgun';
+export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman' | 'bowgun' | 'knuckle';
 export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'shield' | 'none';
 export type TagId =
   | 'none' | 'consecutive' | 'save' | 'smite' | 'swift' | 'mindseye' | 'tenacity' | 'invincible' | 'tough' | 'bloodsucker';
@@ -221,7 +221,8 @@ export interface SkillDef {
    * Slides through the foe between these frames and ends `past` pixels behind them,
    * if they are within `reach` ahead. Otherwise slides `miss` pixels forward.
    */
-  dashThrough?: { from: number; to: number; reach: number; past: number; miss: number };
+  // `drive` accelerates from rest and brakes (Slide); the default starts at full speed.
+  dashThrough?: { from: number; to: number; reach: number; past: number; miss: number; ease?: 'drive' };
   // A negative `past` stops that far short of the foe instead.
   /** Against a poisoned foe: adds `bonus` damage and replaces the poison with `dot`. */
   consumesPoison?: { bonus: number; dot: DotDef };

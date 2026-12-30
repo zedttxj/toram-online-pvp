@@ -749,7 +749,8 @@ export class Match {
         a.dash = { from: f.x, to: Math.max(WALL_L, Math.min(WALL_R, goal)) };
       }
       // Momentum: fast through the foe, then slowing to a stop beyond them.
-      const u = 1 - (1 - (a.frame - dash.from) / (dash.to - dash.from)) ** 3;
+      const p = (a.frame - dash.from) / (dash.to - dash.from);
+      const u = dash.ease === 'drive' ? 1 - (1 - p ** 1.5) ** 2.2 : 1 - (1 - p) ** 3;
       f.x = a.dash.from + (a.dash.to - a.dash.from) * u;
       // Turn round only once the slide has stopped.
       if (a.frame === dash.to) f.facing = foe.x >= f.x ? 1 : -1;

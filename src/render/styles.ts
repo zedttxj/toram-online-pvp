@@ -33,6 +33,7 @@ export const MOVE_STYLES: Record<ClassId, MoveStyle> = {
   halberd: { coil: 0.8, cut: 0.75, overshoot: 0.2, hold: 0.25, breath: 1, shift: 1 },
   mage: { coil: 0.95, cut: 0.6, overshoot: 0.08, hold: 0.35, breath: 1.2, shift: 0.5 },
   bowgun: { coil: 0.55, cut: 0.2, overshoot: 0, hold: 0.6, breath: 0.4, shift: 0.15 },
+  knuckle: { coil: 0.7, cut: 0.4, overshoot: 0.08, hold: 0.25, breath: 1, shift: 1.2 },
   marksman: { coil: 0.7, cut: 0.25, overshoot: 0, hold: 0.55, breath: 0.5, shift: 0.2 },
 };
 

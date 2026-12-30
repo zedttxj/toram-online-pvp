@@ -14,5 +14,6 @@ export const COMPATIBLE_SUBS: Record<ClassId, readonly Exclude<SubId, 'none'>[]>
   katana: ['daggers'],
   mage: ['knuckles', 'arrows', 'daggers'], // mapped to Staff (provisional)
   bowgun: ['arrows', 'daggers', 'shield'],
+  knuckle: ['arrows', 'daggers'], // Toram also allows a shield, which here is Bowgun-only
   marksman: ['arrows'], // mapped to Bow, not Bowgun (provisional)
 };

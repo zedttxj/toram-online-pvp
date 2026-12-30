@@ -26,6 +26,7 @@ import { KNIFE_FLURRY } from "../data/ampr";
 import { AUTO_SWING_FRAMES, SUBS } from "../data/subweapons";
 import type { SubId } from "../core/types";
 import { SKILLS } from "../data/skills";
+import { KNUCKLE_FX } from "./fx/knuckleFx";
 
 /** Height of the body's middle, which somersaults turn about. */
 const PIVOT = 55;
@@ -245,9 +246,10 @@ export class FighterView {
 
     const jumped = Math.abs(f.x - previousX) > 60;
     const slide = a?.def.dashThrough;
-    // Afterimages only while the slide is fast.
+    // Knuckles' Slide leaves its own trail (knuckleFx.ts).
     const sliding =
       !!slide &&
+      a!.def.id !== "slide" &&
       a!.frame > slide.from &&
       a!.frame <= (slide.from + slide.to) / 2;
     const lunging =
@@ -484,7 +486,11 @@ export class FighterView {
       Math.abs(moved) > 60 ? 0 : (moved * f.facing) / Math.max(dt, 0.5);
     const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
-    const slicing = cutting && pose.draw < 0.5 && (!a || a.def.damage > 0);
+    const slicing =
+      cutting &&
+      f.def.id !== "knuckle" &&
+      pose.draw < 0.5 &&
+      (!a || a.def.damage > 0);
     // Ribbons follow each hand through the same spin and somersault the body is drawn with.
     const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;
     const facing = f.facing * this.spin(pose);
@@ -565,6 +571,16 @@ export class FighterView {
         y: f.y,
         facing: f.facing,
         lift: this.pose.lift,
+      });
+      KNUCKLE_FX[a.def.id]?.(this.divine, {
+        id: a.def.id,
+        frame: a.frame,
+        startup: a.def.startup,
+        at: a.plan.map((hit) => hit.at),
+        x: f.x,
+        y: f.y,
+        facing: f.facing,
+        from: a.dash?.from,
       });
     }
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;

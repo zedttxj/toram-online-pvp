@@ -13,7 +13,7 @@ export const AUTO = {
 
 /** MP restored by one auto attack that lands. SubDef.amprMultiplier scales it. */
 export const AMPR: Record<ClassId, number> = {
-  katana: 6, sword: 6, twohand: 8, halberd: 7, mage: 7, marksman: 6, bowgun: 6,
+  katana: 6, sword: 6, twohand: 8, halberd: 7, mage: 7, marksman: 6, bowgun: 6, knuckle: 6,
 };
 
 /** MP everyone recovers each frame (60 per second). */

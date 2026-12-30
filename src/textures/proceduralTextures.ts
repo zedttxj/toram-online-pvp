@@ -298,6 +298,14 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(0x8ff0ff, 0.45).fillCircle(72, 17, 11);
     g.fillStyle(0xffffff).fillCircle(72, 17, 5);
   });
+  // Knuckle gauntlet: wrist cuff, plate over the back of the hand, studs at the front.
+  bake('wpn-knuckle', 22, 18, () => {
+    g.fillStyle(0x2a2630).fillRoundedRect(0, 3, 10, 12, 3);
+    g.fillStyle(0xd9a441).fillRect(7, 2, 3, 14);
+    g.fillStyle(0xaab4c8).fillRoundedRect(9, 3, 9, 12, 4);
+    g.fillStyle(0xeef6ff).fillCircle(18, 5, 2.5).fillCircle(19, 9, 2.5).fillCircle(18, 13, 2.5);
+    g.fillStyle(0xff9a3c).fillCircle(13, 9, 2.5);
+  });
   bake('wpn-marksman', 44, 84, () => {
     g.lineStyle(6, 0x8a5a2e).beginPath().arc(4, 42, 36, -1.25, 1.25).strokePath();
     g.lineStyle(1, 0xffffff).lineBetween(15, 8, 15, 76);

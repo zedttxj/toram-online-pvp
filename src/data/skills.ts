@@ -655,6 +655,65 @@ const LIST: SkillDef[] = [
       texture: "arrow",
     },
   }),
+  // Knuckles, after the Toram Martial and Crusher skills (docs/knuckle/research.md).
+  // Frame data and numbers are provisional.
+  skill({
+    id: "slide", name: "Slide", comboOpener: "allowed",
+    desc: "Drive low across the floor and stop in striking distance.",
+    mp: 8, startup: 5, active: 14, recovery: 7, damage: 0, hits: 0, range: 360,
+    dashThrough: { from: 5, to: 19, reach: 360, past: -62, miss: 190, ease: "drive" },
+  }),
+  skill({
+    id: "rush", name: "Rush", comboOpener: "allowed",
+    desc: "Jab, cross, hook, kick, uppercut, high kick. Briefly quicker after.",
+    mp: 20, startup: 7, active: 36, recovery: 16, damage: 22, hits: 6, hitAt: [0, 6, 12, 18, 24, 32],
+    range: 96, stun: 16, knockback: 1, knockbackOnLast: true, posture: 6,
+    buff: { frames: 240, speedMultiplier: 1.15 },
+  }),
+  skill({
+    id: "triple_kick", name: "Triple Kick", comboOpener: "allowed",
+    desc: "Front kick, roundhouse, spinning back kick.",
+    mp: 24, startup: 10, active: 34, recovery: 22, damage: 46, hits: 3, hitAt: [2, 14, 28],
+    range: 115, knockback: 9, knockbackOnLast: true,
+  }),
+  skill({
+    id: "shell_break", name: "Shell Break", comboOpener: "allowed",
+    desc: "A dead-straight rear punch that breaks armor.",
+    mp: 18, startup: 12, active: 6, recovery: 20, damage: 88, range: 100, armorBreak: 150, stun: 22, posture: 25,
+  }),
+  skill({
+    id: "sonic_wave", name: "Sonic Wave", comboOpener: "allowed",
+    desc: "Double palm that sends a shock wave. Knocks down.",
+    mp: 18, startup: 12, active: 4, recovery: 18, damage: 60, interrupt: "tumble",
+    projectile: { speed: 11, count: 1, spacing: 1, pierce: false, texture: "wave", travel: 300 },
+  }),
+  skill({
+    id: "floating_kick", name: "Floating Kick", comboOpener: "allowed",
+    desc: "Leap in with a knee, then a flying side kick.",
+    mp: 22, startup: 9, active: 18, recovery: 18, damage: 40, hits: 2, hitAt: [5, 13],
+    range: 130, knockbackOnLast: true, lunge: { at: 9, speed: 11 },
+  }),
+  skill({
+    id: "geyser_kick", name: "Geyser Kick", comboOpener: "allowed",
+    desc: "Rising somersault kick that knocks down.",
+    mp: 30, startup: 16, active: 10, recovery: 24, damage: 130, hitAt: [3], range: 105, stun: 24, interrupt: "tumble",
+  }),
+  skill({
+    id: "goliath_punch", name: "Goliath Punch", comboOpener: "allowed",
+    desc: "Long coil, leap, and drive the whole body through one fist.",
+    mp: 40, startup: 24, active: 12, recovery: 28, damage: 210, hitAt: [2], range: 125, knockback: 14, posture: 40, stun: 30,
+  }),
+  skill({
+    id: "energy_control", name: "Energy Control", comboOpener: "allowed",
+    desc: "Brief guard shell. A hit into it is countered.",
+    mp: 14, startup: 2, active: 22, recovery: 14, damage: 0, hits: 0,
+    deflect: { from: 0, to: 22, counterDamage: 90, counter: "energy_counter" },
+  }),
+  skill({
+    id: "energy_counter", name: "Energy Counter", comboOpener: "disallowed",
+    desc: "Only follows Energy Control.",
+    startup: 8, active: 4, recovery: 20, damage: 90, range: 120, knockback: 10, stun: 24, posture: 20, invulnerableFrom: 0,
+  }),
   // Sub-weapons
   skill({
     id: "knuckle_rush",

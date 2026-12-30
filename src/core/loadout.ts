@@ -34,7 +34,7 @@ export function skillPool(cls: ClassId, sub: SubId): string[] {
   const ids = [
     CLASSES[cls].skillU, ...(CLASSES[cls].extraSkills ?? []), specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []), ...extra,
     // Triple Thrust already repositions, and the Katana needs the hotbar slot.
-    ...SUPPORT_SKILLS.filter((id) => (!katana || id !== 'shadow_step') && (cls !== 'bowgun' || id !== 'focus')),
+    ...SUPPORT_SKILLS.filter((id) => ((!katana && cls !== 'knuckle') || id !== 'shadow_step') && (cls !== 'bowgun' || id !== 'focus')),
   ];
   return ids.filter((id) => id in SKILLS);
 }
@@ -107,6 +107,14 @@ export function resetHotbar(loadout: Loadout): Loadout {
 }
 
 export function defaultCombos(cls: ClassId, sub: SubId): ComboConfig[] {
+  // The order seen in the Toram footage: Slide in, Rush, Geyser Kick, Goliath Punch.
+  if (cls === 'knuckle') {
+    const chain = (...ids: string[]) => ids.map((skill) => ({ skill, tag: 'none' as const }));
+    return [
+      { id: 1, enabled: true, slots: chain('slide', 'rush', 'geyser_kick', 'goliath_punch') },
+      { id: 2, enabled: true, slots: chain('shell_break', 'triple_kick') },
+    ];
+  }
   const u = CLASSES[cls].skillU;
   // A default combo shouldn't fire a half-charged Magic Cannon by itself.
   const special = cls === 'mage' ? 'magic_lances' : specialSkill(cls, sub);

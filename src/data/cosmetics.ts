@@ -13,7 +13,7 @@ export const SLOT_NAMES: Record<Slot, string> = {
 };
 
 export const SET_IDS = [
-  'katana', 'sword', 'twohand', 'halberd', 'mage', 'marksman', 'bowgun', 'traveler', 'shinobi', 'paladin',
+  'katana', 'sword', 'twohand', 'halberd', 'mage', 'marksman', 'bowgun', 'knuckle', 'traveler', 'shinobi', 'paladin',
 ] as const;
 export type SetId = (typeof SET_IDS)[number];
 
@@ -25,6 +25,7 @@ export const SETS: Record<SetId, { name: string; slots: readonly Slot[] }> = {
   mage: { name: 'Arcanist', slots: ['head', 'chest', 'legs', 'boots'] },
   marksman: { name: 'Ranger', slots: ['head', 'chest', 'gloves', 'legs', 'boots'] },
   bowgun: { name: 'Quickshot', slots: ['head', 'chest', 'gloves', 'legs', 'boots'] },
+  knuckle: { name: 'Brawler', slots: ['chest', 'gloves', 'legs', 'boots'] },
   traveler: { name: 'Traveler', slots: ['head', 'chest', 'gloves', 'legs', 'boots', 'back'] },
   shinobi: { name: 'Shinobi', slots: ['head', 'chest', 'gloves', 'legs', 'boots'] },
   paladin: { name: 'Paladin', slots: ['head', 'chest', 'gloves', 'legs', 'boots', 'back'] },

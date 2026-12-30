@@ -54,6 +54,7 @@ export const CLASS_FX: Record<ClassId, ClassFxDef> = {
   halberd: { theme: t(0x35d07f, 0xe9ffd9), rival: t(0xa8d63a, 0xfbffdc), auto: 'thrust', shake: 0.004, idleGlow: 0 },
   mage: { theme: t(0x9b5cff, 0x9ff4ff), rival: t(0xff5cc8, 0xffe0f6), auto: 'staff', shake: 0.003, idleGlow: 2 },
   bowgun: { theme: t(0x35d6c0, 0xe6fffb), rival: t(0xff8a5c, 0xffeadf), auto: 'bow', shake: 0.002, idleGlow: 0 },
+  knuckle: { theme: t(0xffa23c, 0xfff3d6), rival: t(0x4fd0ff, 0xe6f9ff), auto: 'fist', shake: 0.004, idleGlow: 0 },
   marksman: { theme: t(0xd9c63a, 0xfffbe0), rival: t(0xff9d3a, 0xffedd0), auto: 'bow', shake: 0.002, idleGlow: 0 },
 };
 
@@ -98,6 +99,17 @@ export const SKILL_FX: Record<string, SkillFx> = {
   volley: { style: 'bow' },
 
   knuckle_rush: { style: 'fist', theme: t(0xffb347, 0xffffff) },
+
+  slide: { style: 'fist', theme: t(0xffd9a0, 0xffffff) },
+  rush: { style: 'fist', theme: t(0xfff0d8, 0xffffff) },
+  triple_kick: { style: 'fist', theme: t(0xffb040, 0xfff3d6) },
+  shell_break: { style: 'fist', theme: t(0xffe07a, 0xffffff), heavy: true },
+  sonic_wave: { style: 'fist', theme: t(0xc9b8ff, 0xffffff) },
+  floating_kick: { style: 'fist', theme: t(0xff8fb8, 0xfff0f6) },
+  geyser_kick: { style: 'fist', theme: t(0x58c8ff, 0xeafaff), heavy: true },
+  goliath_punch: { style: 'fist', theme: t(0xff7a1a, 0xffe9b0), heavy: true },
+  energy_control: { style: 'fist', theme: t(0x7fe6c8, 0xffffff) },
+  energy_counter: { style: 'fist', theme: t(0x7fe6c8, 0xffffff), heavy: true },
   arrow_shot: { style: 'bow' },
   twin_blades: { style: 'flurry' },
   spinning_slash: { style: 'sweep', theme: t(0xbfe6ff, 0xffffff) },

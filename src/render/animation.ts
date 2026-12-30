@@ -6,6 +6,7 @@ import type { FxStyle } from '../data/fx';
 import * as dual from './dualSword';
 import { runLegs, STEP } from './gait';
 import * as katana from './katana';
+import * as knuckle from './knuckle';
 import * as mage from './mage';
 import { daggerSkill, flurry, isDaggerSkill } from './knife';
 import { KNIFE_FLURRY } from '../data/ampr';
@@ -53,6 +54,8 @@ const READY: Record<ClassId, Keys> = {
   mage: { blade: -1.35, shoulder: 0.6, lean: 0, thighF: 0.2, thighB: -0.2, kneeF: 0.15, kneeB: 0.1 },
   bowgun: { blade: 0.05, shoulder: 1.15, elbow: 0.35, lean: 0.05 },
   marksman: { blade: 0.15, shoulder: 0.9, elbow: 0.5 },
+  // Kept literal: knuckle.ts imports from this file.
+  knuckle: { lean: 0.14, thighF: 0.55, kneeF: 0.6, thighB: -0.5, kneeB: 0.45, shoulder: 0.75, elbow: 1.65, shoulderB: 0.3, elbowB: 2.05 },
 };
 
 export const readyPose = (cls: ClassId): Pose => ({ ...STANCE, ...READY[cls] });
@@ -199,7 +202,8 @@ export class Animator {
     if (soul) return soul;
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready)
-        : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : s.cls === 'mage' ? mage.attack(s.attack, ready) : null;
+        : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : s.cls === 'mage' ? mage.attack(s.attack, ready)
+        : s.cls === 'knuckle' ? knuckle.attack(s.attack, ready) : null;
       // Piercing Shot keeps its low stance for the whole attack.
       const low = s.cls === 'bowgun' && /^(bg_piercing|vanquisher|cross_fire)/.test(s.attack.id)
         ? { pose: { ...ready, ...CROUCH[s.attack.frame < s.attack.startup ? 0 : 1] }, snap: 0.7, cutting: false } : null;
@@ -211,6 +215,7 @@ export class Animator {
       const length = s.autoLength ?? 12;
       return dual.autoAttack(length - s.autoSwing, length, this.swingCount, ready);
     }
+    if (s.autoSwing > 0 && s.cls === 'knuckle') return knuckle.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0 && s.cls === 'katana') return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0) {
       const list = swings(s.cls === 'marksman' || s.cls === 'bowgun' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
@@ -261,6 +266,7 @@ export class Animator {
         ...(trails && !back ? { shoulder: -0.55 - 0.15 * sin, elbow: 0.5, blade: 2.65 } : { shoulder: 0.6 - 0.3 * sin }),
         ...(s.dual && !back ? dual.run(sin) : {}),
         ...(s.cls === 'twohand' ? twohand.carry(sin) : {}),
+        ...(s.cls === 'knuckle' ? knuckle.run(sin, back) : {}),
         ...(stowed ? { shoulder: -0.05, elbow: 1.0, blade: -0.25, stow: 1 } : {}),
       }, 0.4);
     }
@@ -275,6 +281,7 @@ export class Animator {
     if (s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER) {
       return key(katana.resheathe((this.calm - katana.SHEATHE_AFTER) / 45, breath), 0.3);
     }
+    if (s.cls === 'knuckle' && !this.landing && !this.braking) return key(knuckle.idle(this.clock), 0.25);
     return key({
       lean: ready.lean + breath * 0.025 + squat * 0.2 + brake * 0.14,
       sway: Math.sin(this.clock / 67) * 2.2 * style.shift + brake * 5,

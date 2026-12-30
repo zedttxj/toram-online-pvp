@@ -32,6 +32,7 @@ class Reactive implements Controller {
 }
 
 const SUB_FOR: Record<ClassId, SubId> = {
+  knuckle: 'arrows',
   katana: 'daggers', sword: 'knuckles', twohand: 'none', halberd: 'daggers', mage: 'knuckles', marksman: 'arrows',
 };
 
