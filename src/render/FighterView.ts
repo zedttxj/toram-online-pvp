@@ -4,6 +4,7 @@ import { FLOOR_Y } from '../config';
 import { drawDivine } from './fx/divineFx';
 import { HitStop } from './impact';
 import { KATANA_FX } from './fx/katanaFx';
+import { KNUCKLE_FX } from './fx/knuckleFx';
 import type { Fighter } from '../core/Fighter';
 import { HEIGHT_SCALES } from '../core/appearance';
 import { lookFor } from '../core/session';
@@ -169,7 +170,8 @@ export class FighterView {
     const jumped = Math.abs(f.x - previousX) > 60;
     const slide = a?.def.dashThrough;
     // Afterimages only while the slide is fast.
-    const sliding = !!slide && a!.frame > slide.from && a!.frame <= (slide.from + slide.to) / 2;
+    // Knuckles' Slide leaves its own trail (knuckleFx.ts).
+    const sliding = !!slide && a!.def.id !== 'slide' && a!.frame > slide.from && a!.frame <= (slide.from + slide.to) / 2;
     const lunging = sliding || (!!a && !!fx.lunge && a.frame >= a.def.startup && a.frame < a.def.startup + 10);
     const dashing = f.dodge > 8;
     if (isWebGL(this.scene)) this.trail.particleTint = theme.edge;
@@ -315,7 +317,7 @@ export class FighterView {
     const speed = Math.abs(moved) > 60 ? 0 : (moved * f.facing) / Math.max(dt, 0.5);
     const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
-    const slicing = cutting && pose.draw < 0.5 && (!a || a.def.damage > 0);
+    const slicing = cutting && f.def.id !== 'knuckle' && pose.draw < 0.5 && (!a || a.def.damage > 0);
     // Ribbons follow each hand through the same spin and somersault the body is drawn with.
     const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;
     const facing = f.facing * this.spin(pose);
@@ -348,6 +350,10 @@ export class FighterView {
     if (a && f.hp > 0) {
       KATANA_FX[a.def.id]?.(this.divine, {
         id: a.def.id, frame: a.frame, startup: a.def.startup, at: a.plan.map((hit) => hit.at), x: f.x, y: f.y, facing: f.facing,
+      });
+      KNUCKLE_FX[a.def.id]?.(this.divine, {
+        id: a.def.id, frame: a.frame, startup: a.def.startup, at: a.plan.map((hit) => hit.at), x: f.x, y: f.y, facing: f.facing,
+        from: a.dash?.from,
       });
     }
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;

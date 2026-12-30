@@ -2,7 +2,9 @@ import * as Phaser from 'phaser';
 import type { Match, Projectile } from '../core/Match';
 import { skillFx, themeFor } from '../data/fx';
 import { paint } from '../textures/paint';
+import type { Layers } from './fx/brush';
 import type { ClassFx } from './fx/ClassFx';
+import { sonicFront } from './fx/knuckleFx';
 
 interface View {
   image: Phaser.GameObjects.Image;
@@ -13,10 +15,18 @@ interface View {
 export class ProjectileViews {
   private readonly views = new Map<Projectile, View>();
 
-  constructor(private readonly scene: Phaser.Scene, private readonly fx: ClassFx) {}
+  /** Sonic Wave is drawn, not a sprite. */
+  private readonly waves: Layers;
+
+  constructor(private readonly scene: Phaser.Scene, private readonly fx: ClassFx) {
+    const back = scene.add.graphics().setDepth(14);
+    const body = scene.add.graphics().setDepth(15);
+    this.waves = { back, body, glow: scene.add.graphics().setDepth(16).setBlendMode(Phaser.BlendModes.ADD) };
+  }
 
   sync(match: Match, frame: number): void {
     const live = new Set(match.projectiles);
+    for (const pen of [this.waves.back, this.waves.body, this.waves.glow]) pen.clear();
     for (const [shot, view] of this.views) {
       if (live.has(shot)) continue;
       view.image.destroy();
@@ -38,7 +48,8 @@ export class ProjectileViews {
       const gust = p.def.wind ? 1 + (p.damage / p.def.damage - 1) * 0.5 : 1;
       view.image.setPosition(p.x, p.y).setFlipX(p.vx < 0).setScale(big ? 1.35 : gust).setAngle(spell ? frame * 14 : 0);
       // Lances are drawn whole, with their trails, by MageFx.
-      view.image.setVisible(p.def.id !== 'magic_lances');
+      view.image.setVisible(p.def.id !== 'magic_lances' && p.def.id !== 'sonic_wave');
+      if (p.def.id === 'sonic_wave') sonicFront(this.waves, p.x, p.y, p.vx < 0 ? -1 : 1, frame);
       if (p.def.id === 'magic_arrows') view.image.setScale(0.65);
       if (p.def.id !== 'magic_lances' && frame - view.trailedAt >= 2) {
         view.trailedAt = frame;

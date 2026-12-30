@@ -168,6 +168,19 @@ export const SET_ART: Record<SetId, SetArt> = {
     legs: { pants: PANTS, greaves: false },
     boots: { boots: BOOTS },
   },
+  // Short fitted jacket, heavy gloves and light shoes: nothing that hides a kick.
+  knuckle: {
+    palette: PALETTES.knuckle, classic: 'sword', head: {},
+    chest: {
+      bulk: 0.96, sleeve: sleeve(1.85, 0.8),
+      skirt: { length: 9, flare: 3, dye: 'trim', hem: EVEN },
+      trim: [[[[0.18, 0.15], [0.6, 0.35], [0.96, 0.6]], [[0.18, 0.55], [0.6, 0.75], [0.96, 0.95]]]],
+      belt: 'trim', plate: null, pauldron: false,
+    },
+    gloves: { bracer: 'metal', glove: 0x2a2630 },
+    legs: { pants: { from: 0, to: 0.9, dye: 0x2a2c3a, material: 'cloth', pad: 0.3 }, greaves: false },
+    boots: { boots: { ...BOOTS, from: 1.6 } },
+  },
   marksman: {
     palette: PALETTES.marksman, classic: 'marksman', head: { covers: true },
     chest: {

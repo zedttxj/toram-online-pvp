@@ -1,3 +1,4 @@
+import { KNUCKLE_FX } from './knuckleFx';
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../../config';
 import type { FxSource, GameEvent } from '../../core/types';
@@ -50,6 +51,7 @@ export class ClassFx {
       this.kit.flare(e.x + e.facing * 46, e.y - 4, swing.theme.core, 1.8);
       this.kit.ring(e.x + e.facing * 46, e.y - 4, swing.theme.edge, 2.2, 20, 4);
     }
+    if ((e.src.skill ?? '') in KNUCKLE_FX) return;
     this.swings[this.style(e.src)](swing);
   }
 
@@ -189,6 +191,11 @@ export class ClassFx {
     const theme = this.theme(e.src);
     const big = e.heavy || e.src.smite;
     const { x, y, dir } = e;
+    // One small flash marks contact; the shape of each blow comes from knuckleFx.ts.
+    if ((e.src.skill ?? '') in KNUCKLE_FX) {
+      this.kit.burst('sparks', x, y, dir, theme.edge, big ? 7 : 3);
+      return;
+    }
     const n = (small: number, large: number) => (big ? large : small);
     switch (this.style(e.src)) {
       case 'cleave':

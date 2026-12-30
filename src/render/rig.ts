@@ -317,7 +317,18 @@ export function buildRig(
     placers.push((j, p) => img.setPosition(j[hand].x, j[hand].y).setRotation(p[angle]));
     return img;
   };
-  const offhand = dual ? sword('handB', 'bladeB') : null;
+  /** A gauntlet follows its own forearm instead of the weapon angle. */
+  const gauntlet = (hand: 'hand' | 'handB', elbow: 'elbow' | 'elbowB', tint: number) => {
+    const img = scene.add.image(0, 0, 'wpn-knuckle').setOrigin(0.5, 0.5);
+    paint(img, 'wpn-knuckle', tint);
+    tinted.push([img, tint, 'wpn-knuckle']);
+    order.push(img);
+    placers.push((j) => img.setPosition(j[hand].x, j[hand].y)
+      .setRotation(Math.atan2(j[hand].y - j[elbow].y, j[hand].x - j[elbow].x)));
+    return img;
+  };
+  const fists = cls === 'knuckle';
+  let offhand = dual ? sword('handB', 'bladeB') : null;
   /** One piece of a drawn pair; it lies along the forearm once in the hand. */
   const piece = (texture: string, tint: number) => {
     const img = scene.add.image(0, 0, texture);
@@ -333,7 +344,9 @@ export function buildRig(
     if (bracer) limb(bracer, dim, 'elbowB', 'handB');
     part('hand', shade(look.skin), 0.5, 0.5, (j) => [j.handB, 0]);
   }
-  const weapon = sword('hand', 'blade');
+  if (fists) offhand = gauntlet('handB', 'elbowB', shade(0xffffff));
+  // The near gauntlet is added after the near hand, below, so it covers it.
+  let weapon = fists ? null! : sword('hand', 'blade');
   const weaponHome = order.length - 1;
   // Grip and guard showing at the scabbard's mouth while sheathed.
   // The sliver of steel an iai draw shows between the scabbard's mouth and the guard.
@@ -365,6 +378,7 @@ export function buildRig(
     if (bracer) limb(bracer, 0xffffff, 'elbow', 'hand');
     part('hand', look.skin, 0.5, 0.5, (j) => [j.hand, 0]);
   }
+  if (fists) weapon = gauntlet('hand', 'elbow', 0xffffff);
   const nearPiece = carried ? piece(carried.texture, 0xffffff) : null;
 
   const parts = scene.add.container(0, 0, order as Phaser.GameObjects.Image[]);
@@ -381,7 +395,7 @@ export function buildRig(
     for (const place of placers) place(joints, pose);
     // Scenes scale the weapon evenly, so depth only narrows it along its own length.
     weapon.scaleX = weapon.scaleY * joints.bladeScale;
-    if (offhand) sheathe(pose.stow > 0.5, joints.neck);
+    if (offhand && dual) sheathe(pose.stow > 0.5, joints.neck);
     // A Mage's staff can leave the hand and hang in the air.
     if (cls === 'mage' && pose.float > 0) {
       const at = { x: joints.neck.x + 34, y: joints.neck.y - 26 + Math.sin(frame / 9) * 4 };
