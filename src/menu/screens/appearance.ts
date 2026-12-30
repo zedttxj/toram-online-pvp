@@ -152,10 +152,10 @@ export function appearance(m: Menu): View {
   });
 
   return {
-    title: 'APPEARANCE',
+    title: 'Appearance',
     layout: 'look',
     body: [
-      h('div', { class: 'l' }, actor({ cls, sub, look, anim: 'demo', react: m.ui.react }),
+      h('div', { class: 'l' }, actor({ cls, sub, look, anim: 'demo', react: m.ui.react, hero: true }),
         h('div', { class: 'bar' }, react('flinch'), react('stun'), react('tumble'))),
       h('div', { class: 'm' },
         h('div', { class: 'presets' }, TABS.map((tab) => button(tab, {

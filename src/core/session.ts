@@ -9,6 +9,7 @@ const LOOK_KEY = 'arena-fighter-look';
 const KEYS_KEY = 'arena-fighter-keys';
 const BARS_KEY = 'arena-fighter-hotbars';
 const AUTO_KEY = 'arena-fighter-auto';
+const CALM_KEY = 'arena-fighter-calm';
 
 /** Off unless the player has turned it on. */
 function loadAutoAttack(): boolean {
@@ -132,5 +133,28 @@ export function saveAutoAttack(on: boolean): void {
     localStorage.setItem(AUTO_KEY, on ? 'on' : 'off');
   } catch {
     /* storage unavailable: the choice lasts for this tab only */
+  }
+}
+
+/** Calm motion: no walking, camera drift or panel animation. Follows the system setting until chosen. */
+export function motionCalm(): boolean {
+  if (calm === undefined) {
+    try {
+      const saved = localStorage.getItem(CALM_KEY);
+      calm = saved === null ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : saved === '1';
+    } catch {
+      calm = false;
+    }
+  }
+  return calm;
+}
+let calm: boolean | undefined;
+
+export function saveMotionCalm(value: boolean): void {
+  calm = value;
+  try {
+    localStorage.setItem(CALM_KEY, value ? '1' : '0');
+  } catch {
+    // Storage can be blocked; the choice then lasts until reload.
   }
 }

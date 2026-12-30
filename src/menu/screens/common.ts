@@ -1,21 +1,18 @@
 import { canEquip } from '../../core/loadout';
-import { lookFor } from '../../core/session';
 import type { ClassId, Loadout, SubId } from '../../core/types';
 import { CLASSES, CLASS_IDS } from '../../data/classes';
 import { SUB_IDS, SUBS } from '../../data/subweapons';
-import { actor, button, h } from '../dom';
+import { button, h, panel } from '../dom';
 
 export const hex = (color: number): string => '#' + color.toString(16).padStart(6, '0');
 
-/** Class tiles. They are see-through, so the canvas can draw each class behind them. */
+/** One rune per class. The character on stage shows what it looks like. */
 export function classGrid(title: string, who: number, current: Loadout, pick: (cls: ClassId) => void): HTMLElement {
-  return h('section', { class: 'open' }, h('h2', {}, title), h('div', { class: 'classes' }, CLASS_IDS.map((id) =>
-    h('button', {
-      type: 'button', class: `tile${id === current.cls ? ' sel' : ''}`, 'data-k': `class-${who}-${id}`,
-      'aria-pressed': String(id === current.cls), click: () => pick(id),
-    },
-    actor({ cls: id, sub: id === current.cls ? current.sub : 'none', look: lookFor(who, id), anim: 'still' }),
-    h('span', {}, CLASSES[id].name)))));
+  return panel(title, h('div', { class: 'classes' }, CLASS_IDS.map((id, i) => {
+    const el = button(CLASSES[id].name, { key: `class-${who}-${id}`, cls: 'rune', selected: id === current.cls, onClick: () => pick(id) });
+    el.style.setProperty('--i', String(i));
+    return el;
+  })));
 }
 
 /** One button per sub-weapon. Unavailable ones say why. */

@@ -1,10 +1,9 @@
-import { WIDTH } from '../config';
 import { Match } from '../core/Match';
 import { session } from '../core/session';
 import type { DummyConfig, GameEvent } from '../core/types';
 import type { Controller } from '../input/Controller';
 import { IdleController } from '../input/IdleController';
-import { button, FONT } from '../ui/widgets';
+import { FONT } from '../ui/widgets';
 import { BattleScene } from './BattleScene';
 
 /** Later training options (finite health, blocking and so on) start here. */
@@ -24,10 +23,6 @@ export class PracticeScene extends BattleScene {
   create(): void {
     super.create();
     this.numbers = 0;
-    // The "AI opponent" picked on the Battle screen is what the dummy looks like.
-    const ui = this.add.container(0, 0).setDepth(62);
-    button(this, ui, WIDTH / 2, 94, 116, 34, 'Reset (Bksp)', () => this.reset(), { fontSize: 13 });
-    button(this, ui, WIDTH / 2, 134, 116, 34, 'Exit (Esc)', () => this.leave(), { fontSize: 13 });
     const kb = this.input.keyboard!;
     kb.on('keydown-BACKSPACE', (e: KeyboardEvent) => {
       e.preventDefault();
@@ -36,7 +31,12 @@ export class PracticeScene extends BattleScene {
     kb.on('keydown-ESC', () => this.leave());
   }
 
+  protected hudExtras() {
+    return { reset: () => this.reset(), exit: () => this.leave() };
+  }
+
   protected createMatch(): Match {
+    // The "AI opponent" picked on the Battle screen is what the dummy looks like.
     const match = new Match(session.player, session.opponent, Date.now(), { competitive: false, dummy: DUMMY });
     match.fighters[0].x = PLAYER_X;
     match.fighters[1].x = DUMMY_X;
@@ -71,6 +71,6 @@ export class PracticeScene extends BattleScene {
   }
 
   private leave(): void {
-    this.scene.start('Menu');
+    this.scene.start('Menu', { screen: 'hub' });
   }
 }

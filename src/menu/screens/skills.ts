@@ -13,7 +13,8 @@ import { TAGS, TAG_IDS } from '../../data/tags';
 import type { Menu, View } from '../context';
 import { button, h, panel, row } from '../dom';
 import { skillIcon } from '../icons';
-import { hex } from './common';
+import { pick } from '../picker';
+import { playerStage } from './main';
 
 /** Knife Combat is a hotbar entry without a skill definition of its own. */
 const skillName = (id: string): string => SKILLS[id]?.name ?? 'Knife Combat';
@@ -24,21 +25,19 @@ function list(m: Menu): [Node, Node] {
   const pool = skillPool(loadout.cls, loadout.sub);
   const id = m.ui.skill && pool.includes(m.ui.skill) ? m.ui.skill : pool[0];
   const s = SKILLS[id];
-  const grid = panel(`${cls.name} + ${SUBS[loadout.sub].name}`, h('div', { class: 'grid' }, pool.map((skill) =>
-    button(SKILLS[skill].name, {
-      key: `skill-${skill}`, cls: 'card', icon: skillIcon(skill), selected: skill === id,
-      sub: SKILLS[skill].spendsAll ? 'All MP' : `${SKILLS[skill].mp} MP`,
+  const grid = panel(`${cls.name} + ${SUBS[loadout.sub].name}`, h('div', { class: 'gems' }, pool.map((skill, i) => {
+    const el = button(SKILLS[skill].name, {
+      key: `skill-${skill}`, cls: 'gem', icon: skillIcon(skill), selected: skill === id,
+      label: `${SKILLS[skill].name}, ${SKILLS[skill].spendsAll ? 'all' : SKILLS[skill].mp} MP`,
       onClick: () => {
         m.ui.skill = skill;
-        m.redraw();
+        // The character shows the move.
+        m.perform(skill);
       },
-    }))),
-    h('h2', { class: 'later' }, 'Synergies and guard rules'),
-    h('p', {}, `Dual Sword: Sword class + Sub Sword only.${loadout.sub === 'dualsword' ? ' (ACTIVE)' : ''}`),
-    h('p', {}, `Poison Death Reception: Sword + Arrows replaces Arcane Cross on I.${hasPoisonSynergy(loadout.cls, loadout.sub) ? ' (ACTIVE)' : ''}`),
-    h('p', {}, 'Zantei Settetsu: Katana only, nullifies one hit in its first 0.5s and counters with Armor Break.'),
-    h('p', {}, `Block: ${cls.guard ? `hold B, ${Math.round(cls.guard.reduction * 100)}% less damage, spends the Guard gauge.` : 'this class cannot.'} Auto-Guard: ${
-      cls.autoGuard ? `${Math.round(cls.autoGuard.chance * 100)}% chance, -${Math.round(cls.autoGuard.reduction * 100)}%` : 'none'}.`));
+    });
+    el.style.setProperty('--i', String(i));
+    return el;
+  })));
   const detail = panel(s.name,
     h('div', { class: 'chip' }, skillIcon(id), h('span', { class: 'tag' }, s.spendsAll ? `All MP (min ${s.mp})` : `${s.mp} MP`),
       h('span', { class: 'tag' }, canOpenCombo(id) ? 'OPENER OK' : 'NOT A COMBO OPENER')),
@@ -48,18 +47,18 @@ function list(m: Menu): [Node, Node] {
       row('Range', s.range), row('Frames', `${s.startup} / ${s.active} / ${s.recovery}`),
       s.invulnerableUntil ? row('Invincible', `f${(s.invulnerableFrom ?? 0) + 1}-${s.invulnerableUntil}`) : null,
       s.deflect ? row('Deflect', `f${s.deflect.from + 1}-${s.deflect.to}`) : null,
-      s.teleportAt !== undefined ? row('Teleport', `f${s.teleportAt}`) : null));
+      s.teleportAt !== undefined ? row('Teleport', `f${s.teleportAt}`) : null),
+    button('Show the move', { key: 'show', onClick: () => m.perform(id) }),
+    h('h2', { class: 'later' }, 'Synergies and guard rules'),
+    h('p', { class: 'note' }, `Dual Sword: Sword class + Sub Sword only.${loadout.sub === 'dualsword' ? ' (ACTIVE)' : ''}`),
+    h('p', { class: 'note' }, `Poison Death Reception: Sword + Arrows replaces Arcane Cross on I.${hasPoisonSynergy(loadout.cls, loadout.sub) ? ' (ACTIVE)' : ''}`),
+    h('p', { class: 'note' }, 'Zantei Settetsu: Katana only, nullifies one hit in its first 0.5s and counters with Armor Break.'),
+    h('p', { class: 'note' }, `Block: ${cls.guard ? `hold B, ${Math.round(cls.guard.reduction * 100)}% less damage, spends the Guard gauge.` : 'this class cannot.'} Auto-Guard: ${
+      cls.autoGuard ? `${Math.round(cls.autoGuard.chance * 100)}% chance, -${Math.round(cls.autoGuard.reduction * 100)}%` : 'none'}.`));
   return [grid, detail];
 }
 
-function select<T extends string>(
-  key: string, label: string, value: T, options: { value: T; text: string; disabled?: boolean }[], pick: (v: T) => void, disabled = false,
-): HTMLElement {
-  return h('select', { 'data-k': key, 'aria-label': label, disabled, change: (e) => pick((e.target as HTMLSelectElement).value as T) },
-    options.map((o) => h('option', { value: o.value, selected: o.value === value, disabled: o.disabled }, o.text)));
-}
-
-function combos(m: Menu): [Node, Node] {
+function manager(m: Menu): [Node, Node] {
   const loadout = session.player;
   const pool = skillPool(loadout.cls, loadout.sub);
   const openers = pool.filter(canOpenCombo);
@@ -100,21 +99,32 @@ function combos(m: Menu): [Node, Node] {
     else if (!pool.includes(combo.slots[0].skill)) editor.push(h('p', { class: 'warn' }, 'Opener unavailable to this kit.'));
     // Each skill once per combo, so only unused ones are offered.
     const unused = pool.filter((id) => !combo.slots.some((s) => s.skill === id));
-    editor.push(h('ol', { class: 'slots' }, combo.slots.map((slot, i) => {
+    editor.push(h('ol', { class: 'links' }, combo.slots.map((slot, i) => {
       const replace = (patch: Partial<ComboSlot>) => edit(combo.slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
       const choices = (i === 0 ? openers : pool).filter((id) => id === slot.skill || unused.includes(id));
       // A saved skill the kit can't use stays listed, marked, until it is changed.
       const skills = [...(choices.includes(slot.skill) ? [] : [slot.skill]), ...choices];
       // With no point left for a new tag, an untagged entry can't gain one.
       const full = slot.tag === 'none' && used >= MAX_CP;
-      return h('li', {}, h('span', { class: 'n' }, i + 1), skillIcon(slot.skill),
-        select(`slot-skill-${i}`, `Skill ${i + 1}`, slot.skill,
-          skills.map((id) => ({ value: id, text: SKILLS[id].name + (pool.includes(id) ? '' : ' (n/a)') })),
-          (skill) => replace({ skill })),
-        i === 0 ? h('span', { class: 'tag' }, 'opener') : select<TagId>(`slot-tag-${i}`, `Tag ${i + 1}`, slot.tag,
-          TAG_IDS.map((t) => ({ value: t, text: t === 'none' ? 'no tag' : TAGS[t].label })), (tag) => replace({ tag }), full),
-        i > 0 ? button('✕', { key: `slot-remove-${i}`, label: `Remove skill ${i + 1}`, onClick: () => edit(combo.slots.filter((_, j) => j !== i)) }) : null);
+      const node = button(SKILLS[slot.skill].name + (pool.includes(slot.skill) ? '' : ' (n/a)'), {
+        key: `slot-skill-${i}`, cls: 'node', icon: skillIcon(slot.skill), label: `Skill ${i + 1}: ${SKILLS[slot.skill].name}, change`,
+        onClick: () => pick(node, `Skill ${i + 1}`, skills.map((id) => ({
+          text: SKILLS[id].name, icon: skillIcon(id), selected: id === slot.skill, run: () => replace({ skill: id }),
+        }))),
+      });
+      const tag: HTMLElement = i === 0 ? h('small', { class: 'opener' }, 'Opener') : button(slot.tag === 'none' ? 'Add tag' : TAGS[slot.tag].label, {
+        key: `slot-tag-${i}`, cls: 'chip-tag', label: `Tag ${i + 1}`,
+        onClick: () => pick(tag, `Tag ${i + 1}`, TAG_IDS.map((t: TagId) => ({
+          text: t === 'none' ? 'No tag' : TAGS[t].label, selected: t === slot.tag, disabled: full && t !== 'none', run: () => replace({ tag: t }),
+        }))),
+      });
+      if (i > 0 && slot.tag !== 'none') tag.style.setProperty('--tag', TAGS[slot.tag].color);
+      const item = h('li', {}, node, tag,
+        i > 0 ? button('✕', { key: `slot-remove-${i}`, cls: 'unlink', label: `Remove skill ${i + 1}`, onClick: () => edit(combo.slots.filter((_, j) => j !== i)) }) : null);
+      item.style.setProperty('--i', String(i));
+      return item;
     })));
+    editor.push(button('Play combo', { key: 'combo-play', onClick: () => m.perform(...combo.slots.map((s) => s.skill)) }));
     if (used < MAX_CP) {
       editor.push(button(unused.length ? '+ Add skill (1 CP)' : 'Every skill is used', {
         key: 'slot-add', disabled: !unused.length, onClick: () => edit([...combo.slots, { skill: unused[0], tag: 'none' }]),
@@ -125,6 +135,18 @@ function combos(m: Menu): [Node, Node] {
     h('p', { class: 'note' }, 'Each skill once per combo. Using an opener runs its ON combo; one per opener.'),
     TAG_IDS.slice(1).map((id) => h('p', {}, h('b', { style: `color:${TAGS[id].color}` }, TAGS[id].label), ` ${TAGS[id].desc}`)));
   return [panel('Combos', editor), legend];
+}
+
+export function combos(m: Menu): View {
+  const [editor, legend] = manager(m);
+  return {
+    title: 'Combo manager',
+    layout: 'combos',
+    body: [
+      h('div', { class: 'm' }, playerStage(m)),
+      h('div', { class: 'r', 'data-scroll': 'r' }, editor, legend),
+    ],
+  };
 }
 
 function bars(m: Menu): [Node, Node] {
@@ -161,24 +183,21 @@ function bars(m: Menu): [Node, Node] {
 }
 
 export function skills(m: Menu): View {
-  const tab = (id: 'list' | 'combos' | 'hotbar', name: string, sub: string) => button(name, {
-    key: `tab-${id}`, sub, selected: m.ui.skillsTab === id,
+  const tab = (id: 'list' | 'hotbar', name: string) => button(name, {
+    key: `tab-${id}`, selected: m.ui.skillsTab === id,
     onClick: () => {
       m.ui.skillsTab = id;
       m.redraw();
     },
   });
-  const [main, side] = m.ui.skillsTab === 'list' ? list(m) : m.ui.skillsTab === 'combos' ? combos(m) : bars(m);
-  const cls = CLASSES[session.player.cls];
+  const [main, side] = m.ui.skillsTab === 'list' ? list(m) : bars(m);
   return {
-    title: 'SKILLS',
+    title: 'Skills',
     layout: `three skills tab-${m.ui.skillsTab}`,
     body: [
-      h('div', { class: 'l tabs-side', style: `--accent:${hex(cls.color)}` },
-        tab('list', 'Skill list', cls.name),
-        tab('combos', 'Combos', `${session.player.combos.length} of ${MAX_COMBOS}`),
-        tab('hotbar', 'Hotbar', `${HOTBAR_SIZE} slots`)),
-      h('div', { class: 'm', 'data-scroll': `m-${m.ui.skillsTab}` }, main),
+      h('div', { class: 'l', 'data-scroll': `l-${m.ui.skillsTab}` },
+        h('div', { class: 'bar' }, tab('list', 'Skill list'), tab('hotbar', `Hotbar (${HOTBAR_SIZE})`)), main),
+      h('div', { class: 'm' }, playerStage(m)),
       h('div', { class: 'r', 'data-scroll': `r-${m.ui.skillsTab}` }, side),
     ],
   };

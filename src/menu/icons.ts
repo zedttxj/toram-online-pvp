@@ -13,6 +13,7 @@ function svg(viewBox: string, markup: string, cls: string): SVGSVGElement {
 }
 
 const NAV = {
+  home: 'M4 11l8-7 8 7M6 10v10h12V10M10 20v-5h4v5', combos: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
   character: 'M12 4a4 4 0 1 0 .1 0M4 21c1-6 15-6 16 0', equipment: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z',
   skills: 'M12 3l2.6 6 6.4.6-5 4.2 1.6 6.2-5.6-3.4-5.6 3.4L8 13.8 3 9.6l6.4-.6z', appearance: 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',
   settings: 'M4 7h16M4 17h16M9 4v6M15 14v6', practice: 'M12 3a9 9 0 1 0 .1 0M12 8a4 4 0 1 0 .1 0', back: 'M15 5l-7 7 7 7',

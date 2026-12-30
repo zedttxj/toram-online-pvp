@@ -21,6 +21,7 @@ import { SKILLS } from "../data/skills";
 import { AUTO_SWING_FRAMES, SUBS } from "../data/subweapons";
 import { TAGS } from "../data/tags";
 import { comboStep, MP_UNIT, newRun } from "./combo";
+import { skillCost, skillRefusal, skillToUse } from "./skillCost";
 import {
   type ActiveSkill,
   type ChainStep,
@@ -499,38 +500,19 @@ export class Match {
     chain: ChainStep | null = null,
   ): boolean {
     const foe = this.fighters[1 - f.id];
-    // Magic Cannon fires only once something is stored; before that it starts storing.
-    const def =
-      SKILLS[
-        slot.skill === "magic_cannon" && f.charge === null
-          ? "cannon_charge"
-          : f.charging?.id === slot.skill
-            ? SKILLS[slot.skill].charged!.release
-            : slot.skill
-      ];
+    const def = skillToUse(f, slot.skill);
     const tag = TAGS[index === 0 ? "none" : slot.tag];
     // Mind's Eye gives up the combo rather than waste a skill on an immune foe.
     if (tag.id === "mindseye" && this.resists(foe, def)) {
       this.tag(f, "RESISTED", "#c9a2ff");
       return false;
     }
-    if (f.cooldowns[def.id] > 0) {
-      this.tag(f, "RECHARGING", "#8899aa");
+    const reason = skillRefusal(f, def);
+    if (reason) {
+      this.tag(f, reason, "#8899aa");
       return false;
     }
-    const cancelling = !!def.nightmare && f.nightmare.frames > 0;
-    if (def.nightmare && !cancelling) {
-      const reason = f.nightmare.cooldown > 0 ? 'RECHARGING' : f.hp <= f.def.hp * SOULS.nightmare.floor ? 'HP TOO LOW' : '';
-      if (reason) {
-        this.tag(f, reason, '#8899aa');
-        return false;
-      }
-    }
-    const recast = def.id === "tenryu" && f.ransei.frames > 0;
-    const full =
-      cancelling || (def.freeRepeat && f.freeRepeat === def.id) ? 0 : recast ? 10 : def.mp;
-    const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
-    const base = discounted ? Math.round(full / 2) : full;
+    const { cost: base, discounted } = skillCost(f, def);
     // Skills a combo adds by itself (counters, follow-ups) start at place 0 and carry no tag.
     const step = chain
       ? comboStep(chain.run, tag.id, index, chain.combo.length, base)

@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { WIDTH } from '../config';
 import type { GameEvent } from '../core/types';
 import type { ClassFx } from './fx/ClassFx';
 
@@ -21,7 +22,7 @@ export class Effects {
     const s = this.scene;
     switch (e.type) {
       case 'tag': {
-        const x = Phaser.Math.Clamp(e.x, 100, s.scale.width - 100);
+        const x = Phaser.Math.Clamp(e.x, 100, WIDTH - 100);
         const y = Math.max(238, e.y - 22);
         const label = s.add.text(x, y, e.text, {
           fontFamily: 'Georgia, serif', fontSize: '22px', fontStyle: 'bold', color: e.color,
