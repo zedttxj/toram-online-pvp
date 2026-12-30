@@ -13,6 +13,7 @@ export const PALETTES: Record<ClassId, Palette> = {
   halberd: { cloth: 0x2f8f63, trim: 0xd9c46a },
   mage: { cloth: 0x7444c4, trim: 0x8ff0ff },
   bowgun: { cloth: 0x2f5d63, trim: 0xc8a056 },
+  knuckle: { cloth: 0x2b3a6b, trim: 0x46d6c8 },
   marksman: { cloth: 0x8a8a32, trim: 0x5a3b22 },
 };
 

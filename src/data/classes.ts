@@ -38,6 +38,13 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     autoGuard: null, guard: null, evasionCharges: 2, autoDamage: 20, autoRange: 220, skillU: 'bg_piercing', skillI: 'hunt_arrow',
     extraSkills: ['cross_fire', 'twin_storm', 'vanquisher', 'parabola_cannon', 'quick_loader', 'kairiki_ranshin'],
   },
+  // Provisional numbers (#96 is about movement and effects; not balanced).
+  knuckle: {
+    id: 'knuckle', name: 'Knuckles', blurb: 'Close-range martial artist. Slide in, chain strikes.', color: 0xff9a3c,
+    hp: 2850, hpSegments: 6, mp: 110, speed: 5.0, motionSpeedMultiplier: 1, dodgeExempt: false,
+    autoGuard: null, guard: null, evasionCharges: 3, autoDamage: 24, autoRange: 95, skillU: 'slide', skillI: 'goliath_punch',
+    extraSkills: ['rush', 'triple_kick', 'shell_break', 'sonic_wave', 'floating_kick', 'geyser_kick', 'energy_control'],
+  },
   marksman: {
     id: 'marksman', name: 'Marksman', blurb: 'Piercing shots and spacing.', color: 0xd9d25a,
     hp: 2700, hpSegments: 5, mp: 110, speed: 4.9, motionSpeedMultiplier: 1, dodgeExempt: false,
