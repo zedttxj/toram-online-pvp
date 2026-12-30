@@ -15,9 +15,8 @@ import {
   MP_REGEN,
 } from "../data/ampr";
 import { DEFENSE } from "../data/defense";
-import { feelFor } from "../data/feel";
+import { HITSTOP } from "../data/hitstop";
 import { IMMUNITY, STUN_FROM } from "../data/interrupts";
-import { skillFx } from "../data/fx";
 import { SKILLS } from "../data/skills";
 import { AUTO_SWING_FRAMES, SUBS } from "../data/subweapons";
 import { TAGS } from "../data/tags";
@@ -48,12 +47,14 @@ import type {
   ProjectileDef,
   SkillDef,
 } from "./types";
+import { SOULS } from '../data/souls';
 
 const DODGE_FRAMES = 22;
 /** Swift can't speed up dashes, blinks, parries or a charge. */
 const canSwift = (d: SkillDef): boolean =>
   !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge;
 const REACH_Y = 90;
+const usesSouls = (f: Fighter): boolean => f.def.id === 'twohand' || f.def.id === 'halberd';
 export const MAX_STACKS = 5;
 export const DIVINE_STACKS = 4;
 const RANSEI_FRAMES = 600;
@@ -90,6 +91,8 @@ export interface Echo {
   damage: number;
   range: number;
   lifesteal: number;
+  /** Set when a skill's trap made this echo. */
+  skill?: string;
 }
 
 interface Attack {
@@ -118,7 +121,6 @@ export class Match {
   projectiles: Projectile[] = [];
   echoes: Echo[] = [];
   events: GameEvent[] = [];
-  hitstop = 0;
   timeLeft = ROUND_FRAMES;
   winner: 0 | 1 | "draw" | null = null;
   private seed: number;
@@ -142,12 +144,7 @@ export class Match {
   /** Advance one fixed 60 Hz frame. */
   step(inputs: [InputFrame, InputFrame]): void {
     if (this.winner !== null) return;
-    // Presses are buffered even during hitstop so they aren't eaten.
     this.fighters.forEach((f, i) => this.bufferInput(f, inputs[i].pressed));
-    if (this.hitstop > 0) {
-      this.hitstop--;
-      return;
-    }
     // Alternate who acts first so neither side wins every trade.
     const first = this.timeLeft % 2;
     for (const i of [first, 1 - first])
@@ -194,6 +191,12 @@ export class Match {
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
     if (f.stun === 0) this.consumeBuffer(f, foe, input);
+    if (f.charging) f.charging.frames++;
+    // A long stun breaks Twin Storm and vents half the heat.
+    if (f.twin && f.stun > 30) {
+      f.twin = false;
+      f.heat = Math.floor(f.heat / 2);
+    }
     if (f.autoWait > 0) {
       // Being hit, or doing anything else, abandons the wind-up.
       if (f.stun > 0 || f.action || f.dodge > 0 || f.blocking)
@@ -307,6 +310,7 @@ export class Match {
       f.buffs.speed = 1;
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
     if (f.moonFrames > 0) f.moonFrames--;
+    this.tickNightmare(f);
     if (f.boost && --f.boost.frames <= 0) f.boost = null;
     if (f.ward && --f.ward.frames <= 0) {
       this.restoreMp(f, f.ward.charges * f.ward.def.mpPerUnused);
@@ -498,7 +502,9 @@ export class Match {
       SKILLS[
         slot.skill === "magic_cannon" && f.charge === null
           ? "cannon_charge"
-          : slot.skill
+          : f.charging?.id === slot.skill
+            ? SKILLS[slot.skill].charged!.release
+            : slot.skill
       ];
     const tag = TAGS[index === 0 ? "none" : slot.tag];
     // Mind's Eye gives up the combo rather than waste a skill on an immune foe.
@@ -506,9 +512,17 @@ export class Match {
       this.tag(f, "RESISTED", "#c9a2ff");
       return false;
     }
+    const cancelling = !!def.nightmare && f.nightmare.frames > 0;
+    if (def.nightmare && !cancelling) {
+      const reason = f.nightmare.cooldown > 0 ? 'RECHARGING' : f.hp <= f.def.hp * SOULS.nightmare.floor ? 'HP TOO LOW' : '';
+      if (reason) {
+        this.tag(f, reason, '#8899aa');
+        return false;
+      }
+    }
     const recast = def.id === "tenryu" && f.ransei.frames > 0;
     const full =
-      def.freeRepeat && f.freeRepeat === def.id ? 0 : recast ? 10 : def.mp;
+      cancelling || (def.freeRepeat && f.freeRepeat === def.id) ? 0 : recast ? 10 : def.mp;
     const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
     const base = discounted ? Math.round(full / 2) : full;
     // Skills a combo adds by itself (counters, follow-ups) start at place 0 and carry no tag.
@@ -529,7 +543,7 @@ export class Match {
     // Arcane Strike takes everything, unless a tag makes it free.
     const spent = def.spendsAll && cost > 0 ? f.mp : Math.min(cost, f.mp);
     f.mp -= spent;
-    f.hp -= hpCost;
+    this.payHp(f, hpCost);
     const place = index + 1;
     const run = step?.run;
     const mods: Mods = {
@@ -553,10 +567,7 @@ export class Match {
     if (tag.id === "bloodsucker") {
       mods.lifesteal = (place - 1) / 100;
       if (f.spirit > 0) {
-        f.hp = Math.max(
-          1,
-          f.hp - Math.round((f.def.hp * Math.max(0, 10 - place)) / 100),
-        );
+        this.payHp(f, Math.round((f.def.hp * Math.max(0, 10 - place)) / 100));
         mods.damage *= 1 + (10 + place) / 100;
       }
       f.spirit = 600;
@@ -615,13 +626,11 @@ export class Match {
       chain,
       wind,
       moon,
+      evade: !!def.soulHunter && f.souls >= def.soulHunter.evadeAt,
     };
     if (tag.id !== "none") this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll)
       this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, "#7de0ff");
-    const feel = feelFor(f.def.id);
-    if (mods.smite || skillFx(def.id).heavy)
-      this.hitstop = Math.max(this.hitstop, feel.windup);
     if (tag.id === "smite") {
       this.events.push({ type: "flash" }, { type: "shake", power: 0.006 });
     }
@@ -629,7 +638,7 @@ export class Match {
   }
 
   /** Works out this use's hits, and spends or builds the Katana's stacks and buff. */
-  private plan(f: Fighter, def: SkillDef): { at: number; damage: number }[] {
+  private plan(f: Fighter, def: SkillDef): { at: number; damage: number; finisher?: boolean }[] {
     let damage = def.damage;
     if (def.id === "magic_cannon") {
       // Charge adds both power and hits.
@@ -670,7 +679,7 @@ export class Match {
       f.empower.frames = 0;
       this.tag(f, "EMPOWERED", "#ffe38a");
     }
-    const plan = Array.from({ length: def.hits }, (_, i) => ({
+    const plan: { at: number; damage: number; finisher?: boolean }[] = Array.from({ length: def.hits }, (_, i) => ({
       at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits),
       damage:
         def.id === KNIFE_FLURRY
@@ -682,6 +691,7 @@ export class Match {
       plan.push({
         at: extra.at,
         damage: extra.damage + extra.perStack * f.ransei.stacks,
+        finisher: true,
       });
       f.ransei = { frames: RANSEI_FRAMES + 180 * f.ransei.stacks, stacks: 0 };
       this.tag(f, "ZAN'I", "#ffd0e0");
@@ -737,6 +747,8 @@ export class Match {
       // Turn round only once the slide has stopped.
       if (a.frame === dash.to) f.facing = foe.x >= f.x ? 1 : -1;
     }
+    if (d.nightmare && a.frame === d.startup) this.toggleNightmare(f, d);
+    if (d.soulHunter && a.frame === d.startup) this.releaseSouls(f, a);
     if (d.lunge?.at === a.frame) f.vx = f.facing * d.lunge.speed;
     if (d.buff && a.frame === d.startup) {
       const { frames, damageMultiplier, regenPerSecond, drainPerSecond } =
@@ -746,7 +758,7 @@ export class Match {
           frames,
           damage: damageMultiplier,
           drain: drainPerSecond ?? 0,
-        };
+    };
       if (regenPerSecond) f.regen = { frames, perSecond: regenPerSecond };
       if (d.buff.speedMultiplier) {
         f.buffs.speed = d.buff.speedMultiplier;
@@ -775,13 +787,16 @@ export class Match {
       });
       this.tag(f, d.name.toUpperCase(), "#ffd98a");
     }
-    if (a.frame === d.startup) this.castEffects(f, d);
+    if (a.frame === d.startup) {
+      this.castEffects(f, d);
+      this.bowgunCast(f, d);
+    }
     const t = a.frame - d.startup;
     // A storm deals its damage through updateStorms, not through the cast.
     if (d.damage > 0 && !d.storm && t >= 0 && t < d.active) {
       if (d.projectile) {
         if (
-          a.shotsFired < d.projectile.count &&
+          a.shotsFired < d.projectile.count + (d.releases?.addsShots ? f.released : 0) &&
           t >= a.shotsFired * d.projectile.spacing
         ) {
           a.shotsFired++;
@@ -793,21 +808,34 @@ export class Match {
             src: this.source(f, d.id, a.mods.smite),
           });
           this.spawnMoon(f, a);
+          // Vanquisher spends the damage buff for a heavier, sure shot.
+          const spent = d.consumesAura && f.aura.frames > 0 ? d.consumesAura : 0;
+          if (spent) f.aura = { frames: 0, damage: 1, drain: 0 };
+          let heated = 0;
+          if (d.consumesHeat && f.heat >= 5) {
+            f.heat -= 5;
+            f.mp = Math.min(f.def.mp, f.mp + 20);
+            heated = d.consumesHeat;
+          }
           this.projectiles.push({
             x: f.x + f.facing * 40,
             y: f.y - 60,
-            vx: f.facing * d.projectile.speed,
+            vx: f.facing * (d.projectile.trap
+              ? Math.max(6, Math.min(450, Math.max(120, Math.abs(this.fighters[1 - f.id].x - f.x))) / d.projectile.trap.frames)
+              : d.projectile.speed),
             owner: f.id,
             def: d,
             proj: d.projectile,
-            travel: d.wind
-              ? d.wind.travel + a.wind * d.wind.travelPerStack
-              : d.projectile.travel,
-            damage:
-              (d.damage + a.wind * (d.wind?.damagePerStack ?? 0)) *
-              a.mods.damage,
+            travel: d.projectile.trap
+              ? Math.min(450, Math.max(120, Math.abs(this.fighters[1 - f.id].x - f.x))) - 40
+              : d.wind
+                ? d.wind.travel + a.wind * d.wind.travelPerStack
+                : d.projectile.travel,
+            damage: spent + heated +
+              (d.damage + (d.releases?.perLevel ?? 0) * f.released + a.wind * (d.wind?.damagePerStack ?? 0)) *
+              a.mods.damage * (1 + 0.03 * f.heat),
             lifesteal: a.mods.lifesteal,
-            sureHit: a.mods.sureHit,
+            sureHit: a.mods.sureHit || spent > 0,
             hit: false,
             smite: a.mods.smite,
           });
@@ -818,6 +846,7 @@ export class Match {
         const damage =
           (a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0)) *
           (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
+        const finisher = !!a.plan[a.hitsDone].finisher;
         a.hitsDone++;
         // The charge is kept if the cast is broken before the beam leaves.
         if (d.id === "magic_cannon") f.charge = null;
@@ -837,6 +866,8 @@ export class Match {
         const near = Math.abs(foe.y - f.y) < REACH_Y;
         const reached = d.area
           ? near && Math.abs(foe.x - a.areaX) <= d.area.radius
+          : d.soulHunter
+            ? near && Math.abs(foe.x - a.origin!.x) <= (a.hitsDone === 1 ? d.soulHunter.innerRange : d.range)
           : d.around
             ? near && Math.abs(foe.x - f.x) <= d.range
             : this.inReach(f, foe, flurry ? f.def.autoRange : d.range);
@@ -867,6 +898,16 @@ export class Match {
             },
             d.area ? a.areaX : undefined,
           );
+          const pause =
+            d.id === "divine_slash"
+              ? HITSTOP.divineSlash
+              : d.id === "zantei_counter"
+                ? HITSTOP.zanteiCounter
+                : finisher
+                  ? HITSTOP.kasumisetsuFinisher
+                  : 0;
+          if (pause && outcome === "hit")
+            this.events.push({ type: "hitstop", frames: pause, who: [f.id, foe.id] });
           if (flurry && outcome === "hit") {
             // The Focus bonus is per auto attack, so it pays on the first strike only.
             this.recoverMp(
@@ -874,6 +915,9 @@ export class Match {
               KNIFE.amprPerHit + (a.connected ? 0 : f.buffs.mpOnHit),
             );
           }
+          // Souls give MP back once, and only if the ring lands.
+          if (d.soulHunter && outcome === "hit" && !a.connected)
+            this.recoverMp(f, (a.souls ?? 0) * SOULS.mpPerSoul);
           if (outcome === "hit") a.connected = true;
           if (outcome === "hit" && d.empowers)
             f.empower = { frames: 480, bonus: d.empowers };
@@ -1105,13 +1149,42 @@ export class Match {
     );
   }
 
+  /** Charges, Twin Storm and Quick Loader take effect on the cast's startup frame. */
+  private bowgunCast(f: Fighter, d: SkillDef): void {
+    if (d.charged) f.charging = { id: d.id, frames: 0 };
+    if (d.releases) {
+      const levels = SKILLS[d.releases.of].charged!.levels;
+      f.released = f.charging ? levels.filter((at) => f.charging!.frames >= at).length : 0;
+      f.charging = null;
+    }
+    if (d.overheat) {
+      f.twin = !f.twin;
+      if (!f.twin) f.heat = 0;
+    }
+    if (d.loads) {
+      if (f.charging?.id !== d.loads) f.charging = { id: d.loads, frames: 0 };
+      const next = SKILLS[d.loads].charged!.levels.find((at) => at > f.charging!.frames);
+      if (next !== undefined) f.charging.frames = next;
+    }
+  }
+
+  private placeTrap(p: Projectile): void {
+    const trap = p.proj.trap;
+    if (!trap) return;
+    const facing = p.vx > 0 ? 1 : -1;
+    this.echoes.push({
+      owner: p.owner, x: p.x - facing * (trap.range / 2), y: FLOOR_Y, facing,
+      delay: trap.delay, damage: trap.damage, range: trap.range, lifesteal: p.lifesteal, skill: p.def.id,
+    });
+  }
+
   private updateEchoes(): void {
     this.echoes = this.echoes.filter((e) => {
       if (--e.delay > 0) return true;
       const owner = this.fighters[e.owner];
       const target = this.fighters[1 - e.owner];
       if (owner.hp <= 0) return false;
-      const src = this.source(owner, "lunar_slash", false);
+      const src = this.source(owner, e.skill ?? "lunar_slash", false);
       this.events.push({
         type: "slash",
         x: e.x,
@@ -1157,6 +1230,7 @@ export class Match {
       return;
     }
     f.autoCooldown = AUTO.cooldown;
+    if (f.twin) f.heat = Math.min(10, f.heat + 1);
     f.autoSwing =
       (sub.autoSwingFrames ?? AUTO_SWING_FRAMES) + (f.def.autoWindup ?? 0);
     if (f.def.autoWindup) f.autoWait = f.def.autoWindup;
@@ -1182,6 +1256,7 @@ export class Match {
       const outcome = this.resolve(f, foe, {
         damage:
           f.def.autoDamage *
+          (f.twin ? 1 + 0.05 * f.heat : 1) *
           sub.autoDamageMultiplier *
           (f.aura.frames > 0 ? f.aura.damage : 1),
         posture: 6,
@@ -1249,7 +1324,6 @@ export class Match {
     if (target.deflecting && inFront) {
       target.deflects++;
       this.tag(target, "DEFLECT!", "#ffffff");
-      this.hitstop = feelFor(target.def.id).deflect;
       this.events.push({ type: "shake", power: 0.004 });
       this.events.push({
         type: "deflect",
@@ -1352,7 +1426,6 @@ export class Match {
         target: target.id,
         dir: target.x >= sourceX ? 1 : -1,
       });
-      this.hitstop = 3;
       if (target.guard === 0) this.breakGuard(target, true);
       return "block";
     }
@@ -1399,9 +1472,6 @@ export class Match {
     );
     this.heal(attacker, dealt * atk.lifesteal);
     const heavy = dealt >= 90;
-    const feel = feelFor(atk.src.cls);
-    // Field ticks repeat for seconds, so they never freeze the match.
-    if (!atk.field) this.hitstop = heavy ? feel.heavyHit : feel.hit;
     const hit: GameEvent = {
       type: "hit",
       x: target.x,
@@ -1425,6 +1495,7 @@ export class Match {
     target.posture += atk.posture * (guarded ? 0.5 : 1);
     if (!guarded && !armor && !steady && !(atk.light && target.action)) {
       // While immune the hit still hurts, but takes no control away.
+      if (target.charging && target.charging.frames < SKILLS[target.charging.id].charged!.levels[0]) target.charging = null;
       const down = atk.interrupt === "tumble";
       if (
         this.tryInterrupt(
@@ -1489,6 +1560,59 @@ export class Match {
     });
   }
 
+  /**
+   * The only way a fighter pays HP, and so the only source of souls: each payment is
+   * counted once, and nothing that reacts to souls can pay HP again.
+   */
+  private payHp(f: Fighter, amount: number, floor = 1): void {
+    const paid = Math.max(0, Math.min(amount, f.hp - floor));
+    if (paid <= 0) return;
+    f.hp -= paid;
+    if (!usesSouls(f) || f.souls >= SOULS.max) return;
+    const unit = f.def.hp * SOULS.hpPerSoul;
+    f.soulHp += paid;
+    // The 0.001 absorbs rounding in "exactly one share" payments.
+    const whole = Math.floor(f.soulHp / unit + 0.001);
+    if (!whole) return;
+    const gained = Math.min(whole, SOULS.maxPerPayment, SOULS.max - f.souls);
+    f.soulHp = whole > gained ? 0 : Math.max(0, f.soulHp - whole * unit);
+    f.souls += gained;
+    if (f.souls === SOULS.max) this.tag(f, 'SOULS FULL', '#d9b3ff');
+  }
+
+  private toggleNightmare(f: Fighter, d: SkillDef): void {
+    if (f.nightmare.frames > 0) return this.endNightmare(f, 'NIGHTMARE ENDS');
+    f.nightmare.frames = SOULS.nightmare.frames;
+    this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, d.id, false) });
+    this.tag(f, d.name.toUpperCase(), '#c59bff');
+  }
+
+  private endNightmare(f: Fighter, label: string): void {
+    f.nightmare = { frames: 0, cooldown: SOULS.nightmare.cooldown };
+    this.tag(f, label, '#c59bff');
+  }
+
+  private tickNightmare(f: Fighter): void {
+    if (f.nightmare.cooldown > 0) f.nightmare.cooldown--;
+    if (f.nightmare.frames <= 0 || f.hp <= 0) return;
+    const { frames, interval, drain, floor } = SOULS.nightmare;
+    f.nightmare.frames--;
+    const elapsed = frames - f.nightmare.frames;
+    // It never kills: the drain stops at the floor and the effect goes out.
+    if (elapsed % interval === 0) this.payHp(f, f.def.hp * drain, f.def.hp * floor);
+    if (f.nightmare.frames === 0 || f.hp <= f.def.hp * floor) this.endNightmare(f, 'NIGHTMARE ENDS');
+  }
+
+  /** Souls leave when the ring does: a cast broken during the windup keeps them. */
+  private releaseSouls(f: Fighter, a: NonNullable<Fighter['action']>): void {
+    a.souls = f.souls;
+    a.origin = { x: f.x, y: f.y };
+    f.souls = 0;
+    f.soulHp = 0;
+    a.plan = a.plan.map((hit, i) => (i === 0 ? hit : { ...hit, damage: hit.damage + a.def.soulHunter!.perSoul * a.souls! }));
+    this.tag(f, `SOUL HUNTER x${a.souls}`, '#d9b3ff');
+  }
+
   private heal(f: Fighter, amount: number): void {
     if (amount > 0 && f.hp > 0) f.hp = Math.min(f.def.hp, f.hp + amount);
   }
@@ -1512,6 +1636,7 @@ export class Match {
         p.x > WALL_R + 60 ||
         (p.travel !== undefined && p.travel < 0)
       ) {
+        this.placeTrap(p);
         return false;
       }
       const target = this.fighters[1 - p.owner];
@@ -1544,6 +1669,8 @@ export class Match {
         return true;
       }
       p.hit = true;
+      // The trap goes down whether the shot lands or flies its full distance.
+      this.placeTrap(p);
       return p.proj.pierce && outcome === "hit";
     });
   }

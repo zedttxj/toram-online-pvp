@@ -1,3 +1,4 @@
+import { soulAttack } from './soulMotion';
 /** Turns a fighter's state into a smoothly blended pose. Cosmetic only: no Phaser, no combat rules. */
 import type { ClassId } from '../core/types';
 import type { FxStyle } from '../data/fx';
@@ -10,7 +11,7 @@ import { KNIFE_FLURRY } from '../data/ampr';
 import { type Reaction, reactionFrame } from './reactions';
 import type { Pose } from './skeleton';
 import * as twohand from './twohand';
-import { type Keys, MOVE_STYLES, type Swing, swings } from './styles';
+import { type Keys, MOVE_STYLES, type Swing, swings, CROUCH } from './styles';
 
 export interface AnimState {
   cls: ClassId;
@@ -39,7 +40,7 @@ export interface AnimState {
 const STANCE: Pose = {
   lean: 0.08, head: 0, thighF: 0.38, kneeF: 0.4, thighB: -0.34, kneeB: 0.25,
   shoulder: 0.45, elbow: 0.85, shoulderB: 0.2, elbowB: 0.9, blade: -0.35, dx: 0, pull: 0, sway: 0, twist: 0,
-  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, draw: 0, float: 0, yaw: 0, yawB: 0, bladeYaw: 0,
+  bladeB: 0, turn: 0, flip: 0, lift: 0, stow: 0, saya: 0, bare: 0, draw: 0, float: 0, yaw: 0, yawB: 0, bladeYaw: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -49,6 +50,7 @@ const READY: Record<ClassId, Keys> = {
   twohand: twohand.READY,
   halberd: { blade: -0.3, shoulder: 0.25 },
   mage: { blade: -1.35, shoulder: 0.6, lean: 0, thighF: 0.2, thighB: -0.2, kneeF: 0.15, kneeB: 0.1 },
+  bowgun: { blade: 0.05, shoulder: 1.15, elbow: 0.35, lean: 0.05 },
   marksman: { blade: 0.15, shoulder: 0.9, elbow: 0.5 },
 };
 
@@ -70,7 +72,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
  * The order a strike travels through the body: legs and hips first, then torso,
  * shoulder, elbow and blade. Each value is how late that part starts.
  */
-const LAG: Partial<Record<keyof Pose, number>> = {
+export const LAG: Partial<Record<keyof Pose, number>> = {
   twist: 0.08, lean: 0.1, dx: 0.06, shoulder: 0.16, shoulderB: 0.16, elbow: 0.26, elbowB: 0.26, blade: 0.22, head: 0.3,
 };
 
@@ -85,7 +87,7 @@ export function depth(from: Pose, to: Pose, t: number, pose: Pose): Partial<Pose
 }
 
 /** Like mix, but every part runs on its own delayed clock and all arrive together. */
-function chain(a: Pose, b: Pose, t: number): Pose {
+export function chain(a: Pose, b: Pose, t: number): Pose {
   const out = { ...a };
   for (const key of Object.keys(out) as (keyof Pose)[]) {
     const lag = LAG[key] ?? 0;
@@ -96,7 +98,7 @@ function chain(a: Pose, b: Pose, t: number): Pose {
 }
 
 /** Where momentum takes the body after contact. */
-function followThrough(windup: Pose, strike: Pose, amount: number): Pose {
+export function followThrough(windup: Pose, strike: Pose, amount: number): Pose {
   const out = { ...strike };
   for (const key of ['lean', 'shoulder', 'blade', 'twist', 'head'] as const) out[key] += (strike[key] - windup[key]) * amount;
   return out;
@@ -188,10 +190,15 @@ export class Animator {
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
     if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
     if (s.attack && isDaggerSkill(s.attack.id)) return daggerSkill(s.attack, ready);
+    const soul = s.attack && soulAttack(s.attack, ready);
+    if (soul) return soul;
     if (s.attack) {
       const own = s.dual ? dual.attack(s.attack, ready) : s.cls === 'katana' ? katana.attack(s.attack, ready)
         : s.cls === 'twohand' ? twohand.attack(s.attack, ready) : s.cls === 'mage' ? mage.attack(s.attack, ready) : null;
-      const target = own ?? attackTarget(s.cls, s.attack, ready);
+      // Piercing Shot keeps its low stance for the whole attack.
+      const low = s.cls === 'bowgun' && /^(bg_piercing|vanquisher|cross_fire)/.test(s.attack.id)
+        ? { pose: { ...ready, ...CROUCH[s.attack.frame < s.attack.startup ? 0 : 1] }, snap: 0.7, cutting: false } : null;
+      const target = own ?? low ?? attackTarget(s.cls, s.attack, ready);
       return s.drawsSub ? drawSub(s.attack, target) : target;
     }
     if (s.reaction && s.attack === null && s.autoSwing === 0 && s.grounded && !s.dodging && !s.blocking && Math.abs(s.moved) <= 0.3 * dt) return react(s.reaction);
@@ -201,7 +208,7 @@ export class Animator {
     }
     if (s.autoSwing > 0 && s.cls === 'katana') return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0) {
-      const list = swings(s.cls === 'marksman' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
+      const list = swings(s.cls === 'marksman' || s.cls === 'bowgun' ? 'bow' : s.cls === 'mage' ? 'staff' : 'blade', s.cls);
       const [windup, strike] = list[this.swingCount % list.length];
       const wound = { ...ready, ...windup };
       if (s.autoWindup) {
@@ -237,7 +244,7 @@ export class Animator {
       this.legs = runLegs(this.stride);
       this.running += dt;
       const sin = Math.sin(this.stride * Math.PI * 2);
-      const trails = s.cls !== 'mage' && s.cls !== 'marksman';
+      const trails = s.cls !== 'mage' && s.cls !== 'marksman' && s.cls !== 'bowgun';
       // A sheathed Katana stays sheathed on the move.
       const stowed = s.cls === 'katana' && this.calm > katana.SHEATHE_AFTER;
       return key({
@@ -280,6 +287,8 @@ export class Animator {
     // Walking doesn't draw a Katana; fighting does.
     const walking = s.cls === 'katana' && s.moved !== 0 && !s.attack && s.autoSwing === 0 && !s.blocking && !s.dodging && !s.reaction;
     this.calm = busy && !walking ? 0 : this.calm + dt;
+    // Shadowless never takes the blade out, so it must not reappear in hand afterwards.
+    if (s.attack?.id === 'shadowless') this.calm = katana.SHEATHE_AFTER + 60;
     if (this.airborne && s.grounded) this.landing = 9;
     this.airborne = !s.grounded;
     this.landing = Math.max(0, this.landing - dt);
@@ -296,6 +305,10 @@ export class Animator {
     }
     // A finished spin or somersault is already home: don't unwind it.
     this.current.turn -= Math.round(this.current.turn - target.pose.turn);
+    // Soul Hunter swings the blade a whole circle overhead; that circle isn't unwound either.
+    if (s.attack?.id.startsWith('soul_hunter')) {
+      this.current.blade -= Math.PI * 2 * Math.round((this.current.blade - target.pose.blade) / (Math.PI * 2));
+    }
     this.current.flip -= Math.PI * 2 * Math.round((this.current.flip - target.pose.flip) / (Math.PI * 2));
     this.current = mix(this.current, target.pose, 1 - (1 - target.snap) ** dt);
     // Smoothing would make planted feet lag and skate, so a settled run skips it.

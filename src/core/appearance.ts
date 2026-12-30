@@ -72,6 +72,7 @@ export const CLASS_LOOKS: Record<ClassId, Appearance> = {
   twohand: look('shaggy', 0x6b3a22),
   halberd: look('shaggy', 0x33424a),
   mage: look('long', 0xd9d4ee),
+  bowgun: look('crop', 0x2f3b4a),
   marksman: look('crop', 0x9a4a2c),
 };
 

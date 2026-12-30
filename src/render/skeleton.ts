@@ -37,6 +37,10 @@ export interface Pose {
   lift: number;
   /** 0 weapons in hand, 1 sheathed on the back. */
   stow: number;
+  /** Katana iai grip, 0..1: right hand on the sheathed hilt, left on the scabbard at the waist. */
+  saya: number;
+  /** Pixels of blade showing above the scabbard's mouth while it stays sheathed. */
+  bare: number;
   /**
    * Depth, in radians out of the screen plane: positive is toward the viewer. A limb or
    * blade turned this way draws shorter, which is what gives the flat rig its 2.5D look.
@@ -87,6 +91,14 @@ function reach(root: Point, target: Point, a: number, b: number, bend: 1 | -1): 
  * `grip` is how far behind the main hand the off hand holds; null = free arm.
  * `bind` pulls the main hand in until the off hand can really reach the weapon.
  */
+/** Which way the hilt points from the worn scabbard. */
+export const SAYA_ANGLE = -0.25;
+export const sayaMouth = (hip: Point): Point => ({ x: hip.x + 8, y: hip.y - 2 });
+/** A point `d` pixels out from the scabbard's mouth, toward the pommel. */
+export const sayaPoint = (mouth: Point, d: number): Point => ({
+  x: mouth.x + Math.cos(SAYA_ANGLE) * d, y: mouth.y + Math.sin(SAYA_ANGLE) * d,
+});
+
 export function solve(p: Pose, look: Appearance, grip: number | null, bind = false): Joints {
   const height = HEIGHT_SCALES[look.height];
   const width = BULK_SCALES[look.bulk];
@@ -126,7 +138,19 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
     const target = { x: hand.x - Math.cos(p.blade) * grip, y: hand.y - Math.sin(p.blade) * grip };
     [upperB, forearmB] = reach(shoulderB, target, upperArmB, forearmLengthB, -1);
   }
-  const elbowB = along(shoulderB, upperB, upperArmB);
+  let elbowB = along(shoulderB, upperB, upperArmB);
+  if (p.saya > 0) {
+    // Reach for the scabbard itself, so the hands fit any stance and body size.
+    const u = Math.min(1, p.saya);
+    const toward = (from: Point, to: Point): Point => ({ x: from.x + (to.x - from.x) * u, y: from.y + (to.y - from.y) * u });
+    const mouth = sayaMouth(hip);
+    const [upper, lower] = reach(shoulder, toward(hand, sayaPoint(mouth, p.bare + 5)), upperArm, forearm, -1);
+    elbow = along(shoulder, upper, upperArm);
+    hand = along(elbow, lower, forearm);
+    const off = along(elbowB, forearmB, forearmLengthB);
+    [upperB, forearmB] = reach(shoulderB, toward(off, sayaPoint(mouth, -5)), upperArmB, forearmLengthB, -1);
+    elbowB = along(shoulderB, upperB, upperArmB);
+  }
   // Legs are posed first, then the hips shift while the feet stay where they were put.
   const leg = (offset: number, t: number, k: number) => {
     const from = { x: hip.x + offset * width, y: hip.y };

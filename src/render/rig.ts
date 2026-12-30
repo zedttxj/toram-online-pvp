@@ -11,7 +11,7 @@ import { capeSheet, limbSpine, patch, ribbon, type Sheet, skirtSheet, torsoSpine
 import { type BodyMaterial, skin } from './body/mesh';
 import { ARM, dress, type Dye, LEG, NECK, SET_ART, type Sleeve, TORSO } from './body/outfits';
 import * as dualSword from './dualSword';
-import { type Joints, type Point, type Pose, solve } from './skeleton';
+import { type Joints, type Point, type Pose, solve, SAYA_ANGLE, sayaMouth, sayaPoint } from './skeleton';
 import { type Mount, subVisual } from './subVisuals';
 
 /** Off-hand position behind the main hand, for two-handed weapons. */
@@ -311,7 +311,7 @@ export function buildRig(
   if (look.accessory !== 'none' && look.accessory !== 'scarf') headPart(`acc-${look.accessory}`);
   /** One sword in a given hand. Position and angle only: scenes set the scale. */
   const sword = (hand: 'hand' | 'handB', angle: 'blade' | 'bladeB') => {
-    const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' ? 0.2 : 0.14, 0.5);
+    const img = scene.add.image(0, 0, `wpn-${cls}`).setOrigin(cls === 'marksman' || cls === 'bowgun' ? 0.2 : 0.14, 0.5);
     tinted.push([img, 0xffffff, `wpn-${cls}`]);
     order.push(img);
     placers.push((j, p) => img.setPosition(j[hand].x, j[hand].y).setRotation(p[angle]));
@@ -336,7 +336,25 @@ export function buildRig(
   const weapon = sword('hand', 'blade');
   const weaponHome = order.length - 1;
   // Grip and guard showing at the scabbard's mouth while sheathed.
-  const hilt = cls === 'katana' ? part('hilt-katana', 0xffffff, 0, 0.5, (j) => [{ x: j.hip.x + 8, y: j.hip.y - 2 }, -0.25]) : null;
+  // The sliver of steel an iai draw shows between the scabbard's mouth and the guard.
+  // An Image, not a Rectangle: the lighting and portraits read every part's texture.
+  let steel: Phaser.GameObjects.Image | null = null;
+  if (cls === 'katana') {
+    steel = scene.add.image(0, 0, '__WHITE').setOrigin(0, 0.5).setTint(0xf2fbff).setVisible(false);
+    order.push(steel);
+    placers.push((j, p) => {
+      const mouth = sayaMouth(j.hip);
+      steel!.setPosition(mouth.x, mouth.y).setRotation(SAYA_ANGLE).setDisplaySize(Math.max(1, p.bare), 3)
+        .setVisible(p.stow > 0.5 && p.bare > 0.5);
+    });
+  }
+  const hilt = cls === 'katana' ? part('hilt-katana', 0xffffff, 0, 0.5, () => [{ x: 0, y: 0 }, SAYA_ANGLE]) : null;
+  if (hilt) {
+    placers.push((j, p) => {
+      const at = sayaPoint(sayaMouth(j.hip), p.bare);
+      hilt.setPosition(at.x, at.y);
+    });
+  }
   if (refined) {
     nearArm();
     if (top.pauldron) part('pauldron-refined', chest.palette.trim, 0.5, 0.42, (j, p) => [j.shoulder, p.lean * 0.6 + (p.shoulder - 0.4) * -0.25]);

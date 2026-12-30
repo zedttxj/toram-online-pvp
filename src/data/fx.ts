@@ -53,6 +53,7 @@ export const CLASS_FX: Record<ClassId, ClassFxDef> = {
   twohand: { theme: t(0xff6a1f, 0xffd36b), rival: t(0xd8432f, 0xffb199), auto: 'cleave', shake: 0.007, idleGlow: 0 },
   halberd: { theme: t(0x35d07f, 0xe9ffd9), rival: t(0xa8d63a, 0xfbffdc), auto: 'thrust', shake: 0.004, idleGlow: 0 },
   mage: { theme: t(0x9b5cff, 0x9ff4ff), rival: t(0xff5cc8, 0xffe0f6), auto: 'staff', shake: 0.003, idleGlow: 2 },
+  bowgun: { theme: t(0x35d6c0, 0xe6fffb), rival: t(0xff8a5c, 0xffeadf), auto: 'bow', shake: 0.002, idleGlow: 0 },
   marksman: { theme: t(0xd9c63a, 0xfffbe0), rival: t(0xff9d3a, 0xffedd0), auto: 'bow', shake: 0.002, idleGlow: 0 },
 };
 
@@ -75,6 +76,9 @@ export const SKILL_FX: Record<string, SkillFx> = {
   lunar_slash: { style: 'blade', theme: t(0x9fb4ff, 0xffffff), heavy: true },
   sonic_blade: { style: 'thrust', theme: t(0x8fd0ff, 0xffffff), lunge: true },
   storm_blaze: { style: 'sweep', theme: t(0x6fe8b0, 0xeafff4) },
+  soul_hunter_ths: { heavy: true, theme: t(0xd90f35, 0xffd9e0) },
+  soul_hunter_hb: { theme: t(0xd90f35, 0xffd9e0) },
+  eternal_nightmare: { theme: t(0x7b35c9, 0xd9b3ff) },
   gladiate: { theme: t(0xffd36b, 0xfff6d8) },
   meteor_breaker: { style: 'cleave', theme: t(0xff3b1f, 0xfff0a0), heavy: true, lunge: true },
 

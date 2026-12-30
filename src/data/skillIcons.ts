@@ -47,6 +47,13 @@ export const MARKS = {
 type Icon = [IconKind, keyof typeof WEAPONS, keyof typeof EFFECTS, (keyof typeof MARKS)?];
 
 export const SKILL_ICONS: Record<string, Icon> = {
+  bg_piercing: ['ranged', 'arrow', 'thrust', 'moon'], hunt_arrow: ['ranged', 'arrow', 'impact', 'plus'],
+  hunt_dagger: ['ranged', 'knife', 'dash', 'back'], hunt_shield: ['ranged', 'shield', 'volley', 'dot'],
+  cross_fire: ['ranged', 'arrow', 'cross', 'plus'], parabola_cannon: ['ranged', 'arrow', 'crescent', 'dot'],
+  vanquisher: ['ranged', 'arrow', 'burst', 'plus'], kairiki_ranshin: ['support', 'fist', 'burst', 'plus'],
+  shield_cannon: ['ranged', 'shield', 'thrust', 'dot'],
+  twin_storm: ['support', 'twin', 'spin', 'dot'], quick_loader: ['support', 'arrow', 'rise', 'plus'],
+  cross_fire_release: ['ranged', 'arrow', 'cross', 'plus'], bg_piercing_release: ['ranged', 'arrow', 'thrust', 'moon'],
   zantei: ['melee', 'katana', 'parry'],
   zantei_counter: ['melee', 'katana', 'cross', 'back'],
   shadowless: ['melee', 'katana', 'dash'],
@@ -87,6 +94,9 @@ export const SKILL_ICONS: Record<string, Icon> = {
   lunar_misfortune: ['melee', 'twin', 'crescent', 'moon'],
   lunar_retreat: ['ranged', 'arrow', 'crescent', 'back'],
   storm_reaper: ['melee', 'twin', 'bolt', 'plus'],
+  soul_hunter_ths: ['melee', 'sword', 'spin'],
+  soul_hunter_hb: ['melee', 'sword', 'spin'],
+  eternal_nightmare: ['support', 'orb', 'rise'],
   saber_aura: ['support', 'sword', 'rise', 'plus'],
   shadow_step: ['support', 'knife', 'dash'],
   haste: ['support', 'fist', 'rise'],

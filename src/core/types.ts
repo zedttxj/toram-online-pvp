@@ -1,5 +1,5 @@
-export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman';
-export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'none';
+export type ClassId = 'katana' | 'sword' | 'twohand' | 'halberd' | 'mage' | 'marksman' | 'bowgun';
+export type SubId = 'knuckles' | 'arrows' | 'dualsword' | 'daggers' | 'shield' | 'none';
 export type TagId =
   | 'none' | 'consecutive' | 'save' | 'smite' | 'swift' | 'mindseye' | 'tenacity' | 'invincible' | 'tough' | 'bloodsucker';
 /** What the AI keeps a combo for. */
@@ -125,9 +125,11 @@ export interface ProjectileDef {
   /** Frames between shots. */
   spacing: number;
   pierce: boolean;
-  texture: 'arrow' | 'bolt' | 'sub-dagger' | 'wave' | 'moon';
+  texture: 'arrow' | 'bolt' | 'quarrel' | 'sub-shield' | 'sub-dagger' | 'wave' | 'moon';
   /** Distance flown before it fades. Unset crosses the arena. */
   travel?: number;
+  /** Flies to where the foe stood (quicker when farther), then leaves a trap that bursts later. */
+  trap?: { delay: number; damage: number; range: number; frames: number };
 }
 /** A second hit that lands where the skill was swung, a little later. */
 export interface EchoDef {
@@ -188,8 +190,24 @@ export interface SkillDef {
   perStack?: number;
   /** Extra damage if the foe is armor broken. */
   breakBonus?: number;
+  /** A damage buff is spent by this shot: it adds this much damage and cannot be deflected. */
+  consumesAura?: number;
+  /** Casting only starts a charge (frames at which each level is reached). Casting again casts `release`. */
+  charged?: { release: string; levels: readonly number[] };
+  /** The release of that charged skill: damage and, with `addsShots`, shots grow per level. */
+  releases?: { of: string; perLevel: number; addsShots?: boolean };
+  /** Turns the Overheat stance on or off (Twin Storm). */
+  overheat?: boolean;
+  /** Spends 5 Overheat stacks for more damage and some MP (Vanquisher). */
+  consumesHeat?: number;
+  /** Starts this charged skill if needed and adds one level (Quick Loader). */
+  loads?: string;
   /** Takes less damage and is not interrupted until the active frames end. */
   superArmor?: number;
+  /** Toggles Eternal Nightmare. */
+  nightmare?: boolean;
+  /** Spends souls on release. The first hit is the inner ring, the second the ring at full size. */
+  soulHunter?: { perSoul: number; innerRange: number; evadeAt: number };
   /** Invulnerable from this frame to the end. */
   invulnerableFrom?: number;
   /** Puts the user into Knife Combat instead of ending it. */
@@ -308,6 +326,8 @@ export type GameEvent =
   | { type: 'buff'; x: number; y: number; src: FxSource }
   | { type: 'block'; x: number; y: number; target: 0 | 1; dir: 1 | -1 }
   | { type: 'guard'; x: number; y: number; target: 0 | 1 }
+  /** A confirmed hit worth pausing on: the drawing of these fighters holds. */
+  | { type: 'hitstop'; frames: number; who: (0 | 1)[] }
   | { type: 'break'; x: number; y: number; kind: 'shield' | 'armor' | 'posture'; target: 0 | 1 }
   | { type: 'deflect'; x: number; y: number; src: FxSource }
   | { type: 'shake'; power: number }

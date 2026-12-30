@@ -34,7 +34,7 @@ export interface ActiveSkill {
   frame: number;
   hitsDone: number;
   /** Every melee hit of this use: frame after startup and damage. */
-  plan: { at: number; damage: number }[];
+  plan: { at: number; damage: number; finisher?: boolean }[];
   /** The one-hit parry has been used. */
   parried: boolean;
   /** Divine Slash has been requested during Shadowless. */
@@ -58,6 +58,12 @@ export interface ActiveSkill {
   areaX: number;
   /** A Lunar Slash charge still owes this skill an echo. */
   moon: boolean;
+  /** Soul Hunter: enough souls were held at the cast to earn its evasion window. */
+  evade?: boolean;
+  /** Soul Hunter: souls spent on release. */
+  souls?: number;
+  /** Soul Hunter: where the slash was released. It expands from here and never moves. */
+  origin?: { x: number; y: number };
 }
 
 export class Fighter {
@@ -118,6 +124,10 @@ export class Fighter {
   /** Set on a training dummy. */
   dummy: DummyConfig | null = null;
   stacks = 0;
+  /** Soul Hunter gauge, and the paid HP not yet worth a whole soul. */
+  souls = 0;
+  soulHp = 0;
+  nightmare = { frames: 0, cooldown: 0 };
   /** Stored Magic Cannon charge, 0-200%. Null when not charging. */
   charge: number | null = null;
   barrier: (NonNullable<SkillDef['barrier']> & { x: number }) | null = null;
@@ -136,6 +146,11 @@ export class Fighter {
   held = 0;
   /** Saber Aura. */
   aura = { frames: 0, damage: 1, drain: 0 };
+  /** Bowgun: the skill being charged, the level last released, and Twin Storm's heat. */
+  charging: { id: string; frames: number } | null = null;
+  released = 0;
+  twin = false;
+  heat = 0;
   /** Shining Cross's healing. */
   regen = { frames: 0, perSecond: 0 };
   /** Storm Reaper's bonus for the next melee skill. */
@@ -162,7 +177,7 @@ export class Fighter {
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
     const a = this.action;
-    const skill = a?.def.invulnerableFrom !== undefined && a.frame >= a.def.invulnerableFrom
+    const skill = a?.def.invulnerableFrom !== undefined && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
       && a.frame < (a.def.invulnerableUntil ?? Infinity);
     return dodging || skill || this.grace > 0;
   }

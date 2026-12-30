@@ -51,6 +51,12 @@ export const AI_COMBOS: Record<ClassId, { role: ComboRole; slots: string[] }[]> 
     { role: 'gapClose', slots: ['arrow_shot', 'magic_lances:consecutive', 'magic_storm:consecutive'] },
     { role: 'punish', slots: ['flincher_knife', 'magic_lances:smite', 'magic_arrows:consecutive'] },
   ],
+  bowgun: [
+    { role: 'damage', slots: ['bg_piercing', 'bg_piercing:consecutive'] },
+    { role: 'damage', slots: ['hunt_arrow', 'bg_piercing:consecutive'] },
+    { role: 'gapClose', slots: ['hunt_dagger', 'bg_piercing:consecutive'] },
+    { role: 'damage', slots: ['hunt_shield', 'bg_piercing:consecutive'] },
+  ],
   marksman: [
     { role: 'damage', slots: ['pierce_shot', 'volley:smite', 'pierce_shot:consecutive'] },
     { role: 'resource', slots: ['volley', 'pierce_shot:consecutive'] },

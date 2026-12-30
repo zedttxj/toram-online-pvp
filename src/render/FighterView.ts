@@ -1,28 +1,30 @@
-import * as Phaser from 'phaser';
-import { FLOOR_Y } from '../config';
-import { drawDivine } from './fx/divineFx';
-import { DUAL_FX } from './fx/dualFx';
-import { KATANA_FX } from './fx/katanaFx';
-import type { Fighter } from '../core/Fighter';
-import { HEIGHT_SCALES } from '../core/appearance';
-import { lookFor } from '../core/session';
-import { inked, isWebGL, paint } from '../textures/paint';
-import { PALETTES, type Palette, RIVAL_TRIM } from '../textures/palettes';
-import { Animator } from './animation';
-import { ReactionTracker } from './reactions';
-import { buildRig, type Rig } from './rig';
-import { LIGHTING } from '../data/lighting';
-import { type LightField, windupEnergy } from './lighting/LightField';
-import { type Lit, type LightState, lightRig } from './lighting/LitRig';
-import { type SubVisual, subVisual } from './subVisuals';
-import { drawStars } from './stars';
-import type { Point, Pose } from './skeleton';
-import { WeaponTrail } from './weaponTrail';
-import { CLASS_FX, skillFx, themeFor } from '../data/fx';
-import { KNIFE_FLURRY } from '../data/ampr';
-import { AUTO_SWING_FRAMES, SUBS } from '../data/subweapons';
-import type { SubId } from '../core/types';
-import { SKILLS } from '../data/skills';
+import { SoulView } from "./soulView";
+import * as Phaser from "phaser";
+import { FLOOR_Y } from "../config";
+import { drawDivine } from "./fx/divineFx";
+import { DUAL_FX } from "./fx/dualFx";
+import { HitStop } from "./impact";
+import { KATANA_FX } from "./fx/katanaFx";
+import type { Fighter } from "../core/Fighter";
+import { HEIGHT_SCALES } from "../core/appearance";
+import { lookFor } from "../core/session";
+import { inked, isWebGL, paint } from "../textures/paint";
+import { PALETTES, type Palette, RIVAL_TRIM } from "../textures/palettes";
+import { Animator } from "./animation";
+import { ReactionTracker } from "./reactions";
+import { buildRig, type Rig } from "./rig";
+import { LIGHTING } from "../data/lighting";
+import { type LightField, windupEnergy } from "./lighting/LightField";
+import { type Lit, type LightState, lightRig } from "./lighting/LitRig";
+import { type SubVisual, subVisual } from "./subVisuals";
+import { drawStars } from "./stars";
+import type { Point, Pose } from "./skeleton";
+import { WeaponTrail } from "./weaponTrail";
+import { CLASS_FX, skillFx, themeFor } from "../data/fx";
+import { KNIFE_FLURRY } from "../data/ampr";
+import { AUTO_SWING_FRAMES, SUBS } from "../data/subweapons";
+import type { SubId } from "../core/types";
+import { SKILLS } from "../data/skills";
 
 /** Height of the body's middle, which somersaults turn about. */
 const PIVOT = 55;
@@ -32,6 +34,9 @@ export class FighterView {
   private readonly shadow: Phaser.GameObjects.Image;
   private readonly aura: Phaser.GameObjects.Graphics;
   private readonly rig: Rig;
+  /** Holds the picture on the few hits that call for it. */
+  readonly hitStop = new HitStop();
+  private actionSeen: object | null = null;
   private readonly lit: Lit;
   /** What the shader should add this frame, besides the lights around. */
   private effects: LightState = {};
@@ -42,6 +47,7 @@ export class FighterView {
   private readonly stars: Phaser.GameObjects.Graphics;
   /** Spells fixed to the ground, which don't follow the fighter. */
   private readonly ground: Phaser.GameObjects.Graphics;
+  private readonly souls: SoulView;
   private readonly ribbon: WeaponTrail | null;
   private readonly ribbonB: WeaponTrail | null;
   /** Short trails for the daggers in each hand. */
@@ -60,57 +66,105 @@ export class FighterView {
   private glowB: Phaser.Filters.Glow | null = null;
   private readonly trail: Phaser.GameObjects.Particles.ParticleEmitter;
 
-  private readonly divine: Record<'back' | 'body' | 'glow', Phaser.GameObjects.Graphics>;
+  private readonly divine: Record<
+    "back" | "body" | "glow",
+    Phaser.GameObjects.Graphics
+  >;
 
-  constructor(private readonly scene: Phaser.Scene, fighter: Fighter, private readonly lights: LightField) {
+  constructor(
+    private readonly scene: Phaser.Scene,
+    fighter: Fighter,
+    private readonly lights: LightField,
+  ) {
     const id = fighter.def.id;
-    const palette = fighter.id === 0 ? PALETTES[id] : { ...PALETTES[id], trim: RIVAL_TRIM };
+    const palette =
+      fighter.id === 0 ? PALETTES[id] : { ...PALETTES[id], trim: RIVAL_TRIM };
     this.lastX = fighter.x;
-    this.shadow = scene.add.image(fighter.x, FLOOR_Y + 2, 'shadow').setDepth(8);
+    this.shadow = scene.add.image(fighter.x, FLOOR_Y + 2, "shadow").setDepth(8);
     this.aura = scene.add.graphics();
     this.sub = fighter.loadout.sub;
     this.visual = subVisual(id, this.sub);
-    this.dual = this.visual?.kind === 'dual';
+    this.dual = this.visual?.kind === "dual";
     this.rig = buildRig(scene, id, lookFor(fighter.id, id), palette, this.sub);
     this.animator = new Animator(id);
     this.legScale = HEIGHT_SCALES[lookFor(fighter.id, id).height];
     // Bows, staves and fists don't cut, so they get no ribbon.
     const reach = this.rig.weapon.width;
-    this.ribbon = id === 'mage' || id === 'marksman' ? null : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
-    this.ribbonB = this.dual ? new WeaponTrail(scene, reach * 0.3, reach * 0.86) : null;
-    this.knives = SUBS[this.sub].knifeCombat ? [new WeaponTrail(scene, 6, 26), new WeaponTrail(scene, 6, 26)] : null;
+    this.ribbon =
+      id === "mage" || id === "marksman"
+        ? null
+        : new WeaponTrail(scene, reach * 0.3, reach * 0.86);
+    this.ribbonB = this.dual
+      ? new WeaponTrail(scene, reach * 0.3, reach * 0.86)
+      : null;
+    this.knives = SUBS[this.sub].knifeCombat
+      ? [new WeaponTrail(scene, 6, 26), new WeaponTrail(scene, 6, 26)]
+      : null;
     this.lit = lightRig(scene, this.rig);
-    this.root = scene.add.container(fighter.x, fighter.y, [this.aura, this.lit.view]).setDepth(10);
+    this.root = scene.add
+      .container(fighter.x, fighter.y, [this.aura, this.lit.view])
+      .setDepth(10);
     this.stars = scene.add.graphics();
     // Divine Slash draws behind the fighters, in front of them, and glowing on top.
     this.divine = {
       back: scene.add.graphics().setDepth(9),
       body: scene.add.graphics().setDepth(11),
-      glow: scene.add.graphics().setDepth(12).setBlendMode(Phaser.BlendModes.ADD),
+      glow: scene.add
+        .graphics()
+        .setDepth(12)
+        .setBlendMode(Phaser.BlendModes.ADD),
     };
     this.ground = scene.add.graphics().setDepth(9);
+    this.souls = new SoulView(scene);
     this.root.add(this.stars);
 
     const theme = themeFor(id, fighter.id);
     // The character shader draws the blade glow itself.
     if (!this.lit.shaded) this.rig.weapon.enableFilters();
     // `filters` stays null without WebGL, so the blade just renders plain.
-    this.glow = this.rig.weapon.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
+    this.glow =
+      this.rig.weapon.filters?.internal.addGlow(
+        theme.edge,
+        1,
+        0,
+        1,
+        false,
+        8,
+        12,
+      ) ?? null;
     this.glow?.setPaddingOverride(null);
     if (!this.lit.shaded) this.rig.offhand?.enableFilters();
-    this.glowB = this.rig.offhand?.filters?.internal.addGlow(theme.edge, 1, 0, 1, false, 8, 12) ?? null;
+    this.glowB =
+      this.rig.offhand?.filters?.internal.addGlow(
+        theme.edge,
+        1,
+        0,
+        1,
+        false,
+        8,
+        12,
+      ) ?? null;
     this.glowB?.setPaddingOverride(null);
-    const glowKey = isWebGL(scene) ? 'fxGlow' : inked(scene, 'fxGlow', theme.edge);
-    this.trail = scene.add.particles(0, 0, glowKey, {
-      emitting: false, frequency: 28, lifespan: 260, speed: { min: 5, max: 30 },
-      scale: { start: 0.5, end: 0 }, alpha: { start: 0.6, end: 0 }, blendMode: 'ADD',
-      tint: isWebGL(scene) ? theme.edge : 0xffffff,
-    }).setDepth(9);
+    const glowKey = isWebGL(scene)
+      ? "fxGlow"
+      : inked(scene, "fxGlow", theme.edge);
+    this.trail = scene.add
+      .particles(0, 0, glowKey, {
+        emitting: false,
+        frequency: 28,
+        lifespan: 260,
+        speed: { min: 5, max: 30 },
+        scale: { start: 0.5, end: 0 },
+        alpha: { start: 0.6, end: 0 },
+        blendMode: "ADD",
+        tint: isWebGL(scene) ? theme.edge : 0xffffff,
+      })
+      .setDepth(9);
     this.trail.startFollow(this.root, 0, -14);
   }
 
   /** Combat events that start a reaction animation. */
-  react(event: 'hit' | 'knockDown'): void {
+  react(event: "hit" | "knockDown"): void {
     this.reactions[event]();
   }
 
@@ -121,11 +175,26 @@ export class FighterView {
 
   /** A fading copy of the current pose, left where the fighter stood. */
   private ghost(f: Fighter, x: number, color: number, alpha: number): void {
-    const copy = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id), undefined, this.sub);
+    const copy = buildRig(
+      this.scene,
+      f.def.id,
+      lookFor(f.id, f.def.id),
+      undefined,
+      this.sub,
+    );
     copy.apply(this.pose, this.frame);
     for (const [img, , key] of copy.tinted) paint(img, key, color, true);
-    copy.parts.setPosition(x, f.y).setScale(f.facing, 1).setAlpha(alpha).setDepth(9);
-    this.scene.tweens.add({ targets: copy.parts, alpha: 0, duration: 230, onComplete: () => copy.parts.destroy(true) });
+    copy.parts
+      .setPosition(x, f.y)
+      .setScale(f.facing, 1)
+      .setAlpha(alpha)
+      .setDepth(9);
+    this.scene.tweens.add({
+      targets: copy.parts,
+      alpha: 0,
+      duration: 230,
+      onComplete: () => copy.parts.destroy(true),
+    });
   }
 
   private attackFx(f: Fighter, frame: number, previousX: number): void {
@@ -135,12 +204,22 @@ export class FighterView {
     const windup = !!a && a.def.damage > 0 && a.frame < a.def.startup;
     const heavy = !!a && (!!fx.heavy || a.mods.smite);
 
-    const charge = windup ? 2 + (a!.frame / a!.def.startup) * (heavy ? 8 : 4) : 0;
+    const charge = windup
+      ? 2 + (a!.frame / a!.def.startup) * (heavy ? 8 : 4)
+      : 0;
     const idle = CLASS_FX[f.def.id].idleGlow;
-    const strength = f.deflecting ? 7 : a ? Math.max(charge, 3) : f.autoSwing > 0 ? 3 : idle;
+    const strength = f.deflecting
+      ? 7
+      : a
+        ? Math.max(charge, 3)
+        : f.autoSwing > 0
+          ? 3
+          : idle;
     this.effects = {
       glow: { color: theme.edge, strength: strength / 4 },
-      energy: windup ? windupEnergy(a!.def.id, a!.frame / a!.def.startup, theme.edge) : undefined,
+      energy: windup
+        ? windupEnergy(a!.def.id, a!.frame / a!.def.startup, theme.edge)
+        : undefined,
     };
     if (this.glow) {
       this.glow.color = theme.edge;
@@ -156,26 +235,45 @@ export class FighterView {
     // Heavy and Smite windups pulse the blade and ribbon.
     if (windup && heavy && frame % 8 < 4) {
       paint(this.rig.weapon, `wpn-${f.def.id}`, theme.edge);
-      if (this.rig.offhand) paint(this.rig.offhand, `wpn-${f.def.id}`, theme.edge);
-      if (this.rig.cape) paint(this.rig.cape, 'cape', theme.edge);
+      if (this.rig.offhand)
+        paint(this.rig.offhand, `wpn-${f.def.id}`, theme.edge);
+      if (this.rig.cape) paint(this.rig.cape, "cape", theme.edge);
     }
 
     const jumped = Math.abs(f.x - previousX) > 60;
     const slide = a?.def.dashThrough;
     // Afterimages only while the slide is fast.
-    const sliding = !!slide && a!.frame > slide.from && a!.frame <= (slide.from + slide.to) / 2;
-    const lunging = sliding || (!!a && !!fx.lunge && a.frame >= a.def.startup && a.frame < a.def.startup + 10);
+    const sliding =
+      !!slide &&
+      a!.frame > slide.from &&
+      a!.frame <= (slide.from + slide.to) / 2;
+    const lunging =
+      sliding ||
+      (!!a &&
+        !!fx.lunge &&
+        a.frame >= a.def.startup &&
+        a.frame < a.def.startup + 10);
     const dashing = f.dodge > 8;
     if (isWebGL(this.scene)) this.trail.particleTint = theme.edge;
-    else this.trail.setTexture(inked(this.scene, 'fxGlow', theme.edge));
+    else this.trail.setTexture(inked(this.scene, "fxGlow", theme.edge));
     // The Katana leaves a trail when walking; others only when dashing or hasted.
-    const brisk = f.def.id === 'katana' || f.buffs.speedFrames > 0;
+    const brisk = f.def.id === "katana" || f.buffs.speedFrames > 0;
     const running = brisk && Math.abs(f.x - previousX) > 3 && f.grounded;
     this.trail.emitting = f.hp > 0 && (dashing || lunging || running);
     if (jumped) {
       // Teleport: a row of echoes from where we left to where we arrived.
-      for (let i = 0; i < 4; i++) this.ghost(f, previousX + ((f.x - previousX) * i) / 4, theme.edge, 0.2 + i * 0.12);
-    } else if ((dashing || lunging) && frame !== this.lastGhost && frame % (lunging ? 2 : 4) === 0) {
+      for (let i = 0; i < 4; i++)
+        this.ghost(
+          f,
+          previousX + ((f.x - previousX) * i) / 4,
+          theme.edge,
+          0.2 + i * 0.12,
+        );
+    } else if (
+      (dashing || lunging) &&
+      frame !== this.lastGhost &&
+      frame % (lunging ? 2 : 4) === 0
+    ) {
       this.lastGhost = frame;
       this.ghost(f, lunging ? f.x - f.facing * 24 : f.x, theme.edge, 0.45);
     }
@@ -189,29 +287,52 @@ export class FighterView {
 
   /** A point rotated by the somersault, about the body's middle, and raised. */
   private tumbled(p: Point, pose: Pose): Point {
-    const [cos, sin, dx, dy] = [Math.cos(pose.flip), Math.sin(pose.flip), p.x - pose.dx, p.y + PIVOT];
-    return { x: pose.dx + dx * cos - dy * sin, y: -PIVOT + dx * sin + dy * cos - pose.lift };
+    const [cos, sin, dx, dy] = [
+      Math.cos(pose.flip),
+      Math.sin(pose.flip),
+      p.x - pose.dx,
+      p.y + PIVOT,
+    ];
+    return {
+      x: pose.dx + dx * cos - dy * sin,
+      y: -PIVOT + dx * sin + dy * cos - pose.lift,
+    };
   }
 
   /** Applies spin, somersault and lift to the drawn body only. */
   private place(pose: Pose): void {
     const origin = this.tumbled({ x: 0, y: 0 }, pose);
-    this.rig.parts.setPosition(origin.x * this.spin(pose), origin.y).setRotation(pose.flip).setScale(this.spin(pose), 1);
+    this.rig.parts
+      .setPosition(origin.x * this.spin(pose), origin.y)
+      .setRotation(pose.flip)
+      .setScale(this.spin(pose), 1);
   }
 
   /** Cast circle, cannon charge and cannon beam. */
-  private drawSpells(f: Fighter, frame: number, g: Phaser.GameObjects.Graphics): void {
+  private drawSpells(
+    f: Fighter,
+    frame: number,
+    g: Phaser.GameObjects.Graphics,
+  ): void {
     const world = this.ground.clear();
     const a = f.action;
     // The reworked Mage spells draw their own buildup, storm and barrier (fx/mageFx.ts).
-    const own = a?.def.id === 'magic_impact' || a?.def.id === 'magic_lances' || a?.def.id === 'magic_storm' || a?.def.id === 'enchanted_barrier';
+    const own =
+      a?.def.id === "magic_impact" ||
+      a?.def.id === "magic_lances" ||
+      a?.def.id === "magic_storm" ||
+      a?.def.id === "enchanted_barrier";
     if (a?.def.spell && !own && a.frame < a.def.startup) {
       const color = themeFor(f.def.id, f.id, a.def.id).edge;
       const grow = 0.4 + 0.6 * (a.frame / a.def.startup);
       g.lineStyle(3, color, 0.9).strokeEllipse(0, 0, 100 * grow, 26 * grow);
       for (let i = 0; i < 5; i++) {
         const turn = frame / 12 + (i * Math.PI * 2) / 5;
-        g.fillStyle(color, 0.9).fillCircle(Math.cos(turn) * 50 * grow, Math.sin(turn) * 13 * grow, 3);
+        g.fillStyle(color, 0.9).fillCircle(
+          Math.cos(turn) * 50 * grow,
+          Math.sin(turn) * 13 * grow,
+          3,
+        );
       }
     }
     if (f.charge !== null) {
@@ -219,15 +340,29 @@ export class FighterView {
       const over = f.charge > 100;
       const r = 5 + f.charge / 14;
       g.fillStyle(over ? 0xfff0a0 : 0xffa63a, 0.85).fillCircle(-30, -128, r);
-      g.lineStyle(2, 0xffffff, 0.8).strokeCircle(-30, -128, r + 4 + Math.sin(frame / (over ? 3 : 8)) * 2);
+      g.lineStyle(2, 0xffffff, 0.8).strokeCircle(
+        -30,
+        -128,
+        r + 4 + Math.sin(frame / (over ? 3 : 8)) * 2,
+      );
     }
-    if (a?.def.id === 'magic_cannon' && a.frame >= a.def.startup && a.frame < a.def.startup + a.def.active) {
+    if (
+      a?.def.id === "magic_cannon" &&
+      a.frame >= a.def.startup &&
+      a.frame < a.def.startup + a.def.active
+    ) {
       // A standing beam for the whole release, thicker with more charge.
       const color = themeFor(f.def.id, f.id, a.def.id).edge;
       const [from, to] = [f.x + f.facing * 40, f.x + f.facing * a.def.range];
       const width = 10 + a.charge / 8 + Math.sin(frame) * 2;
-      for (const [w, tone, alpha] of [[width * 2, color, 0.3], [width, color, 0.75], [width * 0.35, 0xffffff, 0.95]]) {
-        world.lineStyle(w, tone, alpha).lineBetween(from, f.y - 62, to, f.y - 62);
+      for (const [w, tone, alpha] of [
+        [width * 2, color, 0.3],
+        [width, color, 0.75],
+        [width * 0.35, 0xffffff, 0.95],
+      ]) {
+        world
+          .lineStyle(w, tone, alpha)
+          .lineBetween(from, f.y - 62, to, f.y - 62);
         world.fillStyle(tone, alpha).fillCircle(from, f.y - 62, w * 0.75);
       }
     }
@@ -237,7 +372,9 @@ export class FighterView {
   private shade(f: Fighter, wash: number | null, flashing: boolean): void {
     const matrix = this.root.getLocalTransformMatrix();
     const local = (x: number, y: number) => matrix.applyInverse(x, y);
-    const lights = this.lights.near(f.x, f.y - PIVOT).map((l) => ({ ...l, ...local(l.x, l.y) }));
+    const lights = this.lights
+      .near(f.x, f.y - PIVOT)
+      .map((l) => ({ ...l, ...local(l.x, l.y) }));
     const hit = this.lights.impactOn(f.id);
     const flash = flashing ? (this.flashUntil - this.frame) / 5 : 0;
     this.lit.render({
@@ -248,56 +385,98 @@ export class FighterView {
       wash,
       impact: hit ? { ...hit, ...local(hit.x, hit.y) } : undefined,
       // White as it lands, then the color of whatever hit.
-      flash: flashing ? { color: flash > 0.6 || !hit ? 0xffffff : hit.color, amount: Math.min(0.85, flash) } : undefined,
+      flash: flashing
+        ? {
+            color: flash > 0.6 || !hit ? 0xffffff : hit.color,
+            amount: Math.min(0.85, flash),
+          }
+        : undefined,
       jitter: hit && hit.power === 3 && hit.age < 8 ? LIGHTING.jitter : 0,
     });
   }
 
-  sync(f: Fighter, frame: number): void {
+  sync(f: Fighter, frame: number, foe: Fighter): void {
     const previousX = this.lastX;
     this.lastX = f.x;
     this.frame = frame;
     this.root.setPosition(f.x, f.y);
     this.root.scaleX = f.facing;
     const air = Phaser.Math.Clamp((FLOOR_Y - f.y) / 150, 0, 1);
-    this.shadow.setPosition(f.x, FLOOR_Y + 2).setScale(1 - air * 0.5).setAlpha(1 - air * 0.5);
+    this.shadow
+      .setPosition(f.x, FLOOR_Y + 2)
+      .setScale(1 - air * 0.5)
+      .setAlpha(1 - air * 0.5);
 
     // Wall-clock frames, so the knockout still plays after the match stops ticking.
     const now = (this.scene.time.now * 60) / 1000;
     const dt = this.lastTime ? Math.min(4, now - this.lastTime) : 1;
     this.lastTime = now;
-    const a = f.action;
+    // Slow motion delays only what is drawn: `a` is the action as shown, a little
+    // behind the match during an impact. Match-stopped frames do not advance it.
+    if (f.action !== this.actionSeen) {
+      this.actionSeen = f.action;
+      this.hitStop.reset();
+    }
+    // Held: leave every part where it is. The match runs on underneath.
+    if (this.hitStop.step(dt)) return;
+    const lag = this.hitStop.lag;
+    const a =
+      f.action && lag > 0
+        ? { ...f.action, frame: Math.max(0, f.action.frame - lag) }
+        : f.action;
     const moved = f.x - previousX;
-    const reaction = this.reactions.update({
-      stun: f.stun,
-      busy: !!a || f.autoSwing > 0 || f.dodge > 0 || f.blocking || !f.grounded || Math.abs(moved) > 0.3 * dt,
-    }, dt);
-    const { pose, cutting, tilt = 0 } = this.animator.update({
-      cls: f.def.id,
-      moved: f.stun > 0 ? 0 : moved * f.facing,
-      grounded: f.grounded,
-      vy: f.vy,
-      attack: a && {
-        ...a.def,
-        at: a.plan.map((hit) => hit.at),
-        frame: a.frame,
-        style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
+    const reaction = this.reactions.update(
+      {
+        stun: f.stun,
+        busy:
+          !!a ||
+          f.autoSwing > 0 ||
+          f.dodge > 0 ||
+          f.blocking ||
+          !f.grounded ||
+          Math.abs(moved) > 0.3 * dt,
       },
-      autoSwing: f.stun > 0 ? 0 : f.autoSwing,
-      autoLength: (SUBS[this.sub].autoSwingFrames ?? AUTO_SWING_FRAMES) + (f.def.autoWindup ?? 0),
-      autoWindup: f.def.autoWindup,
-      drawsSub: !!a && this.visual?.kind === 'drawn' && this.visual.drawFor.includes(a.def.id),
-      blocking: f.blocking,
-      dodging: f.dodge > 0,
-      reaction,
-      dead: f.hp <= 0,
-      height: this.legScale,
-      dual: this.dual,
-    }, dt);
+      dt,
+    );
+    const {
+      pose,
+      cutting,
+      tilt = 0,
+    } = this.animator.update(
+      {
+        cls: f.def.id,
+        moved: f.stun > 0 ? 0 : moved * f.facing,
+        grounded: f.grounded,
+        vy: f.vy,
+        attack: a && {
+          ...a.def,
+          at: a.plan.map((hit) => hit.at),
+          frame: a.frame,
+          style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
+        },
+        autoSwing: f.stun > 0 || f.autoSwing <= 0 ? 0 : f.autoSwing + lag,
+        autoLength:
+          (SUBS[this.sub].autoSwingFrames ?? AUTO_SWING_FRAMES) +
+          (f.def.autoWindup ?? 0),
+        autoWindup: f.def.autoWindup,
+        drawsSub:
+          !!a &&
+          this.visual?.kind === "drawn" &&
+          this.visual.drawFor.includes(a.def.id),
+        blocking: f.blocking,
+        dodging: f.dodge > 0,
+        reaction,
+        dead: f.hp <= 0,
+        height: this.legScale,
+        dual: this.dual,
+      },
+      dt,
+    );
     this.pose = pose;
     const { rig } = this;
     // A teleport isn't movement, so it mustn't whip the hair and cape.
-    const speed = Math.abs(moved) > 60 ? 0 : (moved * f.facing) / Math.max(dt, 0.5);
+    const speed =
+      Math.abs(moved) > 60 ? 0 : (moved * f.facing) / Math.max(dt, 0.5);
     const joints = rig.apply(pose, now, speed);
     // Support skills deal no damage and shouldn't leave a ribbon.
     const slicing = cutting && pose.draw < 0.5 && (!a || a.def.damage > 0);
@@ -307,38 +486,86 @@ export class FighterView {
     const tip = (hand: Point, angle: number) => {
       const at = this.tumbled(hand, pose);
       const turned = angle + pose.flip;
-      return { x: f.x + at.x * facing, y: f.y + at.y, angle: facing > 0 ? turned : Math.PI - turned };
+      return {
+        x: f.x + at.x * facing,
+        y: f.y + at.y,
+        angle: facing > 0 ? turned : Math.PI - turned,
+      };
     };
-    this.ribbon?.update(slicing ? tip(joints.hand, pose.blade) : null, now, color);
-    this.ribbonB?.update(slicing ? tip(joints.handB, pose.bladeB) : null, now, color);
+    this.souls.draw(f, frame, foe, tip(joints.hand, pose.blade));
+    this.ribbon?.update(
+      slicing ? tip(joints.hand, pose.blade) : null,
+      now,
+      color,
+    );
+    this.ribbonB?.update(
+      slicing ? tip(joints.handB, pose.bladeB) : null,
+      now,
+      color,
+    );
     // The daggers lie along the forearms, not at the main weapon's angle.
-    const stabbing = cutting && (a?.def.id === KNIFE_FLURRY || a?.def.id === 'flincher_knife' || a?.def.id === 'arcane_strike');
-    const along = (hand: Point, elbow: Point) => tip(hand, Math.atan2(hand.y - elbow.y, hand.x - elbow.x));
-    this.knives?.[0].update(stabbing ? along(joints.hand, joints.elbow) : null, now, color);
-    this.knives?.[1].update(stabbing ? along(joints.handB, joints.elbowB) : null, now, color);
+    const stabbing =
+      cutting &&
+      (a?.def.id === KNIFE_FLURRY ||
+        a?.def.id === "flincher_knife" ||
+        a?.def.id === "arcane_strike");
+    const along = (hand: Point, elbow: Point) =>
+      tip(hand, Math.atan2(hand.y - elbow.y, hand.x - elbow.x));
+    this.knives?.[0].update(
+      stabbing ? along(joints.hand, joints.elbow) : null,
+      now,
+      color,
+    );
+    this.knives?.[1].update(
+      stabbing ? along(joints.handB, joints.elbowB) : null,
+      now,
+      color,
+    );
     this.place(pose);
 
     const wash = f.stun > 0 ? 0xff8888 : f.poison ? 0x99ff88 : null;
     const flashing = frame < this.flashUntil;
     // The shader washes and flashes over the real colors; without it, parts are repainted.
     for (const [img, tint, key] of rig.tinted) {
-      paint(img, key, this.lit.shaded ? tint : flashing ? 0xffffff : (wash ?? tint), flashing && !this.lit.shaded);
+      paint(
+        img,
+        key,
+        this.lit.shaded ? tint : flashing ? 0xffffff : (wash ?? tint),
+        flashing && !this.lit.shaded,
+      );
     }
     this.attackFx(f, frame, previousX);
-    drawDivine(this.divine, a?.def.id === 'divine_slash' && f.hp > 0
-      ? { frame: a.frame, startup: a.def.startup, x: f.x, y: f.y, facing: f.facing } : null);
+    drawDivine(
+      this.divine,
+      a?.def.id === "divine_slash" && f.hp > 0
+        ? {
+            frame: a.frame,
+            startup: a.def.startup,
+            x: f.x,
+            y: f.y,
+            facing: f.facing,
+          }
+        : null,
+    );
     // Same layers, just cleared by drawDivine. Effects follow the action frame and
     // vanish with it, so hit-stop freezes them and an interrupt leaves nothing behind.
     if (a && f.hp > 0) {
       (KATANA_FX[a.def.id] ?? DUAL_FX[a.def.id])?.(this.divine, {
-        id: a.def.id, frame: a.frame, startup: a.def.startup, at: a.plan.map((hit) => hit.at), x: f.x, y: f.y, facing: f.facing,
+        id: a.def.id,
+        frame: a.frame,
+        startup: a.def.startup,
+        at: a.plan.map((hit) => hit.at),
+        x: f.x,
+        y: f.y,
+        facing: f.facing,
         lift: this.pose.lift,
       });
     }
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     // Sonic Blade all but vanishes while it travels, leaving only afterimages.
-    const dash = a?.def.id === 'sonic_blade' ? a.def.dashThrough : undefined;
-    if (dash && a!.frame >= dash.from && a!.frame < dash.to) this.root.alpha = 0.12;
+    const dash = a?.def.id === "sonic_blade" ? a.def.dashThrough : undefined;
+    if (dash && a!.frame >= dash.from && a!.frame < dash.to)
+      this.root.alpha = 0.12;
     // Topple over instead of snapping flat.
     this.fall = f.hp <= 0 ? Math.min(1, this.fall + dt / 28) : 0;
     const lying = f.hp <= 0 ? this.fall * this.fall : tilt;
@@ -346,22 +573,43 @@ export class FighterView {
     // Rest the back on the floor rather than sinking into it.
     this.root.y = f.y - 9 * lying;
     this.stars.clear();
-    if (reaction?.kind === 'stun' && f.hp > 0) drawStars(this.stars, joints.neck, now);
+    if (reaction?.kind === "stun" && f.hp > 0)
+      drawStars(this.stars, joints.neck, now);
 
     if (this.lit.shaded) this.shade(f, wash, flashing);
 
     const g = this.aura.clear();
     if (f.deflecting) g.lineStyle(5, 0xffffff, 0.9).strokeCircle(0, -58, 64);
     if (f.blocking) g.fillStyle(0x6fb7ff, 0.3).fillEllipse(32, -58, 26, 120);
-    if (f.guardFlash > 0) g.lineStyle(3, 0x9dffb4, f.guardFlash / 12).strokeCircle(0, -58, 58);
-    if (f.grace > 0) g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
-    if (f.aura.frames > 0) g.lineStyle(3, 0xffd23f, 0.55 + Math.sin(frame / 6) * 0.25).strokeEllipse(0, -56, 74, 128);
-    if (f.buffs.speedFrames > 0) g.fillStyle(0x66ffcc, 0.35).fillEllipse(0, 0, 70, 14);
-    if (f.buffs.mpFrames > 0) g.lineStyle(2, 0x4aa8ff, 0.5 + Math.sin(frame / 8) * 0.3).strokeCircle(0, -112, 9);
+    if (f.guardFlash > 0)
+      g.lineStyle(3, 0x9dffb4, f.guardFlash / 12).strokeCircle(0, -58, 58);
+    if (f.grace > 0)
+      g.lineStyle(3, 0xfff3a0, 0.8).strokeEllipse(0, -58, 94, 134);
+    if (f.aura.frames > 0)
+      g.lineStyle(3, 0xffd23f, 0.55 + Math.sin(frame / 6) * 0.25).strokeEllipse(
+        0,
+        -56,
+        74,
+        128,
+      );
+    if (f.buffs.speedFrames > 0)
+      g.fillStyle(0x66ffcc, 0.35).fillEllipse(0, 0, 70, 14);
+    if (f.buffs.mpFrames > 0)
+      g.lineStyle(2, 0x4aa8ff, 0.5 + Math.sin(frame / 8) * 0.3).strokeCircle(
+        0,
+        -112,
+        9,
+      );
     // One pip per remaining Gladiate charge, and per stored Wind stack.
-    for (let i = 0; i < (f.ward?.charges ?? 0); i++) g.fillStyle(0xffd36b, 0.95).fillCircle(-12 + i * 12, -150, 4);
-    for (let i = 0; i < f.wind; i++) g.fillStyle(0x6fe8b0, 0.9).fillCircle(-24 + i * 12, -138, 3);
-    if (f.moonFrames > 0) g.lineStyle(2, 0x9fb4ff, 0.8).beginPath().arc(-34, -112, 8, 0.8, 5.4).strokePath();
+    for (let i = 0; i < (f.ward?.charges ?? 0); i++)
+      g.fillStyle(0xffd36b, 0.95).fillCircle(-12 + i * 12, -150, 4);
+    for (let i = 0; i < f.wind; i++)
+      g.fillStyle(0x6fe8b0, 0.9).fillCircle(-24 + i * 12, -138, 3);
+    if (f.moonFrames > 0)
+      g.lineStyle(2, 0x9fb4ff, 0.8)
+        .beginPath()
+        .arc(-34, -112, 8, 0.8, 5.4)
+        .strokePath();
     this.drawSpells(f, frame, g);
     if (f.knife) g.lineStyle(2, 0x7de0ff, 0.7).strokeEllipse(0, 0, 80, 18);
   }

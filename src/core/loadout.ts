@@ -24,7 +24,8 @@ const KATANA_EXTRA = ['triple_thrust', 'tenryu', 'kasumisetsu', 'garyou'];
 
 /** The I skill, after synergies. */
 export const specialSkill = (cls: ClassId, sub: SubId): string =>
-  hasPoisonSynergy(cls, sub) ? 'poison_reception' : CLASSES[cls].skillI;
+  hasPoisonSynergy(cls, sub) ? 'poison_reception'
+    : cls === 'bowgun' ? (sub === 'daggers' ? 'hunt_dagger' : sub === 'shield' ? 'hunt_shield' : 'hunt_arrow') : CLASSES[cls].skillI;
 
 export function skillPool(cls: ClassId, sub: SubId): string[] {
   const subSkill = SUBS[sub].skill;
@@ -33,7 +34,7 @@ export function skillPool(cls: ClassId, sub: SubId): string[] {
   const ids = [
     CLASSES[cls].skillU, ...(CLASSES[cls].extraSkills ?? []), specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []), ...extra,
     // Triple Thrust already repositions, and the Katana needs the hotbar slot.
-    ...SUPPORT_SKILLS.filter((id) => !katana || id !== 'shadow_step'),
+    ...SUPPORT_SKILLS.filter((id) => (!katana || id !== 'shadow_step') && (cls !== 'bowgun' || id !== 'focus')),
   ];
   return ids.filter((id) => id in SKILLS);
 }
