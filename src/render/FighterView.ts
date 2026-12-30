@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../config';
 import { drawDivine } from './fx/divineFx';
+import { DUAL_FX } from './fx/dualFx';
 import { KATANA_FX } from './fx/katanaFx';
 import type { Fighter } from '../core/Fighter';
 import { HEIGHT_SCALES } from '../core/appearance';
@@ -329,8 +330,9 @@ export class FighterView {
     // Same layers, just cleared by drawDivine. Effects follow the action frame and
     // vanish with it, so hit-stop freezes them and an interrupt leaves nothing behind.
     if (a && f.hp > 0) {
-      KATANA_FX[a.def.id]?.(this.divine, {
+      (KATANA_FX[a.def.id] ?? DUAL_FX[a.def.id])?.(this.divine, {
         id: a.def.id, frame: a.frame, startup: a.def.startup, at: a.plan.map((hit) => hit.at), x: f.x, y: f.y, facing: f.facing,
+        lift: this.pose.lift,
       });
     }
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;

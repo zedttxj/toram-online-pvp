@@ -1,3 +1,4 @@
+import { DUAL_FX } from './dualFx';
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../../config';
 import type { FxSource, GameEvent } from '../../core/types';
@@ -36,6 +37,8 @@ export class ClassFx {
   }
 
   slash(e: Of<'slash'>): void {
+    // Dual Sword skills draw their own two-colour cuts (dualFx.ts).
+    if (DUAL_FX[e.src.skill ?? '']) return;
     const swing: Swing = { e, theme: this.theme(e.src), big: this.big(e.src) };
     if (e.src.skill === 'magic_cannon') {
       // Outer glow and hot core; thin enough to leave both fighters visible.

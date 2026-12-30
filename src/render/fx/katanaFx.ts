@@ -15,6 +15,8 @@ export interface SkillCast {
   x: number;
   y: number;
   facing: number;
+  /** How high the caster is drawn. */
+  lift?: number;
 }
 
 /** Misty rose: pale, translucent cuts. */
