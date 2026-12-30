@@ -208,6 +208,7 @@ export class Match {
     const tapped = dir !== f.held ? dir : 0;
     f.held = dir;
     if (tapped && f.action) this.readDirection(f, f.action, tapped * f.facing);
+    if (f.action?.def.slide) this.slide(f, f.action, dir, tapped);
 
     let move = 0;
     const a = f.action;
@@ -311,6 +312,7 @@ export class Match {
     if (f.buffs.mpFrames > 0 && --f.buffs.mpFrames === 0) f.buffs.mpOnHit = 0;
     if (f.moonFrames > 0) f.moonFrames--;
     this.tickNightmare(f);
+    for (const id in f.cooldowns) if (f.cooldowns[id] > 0) f.cooldowns[id]--;
     if (f.boost && --f.boost.frames <= 0) f.boost = null;
     if (f.ward && --f.ward.frames <= 0) {
       this.restoreMp(f, f.ward.charges * f.ward.def.mpPerUnused);
@@ -512,6 +514,10 @@ export class Match {
       this.tag(f, "RESISTED", "#c9a2ff");
       return false;
     }
+    if (f.cooldowns[def.id] > 0) {
+      this.tag(f, "RECHARGING", "#8899aa");
+      return false;
+    }
     const cancelling = !!def.nightmare && f.nightmare.frames > 0;
     if (def.nightmare && !cancelling) {
       const reason = f.nightmare.cooldown > 0 ? 'RECHARGING' : f.hp <= f.def.hp * SOULS.nightmare.floor ? 'HP TOO LOW' : '';
@@ -607,6 +613,7 @@ export class Match {
       Math.min(def.area?.reach ?? 0, (foe.x - f.x) * f.facing),
     );
     const areaX = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
+    if (def.cooldown) f.cooldowns[def.id] = def.cooldown;
     f.action = {
       def,
       mods,
@@ -993,7 +1000,7 @@ export class Match {
       }
     }
     const end = d.startup + d.active + d.recovery;
-    if (a.frame >= end) {
+    if (a.sliding ? a.sliding.t >= d.slide!.frames : a.frame >= end) {
       if (a.mods.graceAfter) {
         f.grace = 120;
         this.tag(f, "INVINCIBLE", "#fff3a0");
@@ -1297,6 +1304,22 @@ export class Match {
     } else if (moveCancel && a.plan.length > 0 && a.hitsDone >= a.plan.length) {
       f.action = null;
       this.startNext(f);
+    }
+  }
+
+  /** Starts and drives a skill's escape slide. It is a continuation of the skill, not a cancel. */
+  private slide(f: Fighter, a: ActiveSkill, dir: number, tapped: number): void {
+    const { from, to, travel, speed } = a.def.slide!;
+    if (a.sliding) {
+      // Fastest at the push-off, easing to nothing as the feet plant.
+      f.x += a.sliding.dir * speed * Math.max(0, 1 - a.sliding.t / travel);
+      a.sliding.t++;
+      return;
+    }
+    // Only a press made during the skill counts: a key already held from a walk doesn't.
+    if (tapped) a.slidePress = tapped;
+    if (dir && dir === a.slidePress && a.frame >= from && a.frame <= to && a.hitsDone >= a.plan.length) {
+      a.sliding = { dir, t: 0 };
     }
   }
 

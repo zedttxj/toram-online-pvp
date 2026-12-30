@@ -90,6 +90,7 @@ export class Hud {
     this.stats[i].setText(`HP ${f.dummy?.infiniteHealth ? '∞' : Math.ceil(f.hp)}   MP ${Math.floor(f.mp)}   ${guard}   Dodge ${dodges}`);
     const flags = [f.chainOn ? 'Chain ON' : 'Chain OFF', i === 0 ? `Auto ${f.autoOn ? 'ON' : 'OFF'}` : '', f.knife ? 'Knife Combat' : '', f.aura.frames > 0 ? 'Saber Aura' : '', f.empower.frames > 0 ? 'Empowered' : '', f.armorBroken ? 'Armor Break' : ''];
     if (f.def.id === 'twohand' || f.def.id === 'halberd') flags.push(`Souls ${f.souls}/10`);
+    if (f.cooldowns.phantom_slash > 0) flags.push(`Phantom ${Math.ceil(f.cooldowns.phantom_slash / FPS)}s`);
     if (f.nightmare.frames) flags.push(`Nightmare ${Math.ceil(f.nightmare.frames / FPS)}s`);
     if (f.wind) flags.push(`Wind ${f.wind}`);
     if (f.ward) flags.push(`Gladiate ${f.ward.charges}`);

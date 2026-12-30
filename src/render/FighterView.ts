@@ -1,3 +1,4 @@
+import { PhantomSlideFx } from "./phantomSlide";
 import { SoulView } from "./soulView";
 import * as Phaser from "phaser";
 import { FLOOR_Y } from "../config";
@@ -48,6 +49,7 @@ export class FighterView {
   /** Spells fixed to the ground, which don't follow the fighter. */
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly souls: SoulView;
+  private readonly phantom: PhantomSlideFx;
   private readonly ribbon: WeaponTrail | null;
   private readonly ribbonB: WeaponTrail | null;
   /** Short trails for the daggers in each hand. */
@@ -116,6 +118,7 @@ export class FighterView {
     };
     this.ground = scene.add.graphics().setDepth(9);
     this.souls = new SoulView(scene);
+    this.phantom = new PhantomSlideFx(scene);
     this.root.add(this.stars);
 
     const theme = themeFor(id, fighter.id);
@@ -452,6 +455,8 @@ export class FighterView {
           ...a.def,
           at: a.plan.map((hit) => hit.at),
           frame: a.frame,
+          sliding: a.sliding,
+          facing: f.facing,
           style: skillFx(a.def.id).style ?? CLASS_FX[f.def.id].auto,
         },
         autoSwing: f.stun > 0 || f.autoSwing <= 0 ? 0 : f.autoSwing + lag,
@@ -493,6 +498,7 @@ export class FighterView {
       };
     };
     this.souls.draw(f, frame, foe, tip(joints.hand, pose.blade));
+    this.phantom.draw(f);
     this.ribbon?.update(
       slicing ? tip(joints.hand, pose.blade) : null,
       now,

@@ -1,3 +1,4 @@
+import { phantomSlide } from './phantomSlide';
 import { soulAttack } from './soulMotion';
 /** Turns a fighter's state into a smoothly blended pose. Cosmetic only: no Phaser, no combat rules. */
 import type { ClassId } from '../core/types';
@@ -19,7 +20,7 @@ export interface AnimState {
   moved: number;
   grounded: boolean;
   vy: number;
-  attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number; at?: number[]; dashThrough?: { from: number; to: number } } | null;
+  attack: { id: string; style: FxStyle; frame: number; startup: number; active: number; recovery: number; hits: number; at?: number[]; dashThrough?: { from: number; to: number }; slide?: { travel: number; frames: number }; sliding?: { dir: number; t: number }; facing?: number } | null;
   autoSwing: number;
   /** Frames the whole auto-attack animation lasts. */
   autoLength?: number;
@@ -190,6 +191,10 @@ export class Animator {
     if (s.reaction && s.reaction.kind !== 'flinch') return react(s.reaction);
     if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
     if (s.attack && isDaggerSkill(s.attack.id)) return daggerSkill(s.attack, ready);
+    if (s.attack?.sliding) {
+      const { slide, sliding, facing } = s.attack;
+      return phantomSlide(sliding.t, slide!.travel, slide!.frames, sliding.dir === facing, ready);
+    }
     const soul = s.attack && soulAttack(s.attack, ready);
     if (soul) return soul;
     if (s.attack) {
