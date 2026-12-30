@@ -261,6 +261,14 @@ export interface SkillDef {
   /** The hit knocks down (shared tumble immunity) instead of flinching. */
   interrupt?: 'tumble';
   restoreMp?: number;
+  /** Frames from a cast before the same skill can be used again. */
+  cooldown?: number;
+  /**
+   * After the last hit, a direction pressed during the skill turns the rest of it into a
+   * slide that way: `frames` long, travelling for `travel` of them, then planted. The
+   * slide can start from frame `from` to `to`, and ends any invulnerability.
+   */
+  slide?: { from: number; to: number; travel: number; frames: number; speed: number };
   /** May walk during recovery. */
   moveInRecovery?: boolean;
   /** Pressing toward or away from the foe during the attack chains into another skill. */

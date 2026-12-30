@@ -13,7 +13,8 @@
     "test:defense": "esbuild scripts/defense-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/defense-test.cjs && node node_modules/.tmp/defense-test.cjs",
     "test:hitstop": "esbuild scripts/hitstop-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/hitstop-test.cjs && node node_modules/.tmp/hitstop-test.cjs",
     "test:soul": "esbuild scripts/soul-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/soul-test.cjs && node node_modules/.tmp/soul-test.cjs",
-    "test:bowgun": "esbuild scripts/bowgun-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/bowgun-test.cjs && node node_modules/.tmp/bowgun-test.cjs"
+    "test:bowgun": "esbuild scripts/bowgun-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/bowgun-test.cjs && node node_modules/.tmp/bowgun-test.cjs",
+    "test:phantom": "esbuild scripts/phantom-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/phantom-test.cjs && node node_modules/.tmp/phantom-test.cjs"
   },
   "dependencies": {
     "phaser": "4.3.0"

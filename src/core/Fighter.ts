@@ -58,6 +58,10 @@ export interface ActiveSkill {
   areaX: number;
   /** A Lunar Slash charge still owes this skill an echo. */
   moon: boolean;
+  /** A direction pressed during a skill that can slide: 1 right, -1 left. */
+  slidePress?: number;
+  /** The slide under way: its direction and ticks elapsed. */
+  sliding?: { dir: number; t: number };
   /** Soul Hunter: enough souls were held at the cast to earn its evasion window. */
   evade?: boolean;
   /** Soul Hunter: souls spent on release. */
@@ -128,6 +132,8 @@ export class Fighter {
   souls = 0;
   soulHp = 0;
   nightmare = { frames: 0, cooldown: 0 };
+  /** Frames left before each skill with a cooldown can be used again. */
+  cooldowns: Record<string, number> = {};
   /** Stored Magic Cannon charge, 0-200%. Null when not charging. */
   charge: number | null = null;
   barrier: (NonNullable<SkillDef['barrier']> & { x: number }) | null = null;
@@ -177,7 +183,7 @@ export class Fighter {
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
     const a = this.action;
-    const skill = a?.def.invulnerableFrom !== undefined && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
+    const skill = a?.def.invulnerableFrom !== undefined && !a.sliding && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
       && a.frame < (a.def.invulnerableUntil ?? Infinity);
     return dodging || skill || this.grace > 0;
   }

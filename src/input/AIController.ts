@@ -65,7 +65,7 @@ export class AIController implements Controller {
       // Hotbar skills that attack, or that open an enabled combo.
       const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
-        id && (id !== 'garyou' || me.stacks >= 3) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
+        id && (id !== 'garyou' || me.stacks >= 3) && !(me.cooldowns[id] > 0) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
           && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && (!me.barrier || Math.abs(me.x - me.barrier.x) > 300)) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
@@ -88,7 +88,7 @@ export class AIController implements Controller {
     for (const c of combos) {
       const def = SKILLS[c.slots[0].skill];
       const slot = bar.indexOf(def.id);
-      if (c.role !== role || slot < 0 || me.mp < def.mp) continue;
+      if (c.role !== role || slot < 0 || me.mp < def.mp || me.cooldowns[def.id] > 0) continue;
       const reaches = def.damage === 0 || !!def.projectile || role === 'gapClose' || dist <= def.range;
       if (reaches) return `slot${slot}`;
     }
