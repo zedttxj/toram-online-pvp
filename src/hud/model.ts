@@ -5,7 +5,7 @@
 import { FPS } from '../config';
 import type { Fighter } from '../core/Fighter';
 import { activeCombo, hotbar, usableSlots } from '../core/loadout';
-import { DIVINE_STACKS, type Match, MAX_STACKS } from '../core/Match';
+import { chargeLevel, DIVINE_STACKS, type Match, MAX_STACKS } from '../core/Match';
 import { skillCost, skillRefusal, skillToUse } from '../core/skillCost';
 import { AUTO, KNIFE_FLURRY } from '../data/ampr';
 import { DEFENSE } from '../data/defense';
@@ -95,7 +95,7 @@ export function slotModel(f: Fighter, skill: string | null): SlotModel {
   const busy = f.stun > 0 || !!a || f.dodge > 0 || f.blocking;
   const poor = !refused && f.mp < cost;
   const state: SlotState = performing ? 'on' : follow ? 'ready' : refused ? 'locked' : poor ? 'poor' : busy ? 'busy' : 'ready';
-  const level = f.charging?.id === skill ? SKILLS[skill].charged!.levels.filter((at) => f.charging!.frames >= at).length : null;
+  const level = f.charging?.id === skill ? chargeLevel(f) : null;
   return {
     skill, name: shortName(skill), cost, state,
     need: poor ? Math.ceil(cost - f.mp) : 0,
@@ -118,7 +118,8 @@ function chips(f: Fighter, side: number): string[] {
   if (f.cooldowns.phantom_slash > 0) list.push(`Phantom ${Math.ceil(f.cooldowns.phantom_slash / FPS)}s`);
   if (f.nightmare.frames) list.push(`Nightmare ${Math.ceil(f.nightmare.frames / FPS)}s`);
   if (f.twin) list.push(`Overheat ${f.heat}`);
-  if (f.charging) list.push(`Charging ${shortName(f.charging.id)}`);
+  if (f.charging) list.push(`Charging ${shortName(f.charging.id)}${f.def.id === 'marksman' ? ` Lv${chargeLevel(f)}${f.charging.stopped ? ' stopped' : ''}` : ''}`);
+  if (f.marked) list.push(`Marked ${Math.ceil(f.marked / FPS)}s`);
   if (f.wind) list.push(`Wind ${f.wind}`);
   if (f.ward) list.push(`Gladiate ${f.ward.charges}`);
   if (f.moonFrames) list.push('Moon');

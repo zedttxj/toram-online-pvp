@@ -3,6 +3,7 @@ import type { Match, Projectile } from '../core/Match';
 import { skillFx, themeFor } from '../data/fx';
 import { paint } from '../textures/paint';
 import type { Layers } from './fx/brush';
+import { isBowShot } from './fx/bowTrails';
 import type { ClassFx } from './fx/ClassFx';
 import { sonicFront } from './fx/knuckleFx';
 
@@ -46,14 +47,20 @@ export class ProjectileViews {
       const big = !!skillFx(p.def.id).heavy;
       // A Storm Blaze grows with the Wind spent on it.
       const gust = p.def.wind ? 1 + (p.damage / p.def.damage - 1) * 0.5 : 1;
-      view.image.setPosition(p.x, p.y).setFlipX(p.vx < 0).setScale(big ? 1.35 : gust).setAngle(spell ? frame * 14 : 0);
+      // An aimed arrow points where it flies.
+      const tilt = p.vy ? Math.atan(p.vy / p.vx) * (180 / Math.PI) : 0;
+      view.image.setPosition(p.x, p.y).setFlipX(p.vx < 0).setScale(big ? 1.35 : gust).setAngle(spell ? frame * 14 : tilt);
+      if (p.def.id === 'snipe') view.image.setScale(1.9, 1.3);
+      if (p.def.id === 'bow_cross_fire_release') view.image.setScale(1.2 + p.damage / 400, 0.9 + p.damage / 300);
+      if (p.def.id === 'bow_arrow') view.image.setScale(0.85);
       // Lances are drawn whole, with their trails, by MageFx.
       view.image.setVisible(p.def.id !== 'magic_lances' && p.def.id !== 'sonic_wave');
       if (p.def.id === 'sonic_wave') sonicFront(this.waves, p.x, p.y, p.vx < 0 ? -1 : 1, frame);
       if (p.def.id === 'magic_arrows') view.image.setScale(0.65);
-      if (p.def.id !== 'magic_lances' && frame - view.trailedAt >= 2) {
+      // Bow arrows draw their own trails (fx/bowTrails).
+      if (p.def.id !== 'magic_lances' && !isBowShot(p) && frame - view.trailedAt >= 2) {
         view.trailedAt = frame;
-        this.fx.projectileTrail({ id: p.owner, cls, skill: p.def.id, smite: p.smite }, p.x, p.y, p.vx);
+        this.fx.projectileTrail({ id: p.owner, cls, skill: p.def.id, smite: p.smite }, p.x, p.y, p.vx, p.vy);
       }
     }
   }

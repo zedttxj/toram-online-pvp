@@ -46,7 +46,9 @@ export const SKILL_LIGHT: Record<string, SkillLight> = {
   magic_arrows: s(1, 'arcane'), magic_lances: s(2, 'arcane'), magic_impact: s(2, 'arcane'),
   magic_storm: s(2, 'wind'), magic_cannon: s(3, 'fire'), cannon_charge: s(1, 'fire'),
   enchanted_barrier: s(1, 'electric'), maximizer: s(1, 'arcane'),
-  pierce_shot: s(1, 'electric'), volley: s(1),
+  // The Bow also lights each of these from two sides: see render/lighting/bowLight.ts.
+  pierce_shot: s(2, 'electric'), retrograde_shot: s(2, 'wind'), bow_cross_fire: s(2, 'wind'), bow_cross_fire_release: s(3, 'wind'),
+  snipe: s(2, 'electric'), volley: s(2, 'fire'), satellite_arrow: s(3, 'arcane'), decoy_shot: s(1, 'arcane'), vertical_air: s(2, 'wind'),
   knuckle_rush: s(1, 'fire'), spinning_slash: s(1, 'wind'), aerial_cut: s(2, 'fire'),
   phantom_slash: s(2, 'arcane'), shining_cross: s(2), lunar_misfortune: s(2, 'arcane'),
   storm_reaper: s(2, 'electric'), saber_aura: s(2), arcane_strike: s(2, 'arcane'),

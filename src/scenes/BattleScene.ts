@@ -8,6 +8,8 @@ import type { Controller } from '../input/Controller';
 import { HumanController } from '../input/HumanController';
 import { bindingsFor } from '../core/keybindings';
 import { Effects } from '../render/effects';
+import { toggleMute } from '../audio/sound';
+import { BowViews } from '../render/BowViews';
 import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
 import { LightField } from '../render/lighting/LightField';
@@ -38,6 +40,7 @@ export class BattleScene extends Phaser.Scene {
   private shots!: ProjectileViews;
   private mageFx!: MageFx;
   private bowgunFx!: BowgunFx;
+  private bow!: BowViews;
   private accumulator = 0;
   private frame = 0;
   private ending = false;
@@ -74,6 +77,9 @@ export class BattleScene extends Phaser.Scene {
     this.shots = new ProjectileViews(this, fx);
     this.mageFx = new MageFx(this);
     this.bowgunFx = new BowgunFx(this);
+    this.bow = new BowViews(this);
+    // M mutes, unless the player has put M to another use.
+    if (![...session.keys.hotbar, session.keys.toggleAuto].includes('KeyM')) this.input.keyboard?.on('keydown-M', toggleMute);
     this.createHud();
     this.listenForScreen();
     this.steadyShake();
@@ -128,6 +134,7 @@ export class BattleScene extends Phaser.Scene {
     this.shots.sync(this.match, this.frame);
     this.mageFx.sync(this.match);
     this.bowgunFx.sync(this.match);
+    this.bow.sync(this.match, this.frame);
     this.hud?.update(hudModel(this.match, this.ghost));
     if (this.hud) this.portraits.sync(this.cameras.main, this.hud.emblems(), this.density);
   }
