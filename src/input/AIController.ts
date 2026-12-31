@@ -25,6 +25,20 @@ export class AIController implements Controller {
       const push = a.frame >= a.def.startup && this.rng() < 0.15;
       return { left: push && want < 0, right: push && want > 0, block: false, pressed: [] };
     }
+    // Pursuit Step needs a fresh forward press: let go for a frame, then push.
+    if (me.def.pursuit && me.pursuit > 0 && !(me.cooldowns[me.def.pursuit] > 0) && Math.abs(foe.x - me.x) > 110) {
+      if (me.held === me.facing) return { left: false, right: false, block: false, pressed: [] };
+      return { left: me.facing < 0, right: me.facing > 0, block: false, pressed: [] };
+    }
+    if (a?.def.channel) {
+      const gap = Math.abs(foe.x - me.x);
+      const open = a.frame >= a.def.channel.min && gap < 420 && (foe.stun > 8 || !!foe.action);
+      const free = a.releaseAsked ? -1 : hotbar(me.loadout).indexOf('chariot');
+      return { left: false, right: false, block: false, pressed: open && free >= 0 ? [`slot${free}`] : [] };
+    }
+    // Abstract Step: slip out of a landed string when the foe is swinging back.
+    if (a?.def.abstract && a.connected && a.hitsDone < a.plan.length && foe.stun === 0 && !!foe.action && foe.action.def.damage > 0 && this.rng() < 0.3)
+      return { left: false, right: false, block: false, pressed: ['dodge'] };
     if (this.think-- > 0) return { ...this.plan, pressed: [] };
     this.think = 10 + Math.floor(this.rng() * 10);
 
@@ -73,11 +87,12 @@ export class AIController implements Controller {
       // Hotbar skills that attack, or that open an enabled combo.
       const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
-        id && (id !== 'garyou' || me.stacks >= 3) && !(me.cooldowns[id] > 0) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
+        id && (id !== 'asura_aura' || (!me.asura && dist < 260)) && (id !== 'chariot' || (dist > 180 && dist < 440 && (foe.stun > 0 || this.rng() < 0.3)))
+          && (id !== 'garyou' || me.stacks >= 3) && !(me.cooldowns[id] > 0) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
           // Bow Cross Fire: start a charge, or release one that is worth it.
           && (id !== 'bow_cross_fire' || !me.charging || chargeLevel(me) >= (me.charging.stopped ? 1 : 2))
           && (id !== 'decoy_shot' || !match.decoys.some((d) => d.owner === self))
-          && (SKILLS[id].damage > 0 || (SKILLS[id].decoy) || (SKILLS[id].barrier && (!me.barrier || Math.abs(me.x - me.barrier.x) > 300)) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
+          && (SKILLS[id].damage > 0 || SKILLS[id].channel || SKILLS[id].asura || (SKILLS[id].decoy) || (SKILLS[id].barrier && (!me.barrier || Math.abs(me.x - me.barrier.x) > 300)) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;

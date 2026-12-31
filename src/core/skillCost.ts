@@ -31,7 +31,7 @@ export function skillRefusal(f: Fighter, def: SkillDef): '' | 'RECHARGING' | 'HP
  */
 export function skillCost(f: Fighter, def: SkillDef): { cost: number; discounted: boolean } {
   const recast = def.id === 'tenryu' && f.ransei.frames > 0;
-  const full = endsNightmare(f, def) || (def.freeRepeat && f.freeRepeat === def.id) ? 0 : (recast ? RECAST_MP : def.mp);
+  const full = endsNightmare(f, def) || (def.asura && f.asura) || (def.freeRepeat && f.freeRepeat === def.id) ? 0 : (recast ? RECAST_MP : def.mp);
   const discounted = f.halfMp && full > 0 && !def.halvesNextMp;
   return { cost: discounted ? Math.round(full / 2) : full, discounted };
 }

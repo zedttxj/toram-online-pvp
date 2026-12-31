@@ -32,7 +32,7 @@ export function skillPool(cls: ClassId, sub: SubId): string[] {
   const extra = SUBS[sub].extraSkills ?? [];
   const katana = cls === 'katana';
   const ids = [
-    CLASSES[cls].skillU, ...(CLASSES[cls].extraSkills ?? []), specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(subSkill ? [subSkill] : []), ...extra,
+    CLASSES[cls].skillU, ...(CLASSES[cls].extraSkills ?? []), specialSkill(cls, sub), ...(katana ? KATANA_EXTRA : []), ...(CLASSES[cls].subSkills?.[sub] ?? []), ...(subSkill ? [subSkill] : []), ...extra,
     // Triple Thrust already repositions, and the Katana needs the hotbar slot.
     ...SUPPORT_SKILLS.filter((id) => ((!katana && cls !== 'knuckle') || id !== 'shadow_step') && (cls !== 'bowgun' || id !== 'focus')),
   ];
@@ -48,7 +48,10 @@ export const hotbarChoices = (loadout: Loadout): string[] => [
 
 /** The first ten choices, except that Knife Combat always makes the cut: it has no key of its own. */
 function defaultHotbar(loadout: Loadout): string[] {
-  const choices = hotbarChoices(loadout);
+  const benched = CLASSES[loadout.cls].benched ?? [];
+  const first = CLASSES[loadout.cls].hotbarFirst ?? [];
+  const all = hotbarChoices(loadout).filter((id) => !benched.includes(id));
+  const choices = [...first.filter((id) => all.includes(id)), ...all.filter((id) => !first.includes(id))];
   return SUBS[loadout.sub].knifeCombat && choices.length > HOTBAR_SIZE
     ? [...choices.slice(0, HOTBAR_SIZE - 1), KNIFE_COMBAT]
     : choices;

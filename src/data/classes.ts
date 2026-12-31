@@ -24,7 +24,10 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     hp: 3300, hpSegments: 7, mp: 95, speed: 4.4, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: { chance: 0.22, reduction: 0.4 }, guard: null, evasionCharges: 2, autoDamage: 26, autoRange: 150,
     skillU: 'crescent', skillI: 'lance',
-    extraSkills: ['soul_hunter_hb', 'eternal_nightmare'],
+    extraSkills: ['draconic_charge', 'dragon_tooth', 'strike_stab', 'chronos_drive', 'infinite_dimension', 'soul_hunter_hb', 'eternal_nightmare'],
+    subSkills: { daggers: ['assassin_stab', 'backstep'] },
+    // Sweeping Crescent and Dragon Lance also sit on U and I, so they can give up a slot.
+    hotbarFirst: ['draconic_charge', 'dragon_tooth', 'strike_stab', 'assassin_stab', 'backstep', 'soul_hunter_hb', 'eternal_nightmare'],
   },
   mage: {
     id: 'mage', name: 'Mage', blurb: 'Ranged arcana, large MP pool.', color: 0xb678ff,
@@ -43,7 +46,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'knuckle', name: 'Knuckles', blurb: 'Close-range martial artist. Slide in, chain strikes.', color: 0xff9a3c,
     hp: 2850, hpSegments: 6, mp: 110, speed: 5.0, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: null, guard: null, evasionCharges: 3, autoDamage: 24, autoRange: 95, skillU: 'slide', skillI: 'goliath_punch',
-    extraSkills: ['rush', 'triple_kick', 'shell_break', 'sonic_wave', 'floating_kick', 'geyser_kick', 'energy_control'],
+    extraSkills: ['rush', 'triple_kick', 'shell_break', 'sonic_wave', 'floating_kick', 'geyser_kick', 'energy_control', 'chariot', 'asura_aura'],
+    pursuit: 'pursuit_step', benched: ['floating_kick'],
   },
   marksman: {
     // The id stays 'marksman' so saved loadouts keep working.

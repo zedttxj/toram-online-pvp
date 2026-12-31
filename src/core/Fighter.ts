@@ -54,6 +54,14 @@ export interface ActiveSkill {
   wind: number;
   /** Magic Cannon charge (%) behind this shot. */
   charge: number;
+  /** A held charge: the release has been asked for. */
+  releaseAsked?: boolean;
+  /** How charged a beam was, 0..1. */
+  level?: number;
+  /** Frames the action still waits before starting (Fear). */
+  delay?: number;
+  /** This cast gets no invulnerability (another art granted it too recently). */
+  noInvuln?: boolean;
   /** Where an area spell was placed. */
   areaX: number;
   /** A Lunar Slash charge still owes this skill an echo. */
@@ -68,6 +76,29 @@ export interface ActiveSkill {
   souls?: number;
   /** Soul Hunter: where the slash was released. It expands from here and never moves. */
   origin?: { x: number; y: number };
+  /** Draconic Charge: rage 0-100 while held, and whether it has been released. */
+  rage: number;
+  held: number;
+  released: boolean;
+  /** Where the user stood when the skill began. */
+  originX: number;
+  /** Extra damage per hit, fixed by the first. Null until then. */
+  ailment: number | null;
+  /** This cast is being paid for the foe's mark. */
+  paidByMark: boolean;
+  /** A back stab landed from behind. */
+  behind: boolean;
+}
+
+/** Chronos Drive's repeating wound, carried by the victim. */
+export interface Mark {
+  owner: 0 | 1;
+  frames: number;
+  interval: number;
+  damage: number;
+  mp: number;
+  /** An Infinite Dimension cast has already been paid for this mark. */
+  spent: boolean;
 }
 
 export class Fighter {
@@ -145,6 +176,9 @@ export class Fighter {
   moonFrames = 0;
   /** Frames left of Retrograde Shot's mark. */
   marked = 0;
+  mark: Mark | null = null;
+  /** Time left on the bonus a Backstep earned. */
+  backstepFrames = 0;
   /** Time left in which a `repeatBoost` skill is boosted. */
   boost: { skill: string; frames: number } | null = null;
   ward: { charges: number; frames: number; def: WardDef } | null = null;
@@ -163,6 +197,20 @@ export class Fighter {
   regen = { frames: 0, perSecond: 0 };
   /** Storm Reaper's bonus for the next melee skill. */
   empower = { frames: 0, bonus: 0 };
+  /** Knuckles: frames left to press forward for Pursuit Step. */
+  pursuit = 0;
+  /** Asura Aura while it is on. */
+  asura: { frames: number; strain: number } | null = null;
+  /** The state after Asura ends: auto attacks bring barrages. */
+  release: { frames: number; strain: number } | null = null;
+  /** Abstract Step's ghost, finishing the string where the body left it. */
+  ghost: { x: number; y: number; vx: number; facing: 1 | -1; action: ActiveSkill } | null = null;
+  /** Just stepped out with Abstract Step: a skill can be cast at once, ending the hop. */
+  quick = false;
+  /** Frames before another art may grant invulnerability. */
+  iframeLock = 0;
+  /** Chariot's Fear: the next attack starts late. */
+  fear = { frames: 0, immune: 0 };
   /** Tenryu Ransei's buff. */
   ransei = { frames: 0, stacks: 0 };
 
@@ -179,13 +227,19 @@ export class Fighter {
     this.mp = this.def.mp;
   }
 
+  /** Dodge would leave a ghost right now. */
+  get canAbstract(): boolean {
+    const a = this.action;
+    return !!a?.def.abstract && a.connected && a.hitsDone < a.plan.length
+      && this.iframeLock === 0 && !(this.cooldowns.abstract_step > 0) && this.evasion > 0;
+  }
   get grounded(): boolean {
     return this.y >= FLOOR_Y;
   }
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
     const a = this.action;
-    const skill = a?.def.invulnerableFrom !== undefined && !a.sliding && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
+    const skill = a?.def.invulnerableFrom !== undefined && !a.sliding && !a.noInvuln && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
       && a.frame < (a.def.invulnerableUntil ?? Infinity);
     return dodging || skill || this.grace > 0;
   }
