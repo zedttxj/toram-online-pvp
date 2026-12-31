@@ -299,7 +299,7 @@ export function createHud(
   const full = fullscreenButton('tool', { tabindex: '-1' });
   if (full) tools.push(full);
   tools.forEach((tool, i) => {
-    tool.style.cssText = `left:${w / 2 + (i - (tools.length - 1) / 2) * 40}px;top:${desktop ? 96 : mode === 'portrait' ? 74 : 60}px`;
+    tool.style.cssText = `left:${w / 2 + (i - (tools.length - 1) / 2) * 48}px;top:${desktop ? 96 : mode === 'portrait' ? 74 : 60}px`;
     stage.append(tool);
   });
 

@@ -101,15 +101,31 @@
 #hud .practice{position:absolute;display:flex;gap:8px;transform:translateX(-50%);white-space:nowrap}
 #hud .practice button{font:700 12px var(--serif);color:#fff6dd;padding:7px 10px;background:#1b1d3be6;border:1px solid #d9b56a88}
 
-#hud .tool{position:absolute;transform:translateX(-50%);width:34px;height:34px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;touch-action:manipulation;border-radius:9px;background:#0d0f22cc;border:1px solid #e7c07877;-webkit-tap-highlight-color:transparent}
-#hud .tool svg{width:18px;height:18px;fill:none;stroke:#f6f2ff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#hud .tool:hover{border-color:var(--gilt)}
+#hud .tool{position:absolute;transform:translateX(-50%);width:40px;height:40px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;touch-action:manipulation;border-radius:50%;background:radial-gradient(circle at 50% 28%,#353a72e6,#10122be6 72%);border:1.5px solid var(--gilt);box-shadow:0 0 0 2px var(--ink),inset 0 0 8px #e7c07833,0 4px 10px #000a;transition:transform .12s,box-shadow .2s;-webkit-tap-highlight-color:transparent}
+#hud .tool svg{width:19px;height:19px;fill:none;stroke:#ffe6a8;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+#hud .tool:hover{box-shadow:0 0 0 2px var(--ink),inset 0 0 10px #e7c07877,0 0 14px #e7c07899}
+#hud .tool:active{transform:translateX(-50%) scale(.92)}
 
 /* Paused */
-#pause{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#07081499;color:#f4f1ff;font:14px/1.45 Verdana,'DejaVu Sans',sans-serif;text-align:center}
-#pause>div{display:flex;flex-direction:column;gap:12px;width:min(320px,100%);padding:22px;background:#0f1330f7;border-top:2px solid #e9c57e;box-shadow:0 14px 40px #000c}
-#pause h2{margin:0;font:400 26px Georgia,serif;color:#f3d693}
-#pause p{margin:0}
-#pause button{min-height:46px;border-radius:8px;border:1px solid #e7c07899;background:#1b1d3b;color:inherit;font:700 14px Verdana,sans-serif;cursor:pointer;touch-action:manipulation}
-#pause button.quit{background:#3b1824;border-color:#ea4f6a}
-#pause button:hover,#pause button:focus-visible{outline:2px solid #e7c078;outline-offset:2px}
+#pause{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:radial-gradient(#10132e99,#05060ee0);color:#f4f1ff;font:14px/1.45 'Nunito Sans','Segoe UI',sans-serif;text-align:center}
+#pause>div{position:relative;display:flex;flex-direction:column;gap:12px;width:min(340px,100%);max-height:100%;overflow:auto;padding:24px 22px;background:linear-gradient(#1a1f48f5,#0b0d22f7);box-shadow:inset 0 0 0 1px #e9c57e40,0 18px 50px #000d;animation:pause-in .22s cubic-bezier(.16,1,.3,1)}
+#pause>div::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,#0000,#e9c57e,#0000)}
+#pause h2{margin:0;font:400 28px/1.15 'Marcellus',Georgia,serif;color:#ffe6a8;text-shadow:0 0 18px #e9c57e66}
+#pause p{margin:0 0 6px;color:#bbb8d3}
+/* Pointed plates, like Enter battle. The edge is the button; the face sits inside it. */
+#pause button{position:relative;isolation:isolate;flex:none;display:flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:8px 26px;border:0;cursor:pointer;touch-action:manipulation;font:400 18px/1.1 'Marcellus',Georgia,serif;transition:transform .15s,filter .2s;-webkit-tap-highlight-color:transparent}
+#pause button,#pause button::before{clip-path:polygon(16px 0,calc(100% - 16px) 0,100% 50%,calc(100% - 16px) 100%,16px 100%,0 50%)}
+#pause button::before{content:'';position:absolute;inset:2px;z-index:-1}
+#pause svg{flex:none;width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#pause .go{color:#2a1600;background:#fff0c4}
+#pause .go::before{background:linear-gradient(#ffe6a8,#d99b38)}
+#pause .go svg{fill:currentColor}
+#pause .quit{color:#ffd5da;background:#c9566c}
+#pause .quit::before{background:linear-gradient(#3d1d33,#1d0f22)}
+#pause button:hover,#pause button:focus-visible{filter:brightness(1.15);transform:scale(1.035);outline:0}
+#pause button:active{transform:scale(.96)}
+/* The pointed shape would cut off an outline, so the keyboard's choice is marked inside it. */
+#pause button:focus-visible::before{box-shadow:inset 0 0 0 2px #fff}
+#pause .go:focus-visible::before{box-shadow:inset 0 0 0 2px #3a2000}
+@keyframes pause-in{from{opacity:0;transform:translateY(10px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){#pause>div{animation:none}#pause button,#hud .tool{transition:none}}
