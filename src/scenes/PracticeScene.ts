@@ -28,11 +28,7 @@ export class PracticeScene extends BattleScene {
       e.preventDefault();
       this.reset();
     });
-  }
-
-  /** Nothing is at stake here, so Escape leaves at once. */
-  protected bindEscape(): void {
-    this.input.keyboard?.on('keydown-ESC', () => this.leave());
+    kb.on('keydown-ESC', () => this.leave());
   }
 
   protected hudExtras() {

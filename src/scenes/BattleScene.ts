@@ -17,16 +17,11 @@ import { ClassFx } from '../render/fx/ClassFx';
 import { BowgunFx } from '../render/fx/bowgunFx';
 import { MageFx } from '../render/fx/mageFx';
 import { ProjectileViews } from '../render/ProjectileViews';
-import { type Layout, layoutFor, type Shot, shotFor } from '../hud/layout';
+import { type Layout, layoutFor, renderDensity, type Shot, shotFor } from '../hud/layout';
 import { hudModel } from '../hud/model';
-import { openPause } from '../hud/pause';
-import { Quality, renderDensity } from '../hud/quality';
 import { Portraits } from '../hud/portraits';
 import { createHud, type HudHandlers, type HudView } from '../hud/view';
 import { addArena, cropFront, THEMES } from '../textures/backdrops';
-
-/** Kept between fights, so a slow device is only measured once. */
-const quality = new Quality();
 
 export class BattleScene extends Phaser.Scene {
   protected match!: Match;
@@ -49,9 +44,6 @@ export class BattleScene extends Phaser.Scene {
   private accumulator = 0;
   private frame = 0;
   private ending = false;
-  /** Closes the pause box; set only while the fight is stopped. */
-  private unpause?: () => void;
-  private readonly phone = window.matchMedia('(pointer: coarse)').matches;
 
   constructor(key = 'Battle') {
     super(key);
@@ -71,9 +63,6 @@ export class BattleScene extends Phaser.Scene {
     this.frame = 0;
     this.ending = false;
     this.ghost = [];
-    this.unpause = undefined;
-    this.time.paused = false;
-    quality.restart();
     addArena(this, session.theme, true);
     this.extendArena();
     this.match = this.createMatch();
@@ -94,43 +83,11 @@ export class BattleScene extends Phaser.Scene {
     this.createHud();
     this.listenForScreen();
     this.steadyShake();
-    this.bindEscape();
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.unpause?.();
-      this.controllers.forEach((c) => c.destroy());
-    });
-  }
-
-  /** Escape stops a battle and asks before leaving. */
-  protected bindEscape(): void {
-    this.input.keyboard?.on('keydown-ESC', (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      if (this.unpause) this.resume();
-      else this.pause();
-    });
-  }
-
-  private pause(): void {
-    // A fight already decided goes on to its result.
-    if (this.unpause || this.ending) return;
-    this.human.reset();
-    this.tweens.pauseAll();
-    this.time.paused = true;
-    this.unpause = openPause({ resume: () => this.resume(), leave: () => this.scene.start('Menu', { screen: 'hub' }) });
-  }
-
-  private resume(): void {
-    this.unpause?.();
-    this.unpause = undefined;
-    // Nothing pressed while stopped should fire now.
-    this.human.reset();
-    this.tweens.resumeAll();
-    this.time.paused = false;
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.controllers.forEach((c) => c.destroy()));
   }
 
   update(_time: number, delta: number): void {
-    if (!this.unpause && quality.sample(this.game.loop.rawDelta)) this.applyResolution();
-    if (!this.unpause) this.accumulator += Math.min(delta, 100);
+    this.accumulator += Math.min(delta, 100);
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       this.tick();
@@ -191,25 +148,21 @@ export class BattleScene extends Phaser.Scene {
       release: (source) => this.human.release(source),
       ...this.hudExtras(),
     });
-    this.applyResolution();
+    const density = this.density;
+    const { x, y, width, height } = layout.view;
+    this.scale.setGameSize(Math.round(window.innerWidth * density), Math.round(window.innerHeight * density));
+    this.cameras.main.setViewport(x * density, y * density, width * density, height * density);
     this.shot = null;
   }
 
-  private applyResolution(): void {
-    const density = this.density;
-    const { x, y, width, height } = this.layout.view;
-    this.scale.setGameSize(Math.round(window.innerWidth * density), Math.round(window.innerHeight * density));
-    this.cameras.main.setViewport(x * density, y * density, width * density, height * density);
-  }
-
   /** Buttons only some modes have. */
-  protected hudExtras(): Pick<HudHandlers, 'reset' | 'exit' | 'leave'> {
-    return { leave: () => this.pause() };
+  protected hudExtras(): Pick<HudHandlers, 'reset' | 'exit'> {
+    return {};
   }
 
   /** Canvas pixels per CSS pixel. */
   private get density(): number {
-    return renderDensity(window.innerWidth, window.innerHeight, window.devicePixelRatio, this.phone, quality.level);
+    return renderDensity(window.innerWidth, window.innerHeight, window.devicePixelRatio);
   }
 
   /** Aims the camera so the fighters' floor sits just above the controls. */

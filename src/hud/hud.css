@@ -100,16 +100,3 @@
 
 #hud .practice{position:absolute;display:flex;gap:8px;transform:translateX(-50%);white-space:nowrap}
 #hud .practice button{font:700 12px var(--serif);color:#fff6dd;padding:7px 10px;background:#1b1d3be6;border:1px solid #d9b56a88}
-
-#hud .tool{position:absolute;transform:translateX(-50%);width:34px;height:34px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;touch-action:manipulation;border-radius:9px;background:#0d0f22cc;border:1px solid #e7c07877;-webkit-tap-highlight-color:transparent}
-#hud .tool svg{width:18px;height:18px;fill:none;stroke:#f6f2ff;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-#hud .tool:hover{border-color:var(--gilt)}
-
-/* Paused */
-#pause{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:16px;background:#07081499;color:#f4f1ff;font:14px/1.45 Verdana,'DejaVu Sans',sans-serif;text-align:center}
-#pause>div{display:flex;flex-direction:column;gap:12px;width:min(320px,100%);padding:22px;background:#0f1330f7;border-top:2px solid #e9c57e;box-shadow:0 14px 40px #000c}
-#pause h2{margin:0;font:400 26px Georgia,serif;color:#f3d693}
-#pause p{margin:0}
-#pause button{min-height:46px;border-radius:8px;border:1px solid #e7c07899;background:#1b1d3b;color:inherit;font:700 14px Verdana,sans-serif;cursor:pointer;touch-action:manipulation}
-#pause button.quit{background:#3b1824;border-color:#ea4f6a}
-#pause button:hover,#pause button:focus-visible{outline:2px solid #e7c078;outline-offset:2px}
