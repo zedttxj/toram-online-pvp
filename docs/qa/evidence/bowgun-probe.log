@@ -1,0 +1,73 @@
+[matrix] daggers pool                          ["bg_piercing","cross_fire","twin_storm","vanquisher","parabola_cannon","quick_loader","kairiki_ranshin","hunt_dagger"]
+[matrix] daggers default hotbar                ["bg_piercing","cross_fire","twin_storm","vanquisher","parabola_cannon","quick_loader","kairiki_ranshin","hunt_dagger","throwing_knife","knife_combat"]
+[matrix] arrows pool                           ["bg_piercing","cross_fire","twin_storm","vanquisher","parabola_cannon","quick_loader","kairiki_ranshin","hunt_arrow"]
+[matrix] arrows default hotbar                 ["bg_piercing","cross_fire","twin_storm","vanquisher","parabola_cannon","quick_loader","kairiki_ranshin","hunt_arrow","arrow_shot","shadow_step"]
+[matrix] shield pool                           ["bg_piercing","cross_fire","twin_storm","vanquisher","parabola_cannon","quick_loader","kairiki_ranshin","hunt_shield","shield_cannon"]
+[matrix] shield default hotbar                 ["bg_piercing","cross_fire","twin_storm","vanquisher","parabola_cannon","quick_loader","kairiki_ranshin","hunt_shield","shield_cannon","shadow_step"]
+[range] hunt_dagger [gap,dmg,mp,moved]         [[40,88,6.800000000000409,-30],[120,88,6.800000000000409,50],[300,88,6.800000000000409,230],[440,0,6.800000000000409,0],[600,0,6.800000000000409,0]]
+[range] hunt_arrow [gap,dmg,mp,moved]          [[40,92,8.80000000000041,0],[120,92,8.80000000000041,0],[300,92,8.80000000000041,0],[440,92,8.80000000000041,0],[600,92,8.80000000000041,0]]
+[range] hunt_shield [gap,dmg,mp,moved]         [[40,102,8.80000000000041,0],[120,102,8.80000000000041,0],[300,102,8.80000000000041,0],[440,102,8.80000000000041,0],[600,102,8.80000000000041,0]]
+[range] shield_cannon [gap,dmg,mp,moved]       [[40,70,10.80000000000041,0],[120,70,10.80000000000041,0],[300,70,10.80000000000041,0],[440,0,10.80000000000041,0],[600,0,10.80000000000041,0]]
+[range] vanquisher [gap,dmg,mp,moved]          [[40,180,35.80000000000041,0],[120,180,35.80000000000041,0],[300,180,35.80000000000041,0],[440,0,35.80000000000041,0],[600,0,35.80000000000041,0]]
+[range] parabola_cannon [gap,dmg,mp,moved]     [[40,150,12.80000000000041,0],[120,150,12.80000000000041,0],[300,150,12.80000000000041,0],[440,150,12.80000000000041,0],[600,0,12.80000000000041,0]]
+[charge] cross_fire [held,released,dmg,mp]     [[0,1,70,-14],[1,2,120,-12],[2,2,120,-9],[3,3,180,-4],[4,4,250,0],[5,5,330,0]]
+[charge] bg_piercing [held,released,dmg,mp]    [[0,0,60,-16],[1,1,82,-14],[2,2,104,-10],[3,3,126,-6]]
+[iframes] cross_fire                           [6,20]
+[iframes] cross_fire_release                   "none"
+[iframes] bg_piercing_release                  [10,21]
+[iframes] vanquisher                           "none"
+[iframes] hunt_dagger                          "none"
+[charge] Cross Fire charged, then Piercing     {"before":["cross_fire",87],"after":"bg_piercing","framesNow":21}
+[charge] Piercing charged, then Quick Loader   {"id":"cross_fire","frames":49}
+[charge] Cross Fire hit before level 1         null
+[charge] Cross Fire hit after level 2          {"id":"cross_fire","frames":87}
+[charge] kept through jump and walking         true
+[interrupt] release hit in startup: dmg, mp    [0,110]
+[repeat] tap twice 4 frames apart: charging, dmg ["cross_fire",0]
+[repeat] tap again near end of cast: charging, dmg [null,70]
+[heat] autos at a foe out of range: heat       0
+[heat] autos in range: heat (max 10)           10
+[heat] long stun: twin, heat before/after      [false,10,5]
+[heat] switch off with 10 MP: accepted         false
+[vanq] heat 0 buff false: dmg,heat,buffLeft,mp [180,0,false,71]
+[vanq] heat 5 buff false: dmg,heat,buffLeft,mp [270,0,false,91]
+[vanq] heat 0 buff true: dmg,heat,buffLeft,mp  [286,0,false,71]
+[vanq] heat 5 buff true: dmg,heat,buffLeft,mp  [376,0,false,91]
+[vanq] heat 10 buff false: dmg,heat,buffLeft,mp [297,5,false,91]
+[interrupt] Vanquisher broken in windup: heat,mp [5,65]
+[mp] cross_fire with 5 MP: accepted, mp        [false,5]
+[mp] vanquisher with 5 MP: accepted, mp        [false,5]
+[mp] hunt_arrow with 5 MP: accepted, mp        [false,5]
+[mp] parabola_cannon with 5 MP: accepted, mp   [false,5]
+[mp] release with 0 MP                         "cross_fire_release"
+[combo] cross_fire>hunt_arrow press 1 / press 2 [["cross_fire","hunt_arrow"],["cross_fire_release","hunt_arrow"]]
+[combo] hunt_arrow>cross_fire press 1 / press 2 [["hunt_arrow","cross_fire"],["hunt_arrow","cross_fire_release"]]
+[combo] twin_storm>vanquisher press 1 / press 2 [["twin_storm","vanquisher"],["twin_storm","vanquisher"]]
+[combo] vanquisher>twin_storm press 1 / press 2 [["vanquisher","twin_storm"],["vanquisher","twin_storm"]]
+[turn] hunt_arrow: foe crosses behind, dmg     0
+[turn] vanquisher: foe crosses behind, dmg     0
+[turn] parabola_cannon: foe crosses behind, dmg 0
+[edge] Wolf Sniper at the wall: x, foe x, dmg  [860,960,88]
+[air] hunt_arrow cast mid-jump, dmg            92
+[windup] cross_fire pressed at 10f (level 0) -> released 1
+[windup] cross_fire pressed at 20f (level 0) -> released 1
+[windup] cross_fire pressed at 50f (level 1) -> released 2
+[windup] cross_fire pressed at 110f (level 2) -> released 3
+[windup] bg_piercing pressed at 28f (level 0) -> released 1
+[interrupt] charged release broken in wind-up  {"dmg":0,"charging":{"id":"cross_fire","frames":192}}
+[combo] Twin Storm>Vanquisher, second press    {"before":{"twin":true,"heat":10},"after":{"twin":false,"heat":0},"vanquisherDmg":180}
+[armor] hunt_shield: damage taken of 100, still casting [60,true]
+[armor] hunt_arrow: damage taken of 100, still casting [100,false]
+[move] hunt_arrow: walk/jump/dodge during wind-up {"moved":0,"airborne":false,"casting":"hunt_arrow"}
+[move] vanquisher: walk/jump/dodge during wind-up {"moved":0,"airborne":false,"casting":"vanquisher"}
+[move] hunt_dagger: walk/jump/dodge during wind-up {"moved":0,"airborne":false,"casting":"hunt_dagger"}
+[move] shield_cannon: walk/jump/dodge during wind-up {"moved":0,"airborne":false,"casting":"shield_cannon"}
+[block] shield guard: damage taken of 100      50
+[interrupt] Multiple Hunt broken in wind-up: dmg, mp [0,91]
+[matrix] bg_piercing                           {"daggers":[104,110],"arrows":[104,110],"shield":[104,110]}
+[matrix] cross_fire                            {"daggers":[120,110],"arrows":[120,110],"shield":[120,110]}
+[matrix] twin_storm                            {"daggers":[0,110],"arrows":[0,110],"shield":[0,110]}
+[matrix] vanquisher                            {"daggers":[180,79],"arrows":[180,79],"shield":[180,79]}
+[matrix] parabola_cannon                       {"daggers":[150,102],"arrows":[150,102],"shield":[150,102]}
+[matrix] quick_loader                          {"daggers":[180,110],"arrows":[180,110],"shield":[180,110]}
+[matrix] kairiki_ranshin                       {"daggers":[0,110],"arrows":[0,110],"shield":[0,110]}
