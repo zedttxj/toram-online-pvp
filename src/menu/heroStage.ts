@@ -72,6 +72,11 @@ export class HeroStage {
     return this.at ? this.at.x - this.scene.scale.width / 2 : 0;
   }
 
+  /** Where the character stands, once it is on screen. */
+  get stand(): Readonly<Stand> | null {
+    return this.at;
+  }
+
   hide(): void {
     this.at = null;
     this.attack = null;
@@ -82,8 +87,8 @@ export class HeroStage {
     for (const layer of [this.glow, this.sigil, this.arc, this.sparks, this.stars]) layer.setVisible(false);
   }
 
-  /** `top` is the largest scale this window can ask for; `moonlight` runs from 0 to 1. */
-  update(actor: Actor, to: Stand, top: number, moonlight: number, dt: number, calm: boolean): void {
+  /** `top` is the largest scale this window can ask for; `moonlight` runs from 0 to 1, falling from `moon`. */
+  update(actor: Actor, to: Stand, top: number, moonlight: number, moon: { x: number; y: number }, dt: number, calm: boolean): void {
     this.actor = actor;
     this.dress(top);
     const rig = this.rig!;
@@ -150,12 +155,13 @@ export class HeroStage {
     const joints = rig.apply(pose, this.clock * 60, moved / Math.max(dt, 0.5));
     lit.view.setVisible(true);
     const theme = CLASS_FX[cls].theme;
-    const level = this.moon.update(at.x, at.y, at.scale, moonlight, this.clock, dt, calm);
+    const level = this.moon.update(at.x, at.y, at.scale, moon, moonlight, this.clock, dt, calm);
+    const tilted = Math.atan2(moon.x - at.x, at.y - moon.y);
     lit.render({
       mirrored: facing < 0,
       glow: { color: theme.edge, strength: this.appear },
       // The same moon lights the character from above, on the side the shaft comes from.
-      lights: [{ x: at.x + 62 * at.scale, y: at.y - 135 * at.scale, color: 0xbcdcff, power: 1.5 * level, radius: 190 * at.scale }],
+      lights: [{ x: at.x + Math.sin(tilted) * 145 * at.scale, y: at.y - Math.cos(tilted) * 145 * at.scale, color: 0xbcdcff, power: 1.5 * level, radius: 190 * at.scale }],
     });
 
     this.stars.clear().setVisible(true).setPosition(at.x, at.y).setScale(facing * size, size);
