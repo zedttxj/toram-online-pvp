@@ -87,6 +87,9 @@ const STANCE: Pose = {
   yaw: 0,
   yawB: 0,
   bladeYaw: 0,
+  chest: 0,
+  pelvis: 0,
+  plant: 0,
 };
 
 /** How each class stands when doing nothing. */
