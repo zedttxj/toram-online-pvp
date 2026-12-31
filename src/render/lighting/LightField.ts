@@ -76,7 +76,7 @@ export class LightField {
       const x = e.type === 'slash' ? e.x + e.facing * Math.min(e.range * 0.45, 120) : e.x;
       const y = e.type === 'buff' || e.type === 'blink' ? e.y - 60 : e.y;
       // The Bow draws its own floor light (bowLight.ts).
-      this.burst(x, y, color, power, e.type !== 'blink' && e.src.cls !== 'marksman');
+      this.burst(x, y, color, power, e.type !== 'blink' && e.src.cls !== 'marksman' && e.src.cls !== 'bowgun');
     }
     if (e.type === 'hit' && !e.resisted) {
       let { power } = skillLight(e.src.skill, e.src.smite);
@@ -86,7 +86,7 @@ export class LightField {
       const color = themeFor(e.src.cls, e.src.id, e.src.skill).edge;
       // Struck on the side facing the attacker.
       const x = e.x - e.dir * 12;
-      this.burst(x - e.dir * 30, e.y - 6, color, power, e.src.cls !== 'marksman');
+      this.burst(x - e.dir * 30, e.y - 6, color, power, e.src.cls !== 'marksman' && e.src.cls !== 'bowgun');
       this.impacts[e.target] = { x, y: e.y, color, power, start: this.now() };
     }
     if (e.type === 'deflect') this.burst(e.x, e.y, 0xfff2c0, 2);

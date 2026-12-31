@@ -45,6 +45,28 @@ export const LOOKS: Record<string, Look> = {
   vertical_air: look(0x1ff0e0, 0xeafffd, 0xff7a2e, 0x032a33, 0xff4f8b, 'feather', 'diamond'),
 };
 
+// Bowgun: edge, white-hot core, a clashing accent, a dark plate and a third spark colour.
+Object.assign(LOOKS, {
+  bg_piercing_release: look(0x35e0ff, 0xffffff, 0xff6a4d, 0x06182e, 0xffd36b, 'plus', 'shard'),
+  vanquisher: look(0xffa51f, 0xfff3c4, 0x8a3cff, 0x1a0630, 0xff2a55, 'plus', 'shard'),
+  hunt_arrow: look(0xffd54a, 0xffffff, 0x4b5bff, 0x14123a, 0xff7ad9, 'plus', 'needle'),
+  hunt_dagger: look(0xa6ff3d, 0xf6ffe0, 0x9b4dff, 0x190a2e, 0x2affd5, 'plus', 'shard'),
+  hunt_shield: look(0x5aa9ff, 0xffffff, 0xff8c2a, 0x10203a, 0xfff07a, 'plus', 'shard'),
+  parabola_cannon: look(0x4df3ff, 0xffffff, 0xff5c7a, 0x08303a, 0xc9a0ff, 'plus', 'shard'),
+  shield_cannon: look(0x3d6bff, 0xeaf0ff, 0xffc24d, 0x0c1238, 0x6affc0, 'plus', 'shard'),
+});
+
+/** The Bowgun's Cross Fire borrows the Bow's effects (not its body movement). */
+export const asBow = (cls: string, skill: string | null | undefined): string | null =>
+  cls === 'bowgun' && (skill === 'cross_fire' || skill === 'cross_fire_release') ? `bow_${skill}` : null;
+
+/** The look to light `skill` with, or null if it has none. */
+export const litSkill = (cls: string, skill: string | null | undefined): string | null => {
+  if (cls === 'marksman') return skill && skill !== 'bow_arrow' ? skill : null;
+  if (cls !== 'bowgun' || !skill) return null;
+  return asBow(cls, skill) ?? (skill in LOOKS ? skill : null);
+};
+
 export const lookOf = (skill: string | null | undefined): Look => LOOKS[skill ?? ''] ?? LOOKS.bow_arrow;
 
 type G = Phaser.GameObjects.Graphics;

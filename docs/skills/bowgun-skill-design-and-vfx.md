@@ -85,3 +85,26 @@ Timestamps: Cross Fire release, `bow-cross-fire.mp4` 11.7–18.6s (**Bow, VFX on
 Visuals: one angular sigil per charge, Overheat bar, amber lance and shock cone for Vanquisher, braced stance.
 
 **Not done:** Decoy Shot, second bowgun model, separate Multiple Hunt motions, Parabola roll and Silence, sound, gameplay capture. The AI does not charge deliberately or use Twin Storm or Cross Fire.
+
+## Animation: weight and grip
+`src/render/bowgun.ts`; studied against `bow.ts`, `bow-animation-and-vfx-research.md` and RigMuse stills.
+
+| Taken from the Bow | Changed for the Bowgun |
+|---|---|
+| Parts move from the ground up | Legs lead by more frames on heavier skills |
+| Five phases, head recovers last | Longer drop and bounce of the muzzle after a shot |
+| A held aim stays alive | Charge sinks the stance per level with breath and tremor |
+
+- The off hand is locked 11 px behind the main hand. It releases for throws, the raised shield, the dagger cut and reloading.
+- Normal shots have their own brace, hip kick and settle.
+- Mechanics, hit frames and effects are unchanged.
+
+![Animation](images/bowgun-animation.gif)
+![Before and after](images/bowgun-vanquisher-before-after.png)
+
+Images are the real Animator and skeleton drawn as stick figures. In-game appearance is not yet verified.
+
+## Effects and lighting pass
+- Round discs and rings are replaced by ragged bursts and thrown two-colour particles.
+- Bowgun skills now use the Bow's lighting (`render/lighting/bowLight.ts`): floor pools under shots and two-sided rim light, with a three-or-more colour look per skill (`bowLooks.ts`).
+- Cross Fire borrows the Bow's cast, charge, trail and impact effects (`asBow`). Body movement and mechanics stay the Bowgun's.

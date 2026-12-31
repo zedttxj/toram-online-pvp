@@ -15,7 +15,7 @@ import { type Joints, type Point, type Pose, solve, SAYA_ANGLE, sayaMouth, sayaP
 import { type Mount, subVisual } from './subVisuals';
 
 /** Off-hand position behind the main hand, for two-handed weapons. */
-const GRIP: Partial<Record<ClassId, number>> = { katana: 9, twohand: 11, halberd: 24, mage: 20 };
+const GRIP: Partial<Record<ClassId, number>> = { katana: 9, twohand: 11, halberd: 24, mage: 20, bowgun: 11 };
 /** The head canvas and the pixel on it where the neck sits. */
 const HEAD = { w: 80, h: 124, x: 40, y: 44, scale: 1.1 };
 

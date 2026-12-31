@@ -9,7 +9,7 @@ import { FLOOR_Y } from '../../config';
 import { chargeLevel, type Match } from '../../core/Match';
 import type { GameEvent } from '../../core/types';
 import { LIGHTING, type Power, skillLight } from '../../data/lighting';
-import { lookOf } from '../fx/bowLooks';
+import { litSkill, lookOf } from '../fx/bowLooks';
 import type { LocalLight } from './LitRig';
 
 interface Rim {
@@ -23,9 +23,10 @@ const atLeast = (skill: string | null): Power => Math.max(1, skillLight(skill).p
 
 /** The second rim of each burst, placed opposite the main one the light field makes. */
 export function bowRims(e: GameEvent): Rim[] {
-  if (!('src' in e) || e.src.cls !== 'marksman' || !e.src.skill || e.src.skill === 'bow_arrow') return [];
-  const { edge, accent } = lookOf(e.src.skill);
-  const power = atLeast(e.src.skill);
+  const skill = 'src' in e ? litSkill(e.src.cls, e.src.skill) : null;
+  if (!skill) return [];
+  const { edge, accent } = lookOf(skill);
+  const power = atLeast(skill);
   if (e.type === 'cast') return [{ x: e.x - e.dir * 120, y: e.y, color: accent, power }];
   if (e.type === 'hit' && !e.resisted) return [{ x: e.x + e.dir * 60, y: e.y - 20, color: accent, power }];
   // Arrows from the sky light whoever stands near, from both sides of the impact.
@@ -43,16 +44,17 @@ export function bowSteady(match: Match): LocalLight[] {
     lights.push({ x: x - facing * 62, y: y - 14, color: accent, power: 0.6 * amount, radius: 160 });
   };
   for (const f of match.fighters) {
-    if (f.def.id !== 'marksman') continue;
+    if (f.def.id !== 'marksman' && f.def.id !== 'bowgun') continue;
     const a = f.action;
-    if (a && a.frame < a.def.startup && a.def.id !== 'bow_arrow') {
+    const aimed = a && a.frame < a.def.startup ? litSkill(f.def.id, a.def.id) : null;
+    if (a && aimed) {
       const ramp = a.frame / a.def.startup;
       // Ice white washes the archer out at full strength.
-      pair(a.def.id, f.x, f.facing, f.y - 70, a.def.id === 'snipe' ? ramp * 0.6 : ramp);
+      pair(aimed, f.x, f.facing, f.y - 70, a.def.id === 'snipe' ? ramp * 0.6 : ramp);
       // The sight settles on the foe.
       const foe = match.fighters[1 - f.id];
       if (a.def.id === 'snipe') lights.push({ x: foe.x - f.facing * 40, y: foe.y - 70, color: lookOf('snipe').accent, power: 0.8 * ramp, radius: 110 });
-    } else if (f.charging) pair(f.charging.id, f.x, f.facing, f.y - 66, 0.55 + chargeLevel(f) * 0.18);
+    } else if (f.charging && litSkill(f.def.id, f.charging.id)) pair(litSkill(f.def.id, f.charging.id)!, f.x, f.facing, f.y - 66, 0.55 + chargeLevel(f) * 0.18);
   }
   for (const d of match.drops) {
     if (d.delay > d.warn) continue;
@@ -112,9 +114,8 @@ export class BowGlow {
   }
 
   play(e: GameEvent): void {
-    if (!('src' in e) || e.src.cls !== 'marksman' || !e.src.skill) return;
-    const skill = e.src.skill;
-    if (skill === 'bow_arrow') return;
+    const skill = 'src' in e ? litSkill(e.src.cls, e.src.skill) : null;
+    if (!skill) return;
     const power = atLeast(skill);
     if (e.type === 'cast') this.flash(e.x, e.y, skill, power, e.dir);
     if (e.type === 'hit' && !e.resisted) this.flash(e.x, e.y, skill, power, e.dir);
@@ -129,9 +130,11 @@ export class BowGlow {
     this.used = 0;
     const light = () => (this.held[this.used++] ??= this.glow()).setVisible(true);
     for (const p of match.projectiles) {
-      if (match.fighters[p.owner].def.id !== 'marksman') continue;
-      const { edge, accent } = lookOf(p.def.id);
-      const power = skillLight(p.def.id).power;
+      const cls = match.fighters[p.owner].def.id;
+      const shot = cls === 'marksman' ? p.def.id : litSkill(cls, p.def.id);
+      if (!shot) continue;
+      const { edge, accent } = lookOf(shot);
+      const power = skillLight(shot).power;
       const side = Math.sign(p.vx) || 1;
       // The higher the arrow, the wider and fainter its pool.
       const height = Math.min(1, Math.max(0, FLOOR_Y - p.y) / 320);
@@ -139,9 +142,9 @@ export class BowGlow {
       if (power > 1) this.haze(light, p.x - side * 24, p.y, 34 + power * 22, edge, 0.16 + power * 0.03);
     }
     for (const f of match.fighters) {
-      if (f.def.id !== 'marksman') continue;
+      if (f.def.id !== 'marksman' && f.def.id !== 'bowgun') continue;
       const a = f.action;
-      const skill = a && a.frame < a.def.startup && a.def.id !== 'bow_arrow' ? a.def.id : f.charging?.id;
+      const skill = litSkill(f.def.id, a && a.frame < a.def.startup ? a.def.id : f.charging?.id);
       if (!skill) continue;
       const amount = a && a.frame < a.def.startup ? a.frame / a.def.startup : 0.55 + chargeLevel(f) * 0.18;
       const { edge, accent } = lookOf(skill);

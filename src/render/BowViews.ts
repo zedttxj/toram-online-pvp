@@ -3,6 +3,7 @@
  * pips, the mark on a foe and the decoy. Drawn from match state every frame, so hit-stop
  * freezes it and an interrupt removes it. Outlines only, so fighters stay visible.
  */
+import { asBow } from './fx/bowLooks';
 import * as Phaser from 'phaser';
 import { play } from '../audio/sound';
 import { FLOOR_Y } from '../config';
@@ -38,16 +39,18 @@ export class BowViews {
     this.syncDecoys(match, frame);
     this.trails.sync(match, frame);
     for (const f of match.fighters) {
-      if (f.def.id !== 'marksman') continue;
+      const borrowed = asBow(f.def.id, f.action?.def.id) ?? asBow(f.def.id, f.charging?.id);
+      if (f.def.id !== 'marksman' && !borrowed) continue;
       const a = f.action;
+      const id = a ? (asBow(f.def.id, a.def.id) ?? a.def.id) : '';
       if (a !== this.seen[f.id]) {
         this.seen[f.id] = a;
-        if (a) this.anticipate(a.def.id);
+        if (a) this.anticipate(id);
       }
       if (f.hp <= 0) continue;
       const hand = { x: f.x + f.facing * 30, y: f.y - 62 };
-      if (a) this.aim(a, f.x, f.y, f.facing, hand, frame);
-      const load = f.def.id === 'marksman' ? f.charging : null;
+      if (a) this.aim({ ...a, def: { ...a.def, id } } as typeof a, f.x, f.y, f.facing, hand, frame);
+      const load = f.charging && (f.def.id === 'marksman' || asBow(f.def.id, f.charging.id)) ? f.charging : null;
       if (load) {
         const levels = SKILLS[load.id].charged!.levels;
         const level = chargeLevel(f);

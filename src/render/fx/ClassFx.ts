@@ -2,6 +2,7 @@ import { DUAL_FX } from "./dualFx";
 import * as Phaser from "phaser";
 import { play } from "../../audio/sound";
 import { bowCast, bowDecoy, bowDrop, bowHit } from "./bowFx";
+import { asBow } from "./bowLooks";
 import { FLOOR_Y } from "../../config";
 import type { FxSource, GameEvent } from "../../core/types";
 import {
@@ -398,6 +399,8 @@ export class ClassFx {
   /** A projectile leaving the caster or bow. */
   cast(e: Of<"cast">): void {
     if (MAGE_OWNED.has(e.src.skill ?? "")) return;
+    const borrowed = asBow(e.src.cls, e.src.skill);
+    if (borrowed) return bowCast(this.kit, { ...e, src: { ...e.src, skill: borrowed } });
     if (e.src.cls === "marksman") return bowCast(this.kit, e);
     const theme = this.theme(e.src);
     const big = this.big(e.src);
@@ -454,6 +457,8 @@ export class ClassFx {
   hit(e: Of<"hit">): void {
     // MageFx draws these hits itself.
     if (MAGE_OWNED.has(e.src.skill ?? "")) return;
+    const lent = asBow(e.src.cls, e.src.skill);
+    if (lent) return bowHit(this.kit, { ...e, src: { ...e.src, skill: lent } });
     if (e.src.cls === "marksman") {
       bowHit(this.kit, e);
       if (e.heavy || e.src.smite)
