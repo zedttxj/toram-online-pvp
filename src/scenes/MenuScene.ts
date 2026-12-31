@@ -148,7 +148,9 @@ export class MenuScene extends Phaser.Scene {
         };
         // Sharp enough for the largest stand this window has, so moving doesn't rebuild textures.
         const top = Math.min(4, Math.ceil((this.scale.height * 0.7 / BODY.h) * 2) / 2);
-        this.hero.update(actor, stand, top, dt, calm);
+        // Brightest where the character is being looked over and changed.
+        const studying = !!this.root.querySelector('.chrome:is(.at-character, .at-equipment, .at-appearance)');
+        this.hero.update(actor, stand, top, studying ? 1 : 0.5, dt, calm);
         return [];
       }
       // Capped, because each shaded character draws textures that grow with its scale.

@@ -12,6 +12,7 @@ import { buildRig, type Rig } from '../render/rig';
 import { drawStars } from '../render/stars';
 import { subVisual } from '../render/subVisuals';
 import type { Actor } from './dom';
+import { Moonlight } from './moonlight';
 
 /** Where the menu wants the character: its feet, in canvas pixels, and its size. */
 export interface Stand {
@@ -46,6 +47,7 @@ export class HeroStage {
   private clock = 0;
   private appear = 0;
   private motes: Mote[] = [];
+  private readonly moon: Moonlight;
   private readonly glow: Phaser.GameObjects.Graphics;
   private readonly sigil: Phaser.GameObjects.Container;
   private readonly rune: Phaser.GameObjects.Image;
@@ -54,6 +56,7 @@ export class HeroStage {
   private readonly stars: Phaser.GameObjects.Graphics;
 
   constructor(private readonly scene: Phaser.Scene) {
+    this.moon = new Moonlight(scene);
     this.glow = scene.add.graphics().setDepth(-3).setBlendMode(Phaser.BlendModes.ADD);
     // The rune turns inside a flattened container, so it lies on the floor.
     this.rune = scene.add.image(0, 0, 'fxRune').setBlendMode(Phaser.BlendModes.ADD);
@@ -73,13 +76,14 @@ export class HeroStage {
     this.at = null;
     this.attack = null;
     this.queue = [];
+    this.moon.hide();
     this.lit?.view.setVisible(false);
     this.rig?.parts.setVisible(false);
     for (const layer of [this.glow, this.sigil, this.arc, this.sparks, this.stars]) layer.setVisible(false);
   }
 
-  /** `top` is the largest scale this window can ask for. */
-  update(actor: Actor, to: Stand, top: number, dt: number, calm: boolean): void {
+  /** `top` is the largest scale this window can ask for; `moonlight` runs from 0 to 1. */
+  update(actor: Actor, to: Stand, top: number, moonlight: number, dt: number, calm: boolean): void {
     this.actor = actor;
     this.dress(top);
     const rig = this.rig!;
@@ -146,7 +150,13 @@ export class HeroStage {
     const joints = rig.apply(pose, this.clock * 60, moved / Math.max(dt, 0.5));
     lit.view.setVisible(true);
     const theme = CLASS_FX[cls].theme;
-    lit.render({ mirrored: facing < 0, glow: { color: theme.edge, strength: this.appear } });
+    const level = this.moon.update(at.x, at.y, at.scale, moonlight, this.clock, dt, calm);
+    lit.render({
+      mirrored: facing < 0,
+      glow: { color: theme.edge, strength: this.appear },
+      // The same moon lights the character from above, on the side the shaft comes from.
+      lights: [{ x: at.x + 62 * at.scale, y: at.y - 135 * at.scale, color: 0xbcdcff, power: 1.5 * level, radius: 190 * at.scale }],
+    });
 
     this.stars.clear().setVisible(true).setPosition(at.x, at.y).setScale(facing * size, size);
     if (reaction?.kind === 'stun') drawStars(this.stars, joints.neck, this.clock * 60);
