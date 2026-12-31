@@ -1,6 +1,7 @@
 /** The battle HUD as HTML over the game canvas. No Phaser, so it can be tried on its own. */
 import { type Control, type KeyConfig, keyLabel } from '../core/keybindings';
 import { h } from '../menu/dom';
+import { fullscreenButton } from '../menu/fullscreen';
 import { skillIcon } from '../menu/icons';
 import type { Layout } from './layout';
 import type { Cooldown, HudModel, SideModel, SlotModel } from './model';
@@ -8,6 +9,8 @@ import type { Cooldown, HudModel, SideModel, SlotModel } from './model';
 export interface HudHandlers {
   press(source: string, control: Control): void;
   release(source: string): void;
+  /** Battle only: stop and offer to leave. */
+  leave?: () => void;
   /** Practice only. */
   reset?: () => void;
   exit?: () => void;
@@ -25,6 +28,7 @@ const GLYPH = {
   block: 'M12 3 4 6v6c0 5 4 8 8 9 4-1 8-4 8-9V6z', jump: 'm6 12 6-6 6 6M6 19l6-6 6 6',
   left: 'm15 5-8 7 8 7', right: 'm9 5 8 7-8 7',
   auto: 'M4 12a8 8 0 0 1 14-5M20 12a8 8 0 0 1-14 5M18 3v4h-4M6 21v-4h4',
+  pause: 'M9 6v12M15 6v12',
   chain: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1',
 };
 
@@ -286,9 +290,22 @@ export function createHud(
     block = blocking(w - 92, height - 188, 60);
   }
 
+  // Under the timer, where neither side's status reaches. Kept out of Tab order so keys stay with the fight.
+  const tools: HTMLElement[] = [];
+  if (handlers.leave) {
+    const leave = handlers.leave;
+    tools.push(h('button', { type: 'button', tabindex: '-1', class: 'tool', 'aria-label': 'Pause or leave (Esc)', title: 'Pause or leave (Esc)', click: leave }, glyph('pause')));
+  }
+  const full = fullscreenButton('tool', { tabindex: '-1' });
+  if (full) tools.push(full);
+  tools.forEach((tool, i) => {
+    tool.style.cssText = `left:${w / 2 + (i - (tools.length - 1) / 2) * 40}px;top:${desktop ? 96 : mode === 'portrait' ? 74 : 60}px`;
+    stage.append(tool);
+  });
+
   if (handlers.exit) {
     const small = (label: string, run: () => void) => h('button', { type: 'button', tabindex: '-1', click: run }, label);
-    stage.append(h('div', { class: 'practice', style: `left:${w / 2}px;top:${mode === 'portrait' ? 118 : 92}px` },
+    stage.append(h('div', { class: 'practice', style: `left:${w / 2}px;top:${mode === 'portrait' ? 118 : mode === 'desktop' ? 140 : 104}px` },
       small('Reset (Bksp)', handlers.reset!), small('Exit (Esc)', handlers.exit)));
   }
 
