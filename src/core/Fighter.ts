@@ -76,6 +76,29 @@ export interface ActiveSkill {
   souls?: number;
   /** Soul Hunter: where the slash was released. It expands from here and never moves. */
   origin?: { x: number; y: number };
+  /** Draconic Charge: rage 0-100 while held, and whether it has been released. */
+  rage: number;
+  held: number;
+  released: boolean;
+  /** Where the user stood when the skill began. */
+  originX: number;
+  /** Extra damage per hit, fixed by the first. Null until then. */
+  ailment: number | null;
+  /** This cast is being paid for the foe's mark. */
+  paidByMark: boolean;
+  /** A back stab landed from behind. */
+  behind: boolean;
+}
+
+/** Chronos Drive's repeating wound, carried by the victim. */
+export interface Mark {
+  owner: 0 | 1;
+  frames: number;
+  interval: number;
+  damage: number;
+  mp: number;
+  /** An Infinite Dimension cast has already been paid for this mark. */
+  spent: boolean;
 }
 
 export class Fighter {
@@ -153,6 +176,9 @@ export class Fighter {
   moonFrames = 0;
   /** Frames left of Retrograde Shot's mark. */
   marked = 0;
+  mark: Mark | null = null;
+  /** Time left on the bonus a Backstep earned. */
+  backstepFrames = 0;
   /** Time left in which a `repeatBoost` skill is boosted. */
   boost: { skill: string; frames: number } | null = null;
   ward: { charges: number; frames: number; def: WardDef } | null = null;

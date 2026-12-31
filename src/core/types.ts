@@ -82,6 +82,10 @@ export interface ClassDef {
   benched?: string[];
   /** Class skills beyond U and I. They sit between the two on the hotbar. */
   extraSkills?: string[];
+  /** Skills to put on the default hotbar ahead of the rest, when there are more than fit. */
+  hotbarFirst?: string[];
+  /** Class skills that need a particular sub-weapon. */
+  subSkills?: Partial<Record<SubId, string[]>>;
 }
 export interface SubDef {
   defense?: DefenseModifiers;
@@ -293,6 +297,30 @@ export interface SkillDef {
    * slide can start from frame `from` to `to`, and ends any invulnerability.
    */
   slide?: { from: number; to: number; travel: number; frames: number; speed: number };
+  // Halberd. Sources and adaptations: docs/skills/halberd/
+  /**
+   * Held charge. Rage fills over `frames`; a direction press or a full bar releases it,
+   * an incoming area warning fills it at once. The user then dashes up to `dash` pixels.
+   */
+  rage?: { frames: number; perSlot: number; dash: [min: number, max: number] };
+  /** Leaps to where the foe stands (at most `reach`), then returns to the starting spot. */
+  leapStrike?: { reach: number; out: number; backFrom: number; backTo: number };
+  /** Cannot be flinched, stunned or posture broken while performing it. Damage is unchanged. */
+  unstoppable?: boolean;
+  /** Damage of each hit, when they differ. */
+  hitDamage?: number[];
+  /** Extra damage per hit against a foe who had a status ailment when the first hit landed. */
+  ailmentBonus?: number;
+  /** A landed hit marks the foe: repeated damage and a little MP for a while. */
+  mark?: { frames: number; interval: number; damage: number; mp: number };
+  /** MP per hit on a foe carrying your mark. Only one cast per mark is paid. */
+  markMp?: number;
+  /** Slips behind a committed foe, and does `damage` when striking from behind. */
+  backstab?: { damage: number; reach: number; from: number; to: number; past: number };
+  /** Retreat that empowers the next back stab, and pays MP if timed against a warning. */
+  backstep?: { distance: number; frames: number; bonus: number; warnMp: number };
+  /** Shows a warning zone of this skill's `range` around the user while it winds up. */
+  warns?: boolean;
   /** May walk during recovery. */
   moveInRecovery?: boolean;
   /** Pressing toward or away from the foe during the attack chains into another skill. */

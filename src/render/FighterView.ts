@@ -1,6 +1,7 @@
 import { PhantomSlideFx } from "./phantomSlide";
 import { SoulView } from "./soulView";
 import * as Phaser from "phaser";
+import { zoneOf } from "../core/Match";
 import { FLOOR_Y } from "../config";
 import { drawDivine } from "./fx/divineFx";
 import { DUAL_FX } from "./fx/dualFx";
@@ -53,6 +54,8 @@ export class FighterView {
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly souls: SoulView;
   private readonly phantom: PhantomSlideFx;
+  /** The floor warning under this fighter's area attack. */
+  private readonly warning: Phaser.GameObjects.Graphics;
   private readonly ribbon: WeaponTrail | null;
   private readonly ribbonB: WeaponTrail | null;
   /** Short trails for the daggers in each hand. */
@@ -127,6 +130,7 @@ export class FighterView {
     this.ground = scene.add.graphics().setDepth(9);
     this.souls = new SoulView(scene);
     this.phantom = new PhantomSlideFx(scene);
+    this.warning = scene.add.graphics().setDepth(9);
     this.root.add(this.stars);
 
     const theme = themeFor(id, fighter.id);
@@ -388,12 +392,44 @@ export class FighterView {
       .setScale(this.spin(pose), 1);
   }
 
+  /** Rage while Draconic Charge is held, and the Chronos Drive wound. */
+  private drawHalberd(f: Fighter, frame: number, g: Phaser.GameObjects.Graphics): void {
+    const a = f.action;
+    // Warning on the floor: red, hatched and pulsing, so it reads apart from spell art.
+    const zone = zoneOf(f);
+    if (zone && a) {
+      const world = this.warning.clear();
+      const pulse = 0.16 + 0.1 * Math.abs(Math.sin(frame / 5));
+      world.fillStyle(0xff2a2a, pulse).fillEllipse(zone.x, FLOOR_Y + 3, zone.radius * 2, 34);
+      world.lineStyle(2.5, 0xff5050, 0.95).strokeEllipse(zone.x, FLOOR_Y + 3, zone.radius * 2, 34);
+      for (let x = -zone.radius + 16; x < zone.radius; x += 26) world.lineStyle(2, 0xffb0a0, 0.6).lineBetween(zone.x + x - 7, FLOOR_Y + 10, zone.x + x + 7, FLOOR_Y - 4);
+    } else this.warning.clear();
+    if (a?.def.rage && !a.released) {
+      const full = a.rage >= 100;
+      const color = full ? 0xfff0a0 : 0xffa126;
+      // Embers rise faster and thicker as rage builds; the bar says exactly how far.
+      for (let i = 0; i < 3 + Math.floor(a.rage / 12); i++) {
+        const rise = (frame * (1 + a.rage / 90) + i * 23) % 70;
+        g.fillStyle(color, 1 - rise / 90).fillCircle(Math.sin(i * 2.4) * (24 + (i % 3) * 9), -rise, 4);
+      }
+      g.fillStyle(0x14121c, 0.85).fillRect(-27, -158, 54, 8);
+      g.fillStyle(color).fillRect(-25, -156, a.rage / 2, 4);
+      if (full) g.lineStyle(2, color, 0.5 + 0.4 * Math.sin(frame / 4)).strokeRect(-28, -159, 56, 10);
+    }
+    if (f.mark) {
+      const spin = frame / 20;
+      g.lineStyle(2.5, 0x9d86ff, 0.9).beginPath().arc(0, -132, 9, spin, spin + 4.6).strokePath();
+      g.lineBetween(0, -132, 0, -139).lineBetween(0, -132, 5, -130);
+    }
+  }
+
   /** Cast circle, cannon charge and cannon beam. */
   private drawSpells(
     f: Fighter,
     frame: number,
     g: Phaser.GameObjects.Graphics,
   ): void {
+    this.drawHalberd(f, frame, g);
     const world = this.ground.clear();
     const a = f.action;
     // The reworked Mage spells draw their own buildup, storm and barrier (fx/mageFx.ts).

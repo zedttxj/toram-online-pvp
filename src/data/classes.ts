@@ -24,7 +24,10 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     hp: 3300, hpSegments: 7, mp: 95, speed: 4.4, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: { chance: 0.22, reduction: 0.4 }, guard: null, evasionCharges: 2, autoDamage: 26, autoRange: 150,
     skillU: 'crescent', skillI: 'lance',
-    extraSkills: ['soul_hunter_hb', 'eternal_nightmare'],
+    extraSkills: ['draconic_charge', 'dragon_tooth', 'strike_stab', 'chronos_drive', 'infinite_dimension', 'soul_hunter_hb', 'eternal_nightmare'],
+    subSkills: { daggers: ['assassin_stab', 'backstep'] },
+    // Sweeping Crescent and Dragon Lance also sit on U and I, so they can give up a slot.
+    hotbarFirst: ['draconic_charge', 'dragon_tooth', 'strike_stab', 'assassin_stab', 'backstep', 'soul_hunter_hb', 'eternal_nightmare'],
   },
   mage: {
     id: 'mage', name: 'Mage', blurb: 'Ranged arcana, large MP pool.', color: 0xb678ff,
