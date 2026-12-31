@@ -293,6 +293,8 @@ export function createHud(
   }
 
   document.body.append(root);
+  /** Read once: asking every frame makes the browser lay the page out again mid-frame. */
+  let frames: DOMRect[] | null = null;
 
   const charges = h('span', { class: 'charges' });
   dodge!.el.append(charges);
@@ -367,7 +369,7 @@ export function createHud(
         text(button.label, `${button === auto ? 'Auto' : 'Chain'} ${on ? 'on' : 'off'}`);
       }
     },
-    emblems: () => plates.map((p) => p.emblem.getBoundingClientRect()),
+    emblems: () => (frames ??= plates.map((p) => p.emblem.getBoundingClientRect())),
     destroy() {
       // Anything still held would otherwise stay held.
       releases.forEach((release) => release());
