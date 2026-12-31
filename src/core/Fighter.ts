@@ -54,6 +54,14 @@ export interface ActiveSkill {
   wind: number;
   /** Magic Cannon charge (%) behind this shot. */
   charge: number;
+  /** A held charge: the release has been asked for. */
+  releaseAsked?: boolean;
+  /** How charged a beam was, 0..1. */
+  level?: number;
+  /** Frames the action still waits before starting (Fear). */
+  delay?: number;
+  /** This cast gets no invulnerability (another art granted it too recently). */
+  noInvuln?: boolean;
   /** Where an area spell was placed. */
   areaX: number;
   /** A Lunar Slash charge still owes this skill an echo. */
@@ -163,6 +171,18 @@ export class Fighter {
   regen = { frames: 0, perSecond: 0 };
   /** Storm Reaper's bonus for the next melee skill. */
   empower = { frames: 0, bonus: 0 };
+  /** Knuckles: frames left to press forward for Pursuit Step. */
+  pursuit = 0;
+  /** Asura Aura while it is on. */
+  asura: { frames: number; strain: number } | null = null;
+  /** The state after Asura ends: auto attacks bring barrages. */
+  release: { frames: number; strain: number } | null = null;
+  /** Abstract Step's ghost, finishing the string where the body left it. */
+  ghost: { x: number; y: number; vx: number; facing: 1 | -1; action: ActiveSkill } | null = null;
+  /** Frames before another art may grant invulnerability. */
+  iframeLock = 0;
+  /** Chariot's Fear: the next attack starts late. */
+  fear = { frames: 0, immune: 0 };
   /** Tenryu Ransei's buff. */
   ransei = { frames: 0, stacks: 0 };
 
@@ -185,7 +205,7 @@ export class Fighter {
   get invulnerable(): boolean {
     const dodging = this.dodge > 5 && this.dodge <= 19;
     const a = this.action;
-    const skill = a?.def.invulnerableFrom !== undefined && !a.sliding && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
+    const skill = a?.def.invulnerableFrom !== undefined && !a.sliding && !a.noInvuln && (!a.def.soulHunter || !!a.evade) && a.frame >= a.def.invulnerableFrom
       && a.frame < (a.def.invulnerableUntil ?? Infinity);
     return dodging || skill || this.grace > 0;
   }

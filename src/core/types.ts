@@ -76,6 +76,10 @@ export interface ClassDef {
   autoShot?: string;
   skillU: string;
   skillI: string;
+  /** Forward after a skill hit casts this dash. */
+  pursuit?: string;
+  /** Skills left off the default hotbar when there are more than it holds. */
+  benched?: string[];
   /** Class skills beyond U and I. They sit between the two on the hotbar. */
   extraSkills?: string[];
 }
@@ -213,6 +217,17 @@ export interface SkillDef {
   loads?: string;
   /** Takes less damage and is not interrupted until the active frames end. */
   superArmor?: number;
+  /**
+   * Held charge: walk while it builds; pressing the skill again from \`min\` frames, or
+   * reaching \`max\`, casts \`release\`. Any clean hit breaks it.
+   */
+  channel?: { min: number; max: number; release: string; walk: number };
+  /** A release whose reach and damage grow with the charge; a full one brings Fear. */
+  beam?: { range: readonly [number, number]; damage: readonly [number, number] };
+  /** Turns Asura Aura on, or off early. */
+  asura?: boolean;
+  /** Dodging after a hit leaves a ghost to finish the string. */
+  abstract?: boolean;
   /** Toggles Eternal Nightmare. */
   nightmare?: boolean;
   /** Spends souls on release. The first hit is the inner ring, the second the ring at full size. */
@@ -231,7 +246,7 @@ export interface SkillDef {
    * if they are within `reach` ahead. Otherwise slides `miss` pixels forward.
    */
   // `drive` accelerates from rest and brakes (Slide); the default starts at full speed.
-  dashThrough?: { from: number; to: number; reach: number; past: number; miss: number; ease?: 'drive' };
+  dashThrough?: { from: number; to: number; reach: number; past: number; miss: number; max?: number; ease?: 'drive' };
   // A negative `past` stops that far short of the foe instead.
   /** Against a poisoned foe: adds `bonus` damage and replaces the poison with `dot`. */
   consumesPoison?: { bonus: number; dot: DotDef };

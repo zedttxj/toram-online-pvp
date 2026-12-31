@@ -48,7 +48,8 @@ export const hotbarChoices = (loadout: Loadout): string[] => [
 
 /** The first ten choices, except that Knife Combat always makes the cut: it has no key of its own. */
 function defaultHotbar(loadout: Loadout): string[] {
-  const choices = hotbarChoices(loadout);
+  const benched = CLASSES[loadout.cls].benched ?? [];
+  const choices = hotbarChoices(loadout).filter((id) => !benched.includes(id));
   return SUBS[loadout.sub].knifeCombat && choices.length > HOTBAR_SIZE
     ? [...choices.slice(0, HOTBAR_SIZE - 1), KNIFE_COMBAT]
     : choices;

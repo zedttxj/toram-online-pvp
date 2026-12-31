@@ -35,3 +35,18 @@ skills so they don't cover the compositions.
 ## Known limits
 - The game's skill-name callouts and status popups are shared with other classes and unchanged.
 - At close range the opponent's weapon crosses in front of punches.
+
+## Knuckles arts
+
+Same two layers. Action effects are in `render/fx/knuckleFx.ts`; effects that outlive an action are drawn from match
+state in `render/fx/artsFx.ts`, so they hold whenever the match does.
+
+| Skill | Composition | Resonance | Dissonance |
+|---|---|---|---|
+| Pursuit Step | Chevrons along the path | Gold | A violet thread lagging behind |
+| Abstract Step | The fighter's own body, see-through, finishing the string | Cold blue ghost | Flicker |
+| Chariot charge | A spinning spoked wheel, lines drawn into the fist, reach marked on the floor | Ember and gold | Violet sparks from the ground |
+| Chariot release | Straight column with forward chevrons | Gold and ember | Indigo helix winding back |
+| Asura Aura | Column and opening blades, then two extra pairs of arms | Crimson and gold | Black-violet cracks; violet motes as strain rises |
+| Asura released | Fists flying in from behind, high and low | Orange, rose and gold | Every third fist is cyan |
+

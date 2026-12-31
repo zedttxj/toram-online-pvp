@@ -293,7 +293,66 @@ function energyCounter(a: Attack): Key[] {
   ];
 }
 
+/** Pursuit Step: tip forward off the rear leg, skim, and catch on the lead foot with the hand already loaded. */
+function pursuit(a: Attack): Key[] {
+  const end = length(a);
+  return [
+    [0, {}],
+    [3, { sway: 10, lean: 0.75, head: -0.5, twist: -0.5, thighF: 1.45, kneeF: 1.5, thighB: -1.2, kneeB: 0.05, shoulder: 0.2, elbow: 1.9, shoulderB: -1.3, elbowB: 1.5 }, 'snap'],
+    [9, { sway: 7, lean: 0.55, head: -0.4, twist: -0.7, lift: 6, thighF: 1.2, kneeF: 0.5, thighB: -0.7, kneeB: 1.6, shoulder: 1.2, elbow: 1.2, shoulderB: -0.8, elbowB: 2.1 }],
+    [end - 2, { sway: -5, lean: 0.18, twist: -0.6, thighF: 1.0, kneeF: 0.95, thighB: -0.5, kneeB: 0.7, shoulder: 0.9, elbow: 1.5, shoulderB: -0.35, elbowB: 2.2 }],
+    [end, {}],
+  ];
+}
+
+/**
+ * Chariot's charge: drop into a horse stance, draw the rear fist to the hip and keep
+ * sinking. The deeper the stance, the more is stored, so the charge reads from the body.
+ */
+function chariot(a: Attack): Key[] {
+  const coil: Keys = {
+    sway: -7, twist: -0.85, lean: 0.12, head: -0.12, thighF: 1.0, kneeF: 1.15, thighB: -0.9, kneeB: 0.95,
+    shoulder: 1.55, elbow: 0.25, shoulderB: -0.85, elbowB: 2.0,
+  };
+  const deep: Keys = { ...coil, sway: -11, twist: -1, lean: 0.2, thighF: 1.25, kneeF: 1.65, thighB: -1.05, kneeB: 1.4, shoulderB: -1.25, elbowB: 2.2 };
+  const bob = Math.sin(a.frame / 4) * (a.frame / a.startup) * 0.04;
+  return [[0, {}], [12, coil, 'snap'], [45, { ...coil, kneeF: 1.3 + bob, kneeB: 1.1 + bob }], [a.startup, { ...deep, kneeF: deep.kneeF! + bob, kneeB: deep.kneeB! + bob }]];
+}
+
+/** Chariot's release: the rear leg drives, the hips square, one fist carries the whole body down the line. */
+function chariotRelease(a: Attack): Key[] {
+  const [h] = hits(a);
+  const end = length(a);
+  const drive: Keys = {
+    sway: 14, twist: 1, lean: 0.4, head: -0.35, dx: 16, thighF: 1.35, kneeF: 1.45, thighB: -1.15, kneeB: 0,
+    shoulder: -0.8, elbow: 2.2, shoulderB: 1.57, elbowB: 0,
+  };
+  return [
+    [0, { sway: -11, twist: -1, lean: 0.2, thighF: 1.2, kneeF: 1.5, thighB: -1.0, kneeB: 1.3, shoulder: 1.55, elbow: 0.25, shoulderB: -1.2, elbowB: 2.2 }],
+    [h - 2, { sway: -4, twist: -0.5, lean: 0.24, thighF: 1.25, kneeF: 1.3, thighB: -1.1, kneeB: 0.5, shoulder: 1.2, elbow: 0.9, shoulderB: -0.6, elbowB: 2.0 }],
+    [h, drive, 'cut'],
+    [h + 14, { ...drive, sway: 15, lean: 0.44 }],
+    [h + 22, { ...CROUCHED, sway: 4, twist: 0.5, shoulderB: 1.0, elbowB: 0.9 }],
+    [end, {}],
+  ];
+}
+
+/** Asura Aura: cross the arms and sink, then throw everything open as the arms behind unfold. */
+function asura(a: Attack): Key[] {
+  const end = length(a);
+  const cross: Keys = {
+    lean: 0.3, head: -0.4, sway: -2, thighF: 0.95, kneeF: 1.3, thighB: -0.75, kneeB: 1.1,
+    shoulder: 1.1, elbow: 2.45, shoulderB: 0.9, elbowB: 2.55,
+  };
+  const open: Keys = {
+    lean: -0.28, head: 0.25, sway: 2, twist: 0.1, thighF: 0.85, kneeF: 0.55, thighB: -0.85, kneeB: 0.45,
+    shoulder: 2.3, elbow: 0.75, shoulderB: -2.1, elbowB: 0.8,
+  };
+  return [[0, {}], [a.startup - 1, cross, 'snap'], [a.startup + 4, open, 'cut'], [a.startup + 12, { ...open, lean: -0.34 }], [end, {}]];
+}
+
 const SKILLS: Record<string, (a: Attack) => Key[]> = {
+  pursuit_step: pursuit, chariot, chariot_release: chariotRelease, asura_aura: asura,
   slide, rush, triple_kick: tripleKick, shell_break: shellBreak, sonic_wave: sonicWave, floating_kick: floatingKick,
   geyser_kick: geyserKick, goliath_punch: goliath, energy_control: energyControl, energy_counter: energyCounter,
 };

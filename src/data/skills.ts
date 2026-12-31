@@ -782,18 +782,19 @@ const LIST: SkillDef[] = [
   skill({
     id: "slide", name: "Slide", comboOpener: "allowed",
     desc: "Drive low across the floor and stop in striking distance.",
-    mp: 8, startup: 5, active: 14, recovery: 7, damage: 0, hits: 0, range: 360,
+    mp: 6, cooldown: 150, startup: 5, active: 14, recovery: 7, damage: 0, hits: 0, range: 360,
     dashThrough: { from: 5, to: 19, reach: 360, past: -62, miss: 190, ease: "drive" },
   }),
   skill({
     id: "rush", name: "Rush", comboOpener: "allowed",
     desc: "Jab, cross, hook, kick, uppercut, high kick. Briefly quicker after.",
     mp: 20, startup: 7, active: 36, recovery: 16, damage: 22, hits: 6, hitAt: [0, 6, 12, 18, 24, 32],
-    range: 96, stun: 16, knockback: 1, knockbackOnLast: true, posture: 6,
+    lunge: { at: 18, speed: 8 }, abstract: true,
+    range: 96, stun: 24, knockback: 1, knockbackOnLast: true, posture: 6,
     buff: { frames: 240, speedMultiplier: 1.15 },
   }),
   skill({
-    id: "triple_kick", name: "Triple Kick", comboOpener: "allowed",
+    id: "triple_kick", name: "Triple Kick", comboOpener: "allowed", abstract: true,
     desc: "Front kick, roundhouse, spinning back kick.",
     mp: 24, startup: 10, active: 34, recovery: 22, damage: 46, hits: 3, hitAt: [2, 14, 28],
     range: 115, knockback: 9, knockbackOnLast: true,
@@ -810,7 +811,7 @@ const LIST: SkillDef[] = [
     projectile: { speed: 11, count: 1, spacing: 1, pierce: false, texture: "wave", travel: 300 },
   }),
   skill({
-    id: "floating_kick", name: "Floating Kick", comboOpener: "allowed",
+    id: "floating_kick", name: "Floating Kick", comboOpener: "allowed", abstract: true,
     desc: "Leap in with a knee, then a flying side kick.",
     mp: 22, startup: 9, active: 18, recovery: 18, damage: 40, hits: 2, hitAt: [5, 13],
     range: 130, knockbackOnLast: true, lunge: { at: 9, speed: 11 },
@@ -824,6 +825,31 @@ const LIST: SkillDef[] = [
     id: "goliath_punch", name: "Goliath Punch", comboOpener: "allowed",
     desc: "Long coil, leap, and drive the whole body through one fist.",
     mp: 40, startup: 24, active: 12, recovery: 28, damage: 210, hitAt: [2], range: 125, knockback: 14, posture: 40, stun: 30,
+  }),
+  // The Knuckles arts (docs/knuckle/pvp-proposal.md). Numbers are provisional.
+  skill({
+    id: "pursuit_step", name: "Pursuit Step", comboOpener: "disallowed",
+    desc: "Forward just after a skill hits: a short dash back into reach.",
+    mp: 6, cooldown: 240, startup: 1, active: 12, recovery: 4, damage: 0, hits: 0, range: 180,
+    dashThrough: { from: 1, to: 13, reach: 400, past: -62, miss: 180, max: 180, ease: "drive" },
+  }),
+  skill({
+    id: "chariot", name: "Chariot", comboOpener: "allowed",
+    desc: "Gather force while edging forward; press again, or wait, to loose it. Any hit breaks it.",
+    mp: 24, cooldown: 360, startup: 90, active: 0, recovery: 0, damage: 0, hits: 0, range: 420,
+    channel: { min: 45, max: 90, release: "chariot_release", walk: 0.3 },
+  }),
+  skill({
+    id: "chariot_release", name: "Chariot", comboOpener: "disallowed",
+    desc: "A straight column of force. Longer and stronger with charge; a full one brings Fear.",
+    startup: 6, active: 4, recovery: 26, damage: 70, range: 420, stun: 22, knockback: 10, posture: 20,
+    beam: { range: [420, 600], damage: [70, 130] },
+  }),
+  skill({
+    id: "asura_aura", name: "Asura Aura", comboOpener: "allowed",
+    desc: "8s: hit harder, take less, strike with a phantom arm. When it ends, punches bring a barrage.",
+    mp: 30, startup: 6, active: 1, recovery: 18, damage: 0, hits: 0, asura: true,
+    invulnerableFrom: 6, invulnerableUntil: 26,
   }),
   skill({
     id: "energy_control", name: "Energy Control", comboOpener: "allowed",

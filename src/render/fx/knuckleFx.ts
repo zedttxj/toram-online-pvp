@@ -10,6 +10,10 @@ import type { SkillCast } from './katanaFx';
 export interface KnuckleCast extends SkillCast {
   /** Where a dash started, for effects left along the path. */
   from?: number;
+  /** How charged a Chariot release was, 0..1. */
+  level?: number;
+  /** Chariot's reach at this charge, for the column. */
+  reach?: number;
 }
 
 const ink = (rim: number, body: number, inner: number, edge: number, core = 0xffffff): Ink => ({ rim, body, inner, edge, core });
@@ -374,8 +378,128 @@ function energyCounter(l: Layers, c: KnuckleCast): void {
   for (let i = 0; i < 7; i++) jag(l.body, x + facing * 62, y - 104, -Math.PI / 2 + facing * 0.7 + (i - 3) * 0.42, 30 + t * 4, 2.8, i * 29, 0xff2f8a, a);
 }
 
+// Pursuit Step: upright gold chevrons left along the path, pointing the way; a violet thread lags behind.
+function pursuitStep(l: Layers, c: KnuckleCast): void {
+  const { facing, x, y, frame } = c;
+  const from = c.from ?? x;
+  const gone = 1 - clamp((frame - 10) / 7);
+  if (Math.abs(x - from) < 8 || gone <= 0) return;
+  for (let i = 0; i < 4; i++) {
+    const px = lerp(from, x, (i + 0.5) / 5);
+    const a = gone * (0.3 + 0.18 * i);
+    for (const side of [-1, 1]) {
+      streak(l.back, px - facing * 14, y - 58 + side * 40, px + facing * 12, y - 58, 4, i % 2 ? EMBER.inner : 0xffd27a, a);
+      streak(l.glow, px - facing * 6, y - 58 + side * 18, px + facing * 12, y - 58, 1.4, EMBER.core, a);
+    }
+  }
+  jag(l.back, x - facing * 10, y - 70, facing > 0 ? Math.PI : 0, Math.abs(x - from) * 0.8, 2.2, frame, 0x8a4dff, gone * 0.8);
+}
+
+/** A spoked wheel: Chariot's own motif. */
+function wheel(pen: Layers['body'], x: number, y: number, r: number, turn: number, color: number, alpha: number): void {
+  ring(pen, x, y, r * 0.55, r, 4, color, alpha, 7);
+  for (let i = 0; i < 6; i++) {
+    const a = turn + (i / 6) * Math.PI * 2;
+    streak(pen, x, y, x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r, 2.4, color, alpha);
+  }
+}
+
+// Chariot, gathering: a wheel spins up behind the drawn fist and the reach is marked on the floor, so it can be answered.
+function chariotCharge(l: Layers, c: KnuckleCast): void {
+  const { facing, x, y, frame } = c;
+  const a = clamp(frame / 10);
+  const power = clamp((frame - 45) / 45);
+  const full = frame >= 89;
+  const fx = x - facing * 20;
+  const fy = y - 58;
+  wheel(l.back, x - facing * 34, y - 56, 30 + 34 * clamp(frame / 90), frame * (0.08 + 0.2 * power) * facing, full ? 0xffe9a0 : EMBER.inner, a * 0.85);
+  for (let i = 0; i < 12; i++) {
+    const u = (noise(i) + frame * (0.03 + 0.03 * power)) % 1;
+    const px = fx + facing * (1 - u) * (90 + 30 * noise(i + 3));
+    const py = fy + (noise(i + 8) - 0.5) * 70 * (1 - u);
+    streak(l.body, px + facing * 16, py + (py - fy) * 0.15, px, py, 2.6, [0xffd27a, EMBER.inner, EMBER.body][i % 3], a * u);
+  }
+  ring(l.glow, fx, fy, 5 + 10 * clamp(frame / 90), 5 + 10 * clamp(frame / 90), 4, EMBER.edge, a);
+  for (let i = 0; i < 5; i++) {
+    if ((frame + i * 3) % 9 < 4) jag(l.body, x - facing * (30 - i * 14), y - 1, -Math.PI / 2 + (i - 2) * 0.35, 14 + 30 * power, 2, i * 19 + (frame >> 2), 0x8a4dff, a * 0.9);
+  }
+  // Where it would end if loosed now.
+  const reach = 420 + 180 * power;
+  if (frame >= 20) {
+    for (let d = 70; d <= reach; d += 46) shard(l.back, x + facing * d, y - 2, facing > 0 ? 0 : Math.PI, 18, 2.4, full ? 0xffe9a0 : EMBER.inner, 0.4);
+    streak(l.back, x + facing * reach, y, x + facing * reach, y - 26, 3, 0xffd27a, 0.7);
+  }
+  if (full) ring(l.glow, x, y - 60, 44 + Math.sin(frame) * 4, 72, 5, 0xfff0b0, 0.8);
+}
+
+// Chariot, loosed: a straight column with forward chevrons; an indigo helix winds back against it.
+function chariotBeam(l: Layers, c: KnuckleCast): void {
+  const { facing, x, y } = c;
+  const level = c.level ?? 0;
+  const t = since(c, 0);
+  const hy = y - 76;
+  if (t < 0) {
+    ring(l.glow, x - facing * 14, y - 58, 16, 16, 5, EMBER.edge, 0.9);
+    return;
+  }
+  const a = 1 - clamp((t - 8) / 14);
+  if (a <= 0) return;
+  const sx = x + facing * 46;
+  const reach = (c.reach ?? 420) - 46;
+  const ex = sx + facing * reach * easeOut((t + 1) / 4);
+  const w = (16 + 16 * level) * (1 - clamp((t - 6) / 18) * 0.7);
+  streak(l.back, sx, hy, ex + facing * 24, hy, w * 1.7, EMBER.body, a * 0.55);
+  quad(l.body, [sx, hy - w * 0.5, ex, hy - w, ex, hy + w, sx, hy + w * 0.5], EMBER.inner, a * 0.85);
+  quad(l.glow, [sx, hy - w * 0.2, ex, hy - w * 0.4, ex + facing * 30, hy, sx, hy + w * 0.2], 0xfff6da, a);
+  for (let d = (t * 34) % 70; d < Math.abs(ex - sx); d += 70) {
+    const px = sx + facing * d;
+    for (const side of [-1, 1]) streak(l.body, px - facing * 22, hy + side * (w + 20), px, hy, 3.4, 0xffd27a, a);
+  }
+  const span = Math.abs(ex - sx);
+  for (let i = 0; i < 24; i++) {
+    const u0 = i / 24;
+    const u1 = (i + 1) / 24;
+    const wave = (u: number) => Math.sin(u * span * 0.045 + t * 1.3) * (w + 12);
+    streak(l.body, ex - facing * span * u0, hy + wave(u0), ex - facing * span * u1, hy + wave(u1), 2.4, i % 2 ? 0x5a3cff : 0x8a4dff, a * 0.9);
+  }
+  wheel(l.glow, ex, hy, 26 + 28 * level + t, t * 0.5 * facing, level >= 1 ? 0xfff0b0 : EMBER.edge, a * 0.9);
+}
+
+// Asura Aura: a crimson column and six gold blades opening like arms; black-violet cracks run the other way.
+function asuraAura(l: Layers, c: KnuckleCast): void {
+  const { x, y, frame } = c;
+  const t = frame - c.startup;
+  if (t < 0) {
+    const a = clamp(frame / c.startup);
+    for (let i = 0; i < 10; i++) {
+      const angle = i * 0.628 + frame * 0.12;
+      const r = 90 * (1 - a) + 20;
+      shard(l.body, x + Math.cos(angle) * r, y - 60 + Math.sin(angle) * r, angle + 2.4, 18, 3, i % 2 ? 0xff3355 : 0xffb347, a);
+    }
+    return;
+  }
+  const a = 1 - clamp((t - 6) / 14);
+  if (a <= 0) return;
+  const out = easeOut(t / 7);
+  for (const [w, color, s] of [[46, 0x7a0c24, 0.55], [28, 0xff3355, 0.7], [10, 0xffd27a, 0.9]] as const)
+    quad(w === 10 ? l.glow : l.back, [x - w, y, x + w, y, x + w * 0.35, y - 60 - 170 * out, x - w * 0.35, y - 60 - 170 * out], color, a * s);
+  for (let i = 0; i < 6; i++) {
+    const angle = -Math.PI / 2 + (i < 3 ? -1 : 1) * (0.55 + (i % 3) * 0.55);
+    const d = 30 + 50 * out;
+    shard(l.back, x + Math.cos(angle) * d, y - 76 + Math.sin(angle) * d, angle, 58, 9, 0xff3355, a);
+    shard(l.glow, x + Math.cos(angle) * d, y - 76 + Math.sin(angle) * d, angle, 40, 3.5, 0xffd27a, a);
+  }
+  for (let i = 0; i < 5; i++) jag(l.body, x + (i - 2) * 26, y - 150 - 20 * noise(i), Math.PI / 2 + (i - 2) * 0.2, 60 + 60 * out, 2.6, i * 31 + (t >> 1), 0x2a0a4a, a);
+  ring(l.body, x, y - 2, 20 + t * 9, 6 + t * 2, 6, 0xff3355, a);
+}
+
+const none = (): void => {};
+
 /** Skills whose swings and hit sparks are drawn here, so the generic ones are left out. */
 export const KNUCKLE_FX: Record<string, (l: Layers, c: KnuckleCast) => void> = {
   slide, rush, triple_kick: tripleKick, shell_break: shellBreak, sonic_wave: sonicWave, floating_kick: floatingKick,
   geyser_kick: geyserKick, goliath_punch: goliath, energy_control: energyControl, energy_counter: energyCounter,
+  pursuit_step: pursuitStep, chariot: chariotCharge, chariot_release: chariotBeam, asura_aura: asuraAura,
+  // Drawn from match state (artsView.ts); listed so no generic spark ring is added.
+  phantom_fist: none, asura_release: none, abstract_step: none,
 };
