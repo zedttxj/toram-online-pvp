@@ -4,6 +4,7 @@ import type { Menu, Screen, UiState, View } from './context';
 import { button, h } from './dom';
 import { navIcon } from './icons';
 import { closePicker } from './picker';
+import { fullscreenButton } from './fullscreen';
 import { appearance } from './screens/appearance';
 import { hex } from './screens/common';
 import { battle, character, equipment, finishAppearance, hub, result } from './screens/main';
@@ -53,7 +54,8 @@ export function createMenu(root: HTMLElement, start: (mode: 'Battle' | 'Practice
     key: `top-${id}`, icon: navIcon(icon), onClick: () => { if (id !== screen) menu.go(id); },
   })));
   const header = h('header', { class: 'head' },
-    button('Back', { key: 'back', icon: navIcon('back'), onClick: () => menu.back() }), title, who);
+    button('Back', { key: 'back', icon: navIcon('back'), onClick: () => menu.back() }), title, who,
+    fullscreenButton('btn', { 'data-k': 'fullscreen' }));
   const stage = h('main', {});
   const chrome = h('div', { class: 'chrome' }, header, nav, stage);
   let view: HTMLElement | null = null;

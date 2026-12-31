@@ -1,6 +1,7 @@
 /** The battle HUD as HTML over the game canvas. No Phaser, so it can be tried on its own. */
 import { type Control, type KeyConfig, keyLabel } from '../core/keybindings';
 import { h } from '../menu/dom';
+import { fullscreenButton } from '../menu/fullscreen';
 import { skillIcon } from '../menu/icons';
 import type { Layout } from './layout';
 import type { Cooldown, HudModel, SideModel, SlotModel } from './model';
@@ -286,9 +287,16 @@ export function createHud(
     block = blocking(w - 92, height - 188, 60);
   }
 
+  // Under the timer, where neither side's status reaches. Kept out of Tab order so keys stay with the fight.
+  const full = fullscreenButton('', { tabindex: '-1' });
+  if (full) {
+    full.style.cssText = `left:${w / 2}px;top:${desktop ? 96 : mode === 'portrait' ? 74 : 60}px`;
+    stage.append(full);
+  }
+
   if (handlers.exit) {
     const small = (label: string, run: () => void) => h('button', { type: 'button', tabindex: '-1', click: run }, label);
-    stage.append(h('div', { class: 'practice', style: `left:${w / 2}px;top:${mode === 'portrait' ? 118 : 92}px` },
+    stage.append(h('div', { class: 'practice', style: `left:${w / 2}px;top:${mode === 'portrait' ? 118 : mode === 'desktop' ? 140 : 104}px` },
       small('Reset (Bksp)', handlers.reset!), small('Exit (Esc)', handlers.exit)));
   }
 
