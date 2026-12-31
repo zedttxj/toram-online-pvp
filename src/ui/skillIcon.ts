@@ -19,6 +19,7 @@ const FOLDERS = {
   twohand: ['cleaver', 'hammer_slam', 'lunar_slash', 'sonic_blade', 'storm_blaze', 'gladiate', 'meteor_breaker'],
   dualsword: ['twin_blades', 'spinning_slash', 'aerial_cut', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'lunar_retreat', 'storm_reaper', 'saber_aura'],
   mage: ['magic_arrows', 'magic_lances', 'magic_impact', 'magic_storm', 'enchanted_barrier', 'maximizer', 'magic_cannon', 'cannon_charge'],
+  knuckle: ['slide', 'rush', 'triple_kick', 'shell_break', 'sonic_wave', 'geyser_kick', 'goliath_punch', 'energy_control'],
 };
 export const ICON_FILES: Record<string, string> = Object.fromEntries(
   Object.entries(FOLDERS).flatMap(([folder, ids]) => ids.map((id) => [id, `assets/icons/${folder}/${id}.png`])),
