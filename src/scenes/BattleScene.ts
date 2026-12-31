@@ -15,11 +15,11 @@ import { ClassFx } from '../render/fx/ClassFx';
 import { BowgunFx } from '../render/fx/bowgunFx';
 import { MageFx } from '../render/fx/mageFx';
 import { ProjectileViews } from '../render/ProjectileViews';
-import { type Layout, layoutFor, type Shot, shotFor } from '../hud/layout';
+import { type Layout, layoutFor, renderDensity, type Shot, shotFor } from '../hud/layout';
 import { hudModel } from '../hud/model';
 import { Portraits } from '../hud/portraits';
 import { createHud, type HudHandlers, type HudView } from '../hud/view';
-import { addArena, THEMES } from '../textures/backdrops';
+import { addArena, cropFront, THEMES } from '../textures/backdrops';
 
 export class BattleScene extends Phaser.Scene {
   protected match!: Match;
@@ -60,7 +60,7 @@ export class BattleScene extends Phaser.Scene {
     this.frame = 0;
     this.ending = false;
     this.ghost = [];
-    addArena(this, session.theme);
+    addArena(this, session.theme, true);
     this.extendArena();
     this.match = this.createMatch();
     this.match.fighters[0].autoOn = session.autoAttack;
@@ -155,7 +155,7 @@ export class BattleScene extends Phaser.Scene {
 
   /** Canvas pixels per CSS pixel. */
   private get density(): number {
-    return Math.min(2, window.devicePixelRatio || 1);
+    return renderDensity(window.innerWidth, window.innerHeight, window.devicePixelRatio);
   }
 
   /** Aims the camera so the fighters' floor sits just above the controls. */
@@ -196,8 +196,8 @@ export class BattleScene extends Phaser.Scene {
     this.add.rectangle(WIDTH / 2, 0, WIDTH * 5, 1600, skyTop).setOrigin(0.5, 1).setDepth(-12);
     this.add.rectangle(WIDTH / 2, HEIGHT, WIDTH * 5, 1600, groundDark).setOrigin(0.5, 0).setDepth(-12);
     for (const x of [-WIDTH, WIDTH]) {
-      this.add.image(x, 0, `bg-${session.theme}`).setOrigin(0).setFlipX(true).setDepth(-11);
-      this.add.image(x, 0, `fg-${session.theme}`).setOrigin(0).setFlipX(true).setDepth(55);
+      this.add.image(x, 0, `flat-${session.theme}`).setOrigin(0).setFlipX(true).setDepth(-11);
+      cropFront(this.add.image(x, 0, `fg-${session.theme}`)).setOrigin(0).setFlipX(true).setDepth(55);
     }
   }
 

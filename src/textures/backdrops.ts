@@ -270,12 +270,34 @@ function bakeBackdrop(scene: Phaser.Scene, id: ThemeId): void {
   });
 }
 
-/** Builds the layered arena: sky, orb, scenery, drifting mist and motes, foreground. */
-export function addArena(scene: Phaser.Scene, id: ThemeId): { orb: Phaser.GameObjects.Image; front: Phaser.GameObjects.Image } {
+/** The foreground is empty above its bottom edge; drawing only that saves a screenful of blending. */
+export const cropFront = (image: Phaser.GameObjects.Image): Phaser.GameObjects.Image => image.setCrop(0, HEIGHT - 48, WIDTH, 48);
+
+/** Sky, orb and scenery as one picture, for battles, where none of them moves. */
+function bakeFlat(scene: Phaser.Scene, id: ThemeId): void {
+  bake(scene, `flat-${id}`, WIDTH, HEIGHT, (g) => {
+    const source = (key: string) => scene.textures.get(key).getSourceImage() as HTMLCanvasElement;
+    g.drawImage(source(`sky-${id}`), 0, 0);
+    g.drawImage(source(`orb-${id}`), ORB.x - ORB_BOX / 2, ORB.y - ORB_BOX / 2);
+    g.drawImage(source(`bg-${id}`), 0, 0);
+  });
+}
+
+/**
+ * Builds the layered arena: sky, orb, scenery, drifting mist and motes, foreground.
+ * `flat` draws the still layers as one, and returns that as `orb`.
+ */
+export function addArena(scene: Phaser.Scene, id: ThemeId, flat = false): { orb: Phaser.GameObjects.Image; front: Phaser.GameObjects.Image } {
   bakeBackdrop(scene, id);
-  scene.add.image(0, 0, `sky-${id}`).setOrigin(0).setDepth(-10);
-  const orb = scene.add.image(ORB.x, ORB.y, `orb-${id}`).setDepth(-9.8);
-  scene.add.image(0, 0, `bg-${id}`).setOrigin(0).setDepth(-9.6);
+  let orb: Phaser.GameObjects.Image;
+  if (flat) {
+    bakeFlat(scene, id);
+    orb = scene.add.image(0, 0, `flat-${id}`).setOrigin(0).setDepth(-10);
+  } else {
+    scene.add.image(0, 0, `sky-${id}`).setOrigin(0).setDepth(-10);
+    orb = scene.add.image(ORB.x, ORB.y, `orb-${id}`).setDepth(-9.8);
+    scene.add.image(0, 0, `bg-${id}`).setOrigin(0).setDepth(-9.6);
+  }
   for (let i = 0; i < 5; i++) {
     const mist = scene.add.image(i * 240, FLOOR_Y - 14 - (i % 2) * 30, 'mist').setDisplaySize(440, 60).setAlpha(0.13).setDepth(-9);
     scene.tweens.add({ targets: mist, x: mist.x + 140, duration: 7000 + i * 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -289,6 +311,6 @@ export function addArena(scene: Phaser.Scene, id: ThemeId): { orb: Phaser.GameOb
       duration: 2500 + noise(i + 11) * 3500, yoyo: true, repeat: -1,
     });
   }
-  const front = scene.add.image(0, 0, `fg-${id}`).setOrigin(0).setDepth(55);
+  const front = cropFront(scene.add.image(0, 0, `fg-${id}`)).setOrigin(0).setDepth(55);
   return { orb, front };
 }
