@@ -28,16 +28,6 @@ const HEADROOM = 340;
 const DESKTOP_HEADROOM = 440;
 export const PORTRAIT = { floor: 388, below: 34 };
 
-/** The most pixels a battle draws each frame: a little over 1600x900. */
-const PIXELS = 1_600_000;
-
-/**
- * Canvas pixels per CSS pixel in battle. A sharp screen would otherwise ask for
- * several times the arena's pixels and drop frames; the HUD is HTML, so it stays sharp.
- */
-export const renderDensity = (width: number, height: number, ratio: number): number =>
-  Math.min(ratio || 1, 2, Math.sqrt(PIXELS / (width * height)));
-
 export function layoutFor(width: number, height: number, touch: boolean): Layout {
   const mode: Mode = height > width ? 'portrait' : touch ? 'landscape' : 'desktop';
   const [dw, dh, min, max] = DESIGN[mode];

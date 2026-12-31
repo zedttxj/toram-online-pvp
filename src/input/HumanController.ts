@@ -27,6 +27,12 @@ export class HumanController implements Controller {
     this.held.delete(source);
   }
 
+  /** Forgets everything held or waiting, for when the fight is stopped. */
+  reset(): void {
+    this.held.clear();
+    this.pressed = [];
+  }
+
   read(): InputFrame {
     const held = new Set(this.held.values());
     const frame = { left: held.has('left'), right: held.has('right'), block: held.has('block'), pressed: this.pressed };
