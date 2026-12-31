@@ -27,6 +27,7 @@ import { AUTO_SWING_FRAMES, SUBS } from "../data/subweapons";
 import type { SubId } from "../core/types";
 import { SKILLS } from "../data/skills";
 import { KNUCKLE_FX } from "./fx/knuckleFx";
+import * as knuckle from "./knuckle";
 
 /** Height of the body's middle, which somersaults turn about. */
 const PIVOT = 55;
@@ -59,6 +60,8 @@ export class FighterView {
   private readonly sub: SubId;
   private readonly visual: SubVisual | null;
   private pose!: Pose;
+  /** Abstract Step's ghost, built only while there is one. */
+  private abstract: Rig | null = null;
   private lastTime = 0;
   private fall = 0;
   private lastGhost = -1;
@@ -175,6 +178,34 @@ export class FighterView {
   /** Brief white silhouette on a strong hit. */
   flash(frames = 5): void {
     this.flashUntil = this.frame + frames;
+  }
+
+  /** The ghost Abstract Step leaves: the same body, cold and see-through, finishing the string. */
+  private drawAbstract(f: Fighter, frame: number): void {
+    const g = f.hp > 0 ? f.ghost : null;
+    if (!g) {
+      this.abstract?.parts.destroy(true);
+      this.abstract = null;
+      return;
+    }
+    if (!this.abstract) {
+      this.abstract = buildRig(this.scene, f.def.id, lookFor(f.id, f.def.id), undefined, this.sub);
+      for (const [img, , key] of this.abstract.tinted) paint(img, key, 0x8fa8ff, true);
+    }
+    const a = g.action;
+    const cast = { ...a.def, at: a.plan.map((hit) => hit.at), frame: a.frame, facing: g.facing, style: "fist" as const };
+    const target = knuckle.attack(cast, { ...this.pose, turn: 0, flip: 0, lift: 0, dx: 0 });
+    if (!target) return;
+    const pose = target.pose;
+    this.abstract.apply(pose, frame);
+    this.abstract.parts
+      .setPosition(g.x, g.y - pose.lift)
+      .setScale(g.facing * this.spin(pose), 1)
+      .setAlpha(0.55 + Math.sin(frame) * 0.1)
+      .setDepth(9.6);
+    KNUCKLE_FX[a.def.id]?.(this.divine, {
+      id: a.def.id, frame: a.frame, startup: a.def.startup, at: cast.at, x: g.x, y: g.y, facing: g.facing, lift: pose.lift,
+    });
   }
 
   /** A fading copy of the current pose, left where the fighter stood. */
@@ -586,8 +617,11 @@ export class FighterView {
         y: f.y,
         facing: f.facing,
         from: a.dash?.from,
+        level: a.level,
+        reach: a.def.beam ? a.def.beam.range[0] + (a.def.beam.range[1] - a.def.beam.range[0]) * (a.level ?? 0) : undefined,
       });
     }
+    this.drawAbstract(f, frame);
     this.root.alpha = f.invulnerable && frame % 6 < 3 ? 0.4 : 1;
     // Sonic Blade all but vanishes while it travels, leaving only afterimages.
     const dash = a?.def.id === "sonic_blade" ? a.def.dashThrough : undefined;
@@ -632,6 +666,9 @@ export class FighterView {
       g.fillStyle(0xffd36b, 0.95).fillCircle(-12 + i * 12, -150, 4);
     for (let i = 0; i < f.wind; i++)
       g.fillStyle(0x6fe8b0, 0.9).fillCircle(-24 + i * 12, -138, 3);
+    // Asura's strain, out of six; the last three cost HP.
+    for (let i = 0; f.asura && i < 6; i++)
+      g.fillStyle(i < f.asura.strain ? (i >= 3 ? 0xff3355 : 0xffb347) : 0x3a2030, 0.95).fillCircle(-25 + i * 10, -162, 3.5);
     if (f.moonFrames > 0)
       g.lineStyle(2, 0x9fb4ff, 0.8)
         .beginPath()

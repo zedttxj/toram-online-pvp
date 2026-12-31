@@ -49,11 +49,12 @@ import type {
   SkillDef,
 } from "./types";
 import { SOULS } from '../data/souls';
+import { ABSTRACT, ASURA, FEAR, IFRAME_LOCK, PURSUIT, RELEASE } from '../data/knuckleArts';
 
 const DODGE_FRAMES = 22;
 /** Swift can't speed up dashes, blinks, parries or a charge. */
 const canSwift = (d: SkillDef): boolean =>
-  !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge;
+  !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge && !d.channel;
 const REACH_Y = 90;
 const usesSouls = (f: Fighter): boolean => f.def.id === 'twohand' || f.def.id === 'halberd';
 export const MAX_STACKS = 5;
@@ -154,10 +155,27 @@ interface Attack {
   interrupt?: "tumble";
   /** A tick of a ground field: no interruption and no hitstop. */
   field?: boolean;
+  /** A ghost or a phantom fist: damage only. No flinch, posture or MP. */
+  phantom?: boolean;
   src: FxSource;
 }
 
 type Outcome = "miss" | "deflect" | "block" | "hit";
+
+/** One of Asura's phantom fists, flying from its owner to the foe. */
+export interface Fist {
+  owner: 0 | 1;
+  /** Frames before it leaves, then frames in the air. */
+  delay: number;
+  t: number;
+  flight: number;
+  x: number;
+  y: number;
+  damage: number;
+  /** Which of the barrage it is, for its path. */
+  index: number;
+  kind: 'arm' | 'barrage';
+}
 
 export class Match {
   readonly fighters: [Fighter, Fighter];
@@ -165,6 +183,7 @@ export class Match {
   echoes: Echo[] = [];
   drops: Drop[] = [];
   decoys: Decoy[] = [];
+  fists: Fist[] = [];
   events: GameEvent[] = [];
   timeLeft = ROUND_FRAMES;
   winner: 0 | 1 | "draw" | null = null;
@@ -196,6 +215,8 @@ export class Match {
       this.updateFighter(this.fighters[i], this.fighters[1 - i], inputs[i]);
     this.updateProjectiles();
     this.updateEchoes();
+    this.updateGhosts();
+    this.updateFists();
     this.updateStorms();
     this.updateDrops();
     this.updateDecoys();
@@ -254,18 +275,23 @@ export class Match {
     const dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const tapped = dir !== f.held ? dir : 0;
     f.held = dir;
-    if (tapped && f.action) this.readDirection(f, f.action, tapped * f.facing);
+    if (!(tapped && tapped * f.facing === 1 && this.tryPursuit(f, foe)) && tapped && f.action)
+      this.readDirection(f, f.action, tapped * f.facing);
     if (f.action?.def.slide) this.slide(f, f.action, dir, tapped);
 
     let move = 0;
     const a = f.action;
     const sheathing =
       !!a?.def.moveInRecovery && a.frame >= a.def.startup + a.def.active;
-    if ((!a || sheathing) && f.stun === 0 && f.dodge === 0) {
+    const channel = a?.def.channel;
+    if (channel) f.facing = foe.x >= f.x ? 1 : -1;
+    if ((!a || sheathing || channel) && f.stun === 0 && f.dodge === 0) {
       move = (input.right ? 1 : 0) - (input.left ? 1 : 0);
       const factor = f.blocking
         ? f.defense.guard!.moveMultiplier
-        : sheathing
+        : channel
+          ? channel.walk
+          : sheathing
           ? 0.7
           : 1;
       f.x += move * f.moveSpeed * factor;
@@ -321,6 +347,7 @@ export class Match {
 
   private tickTimers(f: Fighter): void {
     if (f.stun > 0) f.stun--;
+    this.tickArts(f);
     if (f.grace > 0) f.grace--;
     if (f.spirit > 0) f.spirit--;
     for (const kind of Object.keys(f.immune) as Interrupt[])
@@ -386,6 +413,128 @@ export class Match {
     }
   }
 
+  private tickArts(f: Fighter): void {
+    if (f.pursuit > 0) f.pursuit--;
+    if (f.iframeLock > 0) f.iframeLock--;
+    if (f.fear.frames > 0) f.fear.frames--;
+    if (f.fear.immune > 0) f.fear.immune--;
+    if (f.release && --f.release.frames <= 0) f.release = null;
+    if (f.asura && --f.asura.frames <= 0) this.endAsura(f);
+  }
+
+  private startAsura(f: Fighter): void {
+    f.asura = { frames: ASURA.frames, strain: 0 };
+    f.release = null;
+    this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, 'asura_aura', false) });
+    this.tag(f, 'ASURA AURA', '#ff5a6e');
+  }
+
+  /** The stance goes out and its strain comes back as the barrage state. */
+  private endAsura(f: Fighter): void {
+    const strain = f.asura!.strain;
+    f.asura = null;
+    f.cooldowns.asura_aura = ASURA.cooldown;
+    f.release = { frames: RELEASE.frames + RELEASE.framesPerStrain * strain, strain };
+    this.events.push({ type: 'buff', x: f.x, y: f.y, src: this.source(f, 'asura_release', false) });
+    this.tag(f, 'ASURA RELEASED', '#8fd8ff');
+  }
+
+  /** Each attack under Asura strains the body; past a point it costs HP, then ends it. */
+  private strain(f: Fighter, def: SkillDef): void {
+    const asura = f.asura;
+    // Follow-ups of a cast already counted don't count again.
+    if (!asura || !(def.damage > 0 || def.channel) || def.id === 'energy_counter' || def.beam) return;
+    asura.strain = Math.min(ASURA.strainLimit, asura.strain + (def.channel ? 2 : 1));
+    if (asura.strain >= ASURA.strainCost) this.payHp(f, Math.round(f.def.hp * ASURA.hpCost));
+    if (asura.strain >= ASURA.strainLimit) this.endAsura(f);
+  }
+
+  /** Forward, shortly after a skill hit: a short dash back into reach. */
+  private tryPursuit(f: Fighter, foe: Fighter): boolean {
+    const id = f.def.pursuit;
+    if (!id || f.pursuit <= 0 || f.stun > 0 || f.dodge > 0 || f.blocking) return false;
+    const a = f.action;
+    // Only once the hits are out, so it never throws away part of a string.
+    if (a && (a.def.projectile ? a.shotsFired < a.def.projectile.count : !a.plan.length || a.def.damage === 0 || a.hitsDone < a.plan.length)) return false;
+    const gap = (foe.x - f.x) * f.facing;
+    const def = SKILLS[id];
+    if (gap < PURSUIT.minGap || f.cooldowns[id] > 0 || f.mp < def.mp) return false;
+    // A combo still waiting carries on after the dash.
+    const queue = f.queue;
+    if (!this.startSkill(f, { skill: id, tag: 'none' }, 0)) return false;
+    f.queue = queue;
+    f.pursuit = 0;
+    this.tag(f, 'PURSUIT', '#ffd27a');
+    return true;
+  }
+
+  /** Dodging out of a string that has landed leaves a ghost to finish it. */
+  private abstractStep(f: Fighter): void {
+    const a = f.action;
+    if (!a?.def.abstract || !a.connected || a.hitsDone >= a.plan.length) return;
+    if (f.cooldowns.abstract_step > 0 || f.iframeLock > 0) return;
+    f.ghost = { x: f.x, y: f.y, vx: f.vx, facing: f.facing, action: { ...a } };
+    f.cooldowns.abstract_step = ABSTRACT.cooldown;
+    f.iframeLock = DODGE_FRAMES + IFRAME_LOCK;
+    f.queue = [];
+    this.events.push({ type: 'blink', x: f.x, y: f.y, src: this.source(f, 'abstract_step', false) });
+    this.tag(f, 'ABSTRACT STEP', '#9fb4ff');
+  }
+
+  private updateGhosts(): void {
+    for (const f of this.fighters) {
+      const g = f.ghost;
+      if (!g) continue;
+      const foe = this.fighters[1 - f.id];
+      const a = g.action;
+      const d = a.def;
+      a.frame++;
+      if (d.lunge?.at === a.frame) g.vx = g.facing * d.lunge.speed;
+      g.x = Math.max(WALL_L, Math.min(WALL_R, g.x + g.vx));
+      g.vx *= 0.8;
+      const t = a.frame - d.startup;
+      if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
+        const damage = a.plan[a.hitsDone].damage * a.mods.damage * ABSTRACT.damage;
+        a.hitsDone++;
+        const src = this.source(f, d.id, false);
+        this.events.push({ type: 'slash', x: g.x, y: g.y - 55, facing: g.facing, range: d.range, color: f.def.color, src, hit: a.hitsDone - 1 });
+        const dx = (foe.x - g.x) * g.facing;
+        if (dx > -30 && dx <= d.range && Math.abs(foe.y - g.y) < REACH_Y)
+          this.resolve(f, foe, this.phantomAttack(damage, src), g.x);
+      }
+      if (f.hp <= 0 || (a.hitsDone >= a.plan.length && t >= d.active + ABSTRACT.linger)) f.ghost = null;
+    }
+  }
+
+  private phantomAttack(damage: number, src: FxSource): Attack {
+    return { damage, posture: 0, stun: 0, knockback: 0, pierce: false, armorBreak: 0, lifesteal: 0, phantom: true, src };
+  }
+
+  private updateFists(): void {
+    this.fists = this.fists.filter((fist) => {
+      if (fist.delay > 0) {
+        // It leaves from wherever its owner is by then.
+        if (--fist.delay === 0) {
+          const owner = this.fighters[fist.owner];
+          fist.x = owner.x;
+          fist.y = owner.y;
+        }
+        return true;
+      }
+      if (++fist.t < fist.flight) return true;
+      const owner = this.fighters[fist.owner];
+      const target = this.fighters[1 - fist.owner];
+      if (owner.hp <= 0) return false;
+      if (Math.abs(target.x - fist.x) <= RELEASE.reach && Math.abs(target.y - fist.y) < REACH_Y)
+        this.resolve(owner, target, this.phantomAttack(fist.damage, this.source(owner, 'phantom_fist', false)), fist.x);
+      return false;
+    });
+  }
+
+  private sendFist(f: Fighter, kind: Fist['kind'], index: number, delay: number, flight: number, damage: number): void {
+    this.fists.push({ owner: f.id, delay, t: 0, flight, x: f.x, y: f.y, damage, index, kind });
+  }
+
   /** Charges refill one at a time. */
   private updateEvasion(f: Fighter): void {
     if (f.evasion >= f.defense.evasionCharges) {
@@ -433,8 +582,10 @@ export class Match {
     const b = f.buffer;
     if (!b) return;
     if (b.action === "dodge") {
-      // A dodge is the one thing that cuts a Knife Combat flurry short.
-      const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY;
+      // A dodge cuts a Knife Combat flurry or a charge short, and can leave a landed string behind.
+      const abstract = !!f.action?.def.abstract && f.action.connected && f.action.hitsDone < f.action.plan.length
+        && f.iframeLock === 0 && !(f.cooldowns.abstract_step > 0);
+      const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY || !!f.action.def.channel || abstract;
       if (
         !f.def.dodgeExempt &&
         cancellable &&
@@ -447,6 +598,7 @@ export class Match {
           return;
         }
         f.evasion--;
+        if (abstract) this.abstractStep(f);
         f.action = null;
         f.dodge = DODGE_FRAMES;
         f.dodgeCooldown = DEFENSE.dodge.cooldownFrames;
@@ -465,6 +617,11 @@ export class Match {
       this.pressedSkill(f, b.action) === "garyou"
     ) {
       current.follow = true;
+      f.buffer = null;
+      return;
+    }
+    if (current?.def.channel && this.pressedSkill(f, b.action) === current.def.id) {
+      current.releaseAsked = true;
       f.buffer = null;
       return;
     }
@@ -631,6 +788,7 @@ export class Match {
     } else if (def.entersKnife) f.knife = true;
     else if (def.id !== KNIFE_FLURRY) f.knife = false;
     if (f.aura.frames > 0) mods.damage *= f.aura.damage;
+    if (f.asura && def.damage > 0) mods.damage *= ASURA.damage;
     const plan = this.plan(f, def);
     f.freeRepeat = def.freeRepeat && cost > 0 ? def.id : null;
     let wind = 0;
@@ -672,6 +830,17 @@ export class Match {
       moon,
       evade: !!def.soulHunter && f.souls >= def.soulHunter.evadeAt,
     };
+    if (def.asura) {
+      // Turning it off early is never a free escape.
+      f.action.noInvuln = !!f.asura || f.iframeLock > 0;
+      if (!f.action.noInvuln) f.iframeLock = def.invulnerableUntil! + IFRAME_LOCK;
+    }
+    if (f.fear.frames > 0 && (def.damage > 0 || def.channel)) {
+      f.fear.frames = 0;
+      f.action.delay = FEAR.delay;
+      this.tag(f, 'SHAKEN', '#c59bff');
+    }
+    this.strain(f, def);
     if (tag.id !== "none") this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll)
       this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, "#7de0ff");
@@ -754,6 +923,15 @@ export class Match {
   private updateAction(f: Fighter, foe: Fighter): void {
     const a = f.action!;
     const d = a.def;
+    if (a.delay) {
+      a.delay--;
+      return;
+    }
+    if (d.channel) return this.updateChannel(f, a);
+    if (d.asura && a.frame === d.startup) {
+      if (f.asura) this.endAsura(f);
+      else this.startAsura(f);
+    }
     const front = d.teleportGap !== undefined;
     if (
       d.teleportAt === a.frame &&
@@ -789,7 +967,8 @@ export class Match {
           dash.past >= 0
             ? foe.x + f.facing * dash.past
             : f.x + f.facing * Math.max(0, ahead + dash.past);
-        const goal = found ? stop : f.x + f.facing * dash.miss;
+        let goal = found ? stop : f.x + f.facing * dash.miss;
+        if (dash.max !== undefined) goal = f.x + f.facing * Math.min(dash.max, Math.abs(goal - f.x));
         a.dash = { from: f.x, to: Math.max(WALL_L, Math.min(WALL_R, goal)) };
       }
       // Momentum: fast through the foe, then slowing to a stop beyond them.
@@ -911,6 +1090,7 @@ export class Match {
           if (d.loadLevels) this.releaseLoad(f, a);
         }
       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
+        const reach = d.beam ? d.beam.range[0] + (d.beam.range[1] - d.beam.range[0]) * a.level! : d.range;
         const bonus = foe.armorBroken > 0 ? (d.breakBonus ?? 0) : 0;
         const venom = foe.poison ? d.consumesPoison : undefined;
         const damage =
@@ -927,7 +1107,7 @@ export class Match {
           x: f.x,
           y: f.y - 55,
           facing: f.facing,
-          range: d.range,
+          range: reach,
           color: f.def.color,
           src,
           hit: a.hitsDone - 1,
@@ -940,7 +1120,7 @@ export class Match {
             ? near && Math.abs(foe.x - a.origin!.x) <= (a.hitsDone === 1 ? d.soulHunter.innerRange : d.range)
           : d.around
             ? near && Math.abs(foe.x - f.x) <= d.range
-            : this.inReach(f, foe, flurry ? f.def.autoRange : d.range);
+            : this.inReach(f, foe, flurry ? f.def.autoRange : reach);
         if (reached) {
           const outcome = this.resolve(
             f,
@@ -966,8 +1146,15 @@ export class Match {
               light: flurry,
               interrupt: d.interrupt,
             },
-            d.area ? a.areaX : undefined,
+            // A beam counts as ranged: it can be parried but never countered.
+            d.area ? a.areaX : d.beam ? f.x : undefined,
           );
+          if (outcome === "hit" && f.def.pursuit) f.pursuit = PURSUIT.window;
+          // Fear: a full charge that lands makes the foe's next attack start late.
+          if (outcome === "hit" && d.beam && a.level! >= 1 && !f.asura && foe.fear.immune === 0) {
+            foe.fear = { frames: FEAR.window, immune: FEAR.immunity };
+            this.tag(foe, 'FEAR', '#c59bff');
+          }
           const pause =
             d.id === "divine_slash"
               ? HITSTOP.divineSlash
@@ -1072,6 +1259,25 @@ export class Match {
       f.action = null;
       this.startNext(f);
     }
+  }
+
+  private updateChannel(f: Fighter, a: ActiveSkill): void {
+    const { min, max, release } = a.def.channel!;
+    a.frame++;
+    if (a.frame < max && !(a.releaseAsked && a.frame >= min)) return;
+    const level = Math.max(0, Math.min(1, (a.frame - min) / (max - min)));
+    const queue = f.queue;
+    if (!this.startSkill(f, { skill: release, tag: 'none' }, 0, a.chain)) {
+      f.action = null;
+      return;
+    }
+    f.queue = queue;
+    const next = f.action!;
+    const [low, high] = next.def.beam!.damage;
+    next.level = level;
+    next.mods.damage *= a.mods.damage;
+    next.mods.lifesteal = a.mods.lifesteal;
+    next.plan = [{ at: 0, damage: low + (high - low) * level }];
   }
 
   /** What a support spell does on the frame its cast completes. */
@@ -1470,13 +1676,19 @@ export class Match {
       hit: 0,
     });
     if (!this.inReach(f, foe, f.def.autoRange)) return;
+    if (f.release) {
+      const damage = RELEASE.damage + RELEASE.damagePerStrain * f.release.strain;
+      for (let i = 0; i < RELEASE.fists; i++)
+        this.sendFist(f, 'barrage', i, 1 + i * RELEASE.spacing, RELEASE.flight, damage);
+    }
     for (let i = 0; i < sub.autoHits; i++) {
       const outcome = this.resolve(f, foe, {
         damage:
           f.def.autoDamage *
           (f.twin ? 1 + 0.05 * f.heat : 1) *
           sub.autoDamageMultiplier *
-          (f.aura.frames > 0 ? f.aura.damage : 1),
+          (f.aura.frames > 0 ? f.aura.damage : 1) *
+          (f.asura ? ASURA.damage : 1),
         posture: 6,
         stun: 8,
         knockback: 2,
@@ -1489,7 +1701,8 @@ export class Match {
       if (outcome !== "hit") break;
       // MP is restored once per swing, however many strikes it has.
       if (i === 0) {
-        this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit + f.arcaneBonus);
+        if (f.asura) this.sendFist(f, 'arm', 0, ASURA.armDelay, ASURA.armFlight, f.def.autoDamage * ASURA.armDamage);
+        else this.recoverMp(f, AMPR[f.def.id] + f.buffs.mpOnHit + f.arcaneBonus);
         const wind = skillPool(f.loadout.cls, f.loadout.sub)
           .map((id) => SKILLS[id].wind)
           .find(Boolean);
@@ -1691,6 +1904,11 @@ export class Match {
         });
       }
     }
+    // Asura takes a share off each hit, paid for in MP.
+    if (target.asura && damage > 0 && target.mp >= ASURA.mpPerHit) {
+      target.mp -= ASURA.mpPerHit;
+      damage *= 1 - ASURA.reduction;
+    }
     const ward = target.ward;
     if (ward && damage > 0) {
       damage *= 1 - ward.def.reduction;
@@ -1716,10 +1934,20 @@ export class Match {
       target: target.id,
       dir: target.x >= sourceX ? 1 : -1,
     };
+    // Phantom hits show their contact but never stagger the drawing.
+    if (atk.phantom) hit.resisted = true;
     this.events.push(hit);
     if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
-    if (atk.damage > 0) this.disturb(target);
+    if (atk.damage > 0 && !atk.phantom) this.disturb(target);
+    // Any clean hit breaks a charge; its MP is gone.
+    if (target.action?.def.channel && dealt > 0 && !guarded) {
+      target.action = null;
+      target.queue = [];
+      this.tag(target, 'CHARGE BROKEN', '#ff9a3c');
+    }
+    // Ghosts and phantom fists only hurt.
+    if (atk.phantom) return "hit";
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return "hit";
     // A field tick hurts but never takes control away, so its area can always be left.
@@ -1931,6 +2159,8 @@ export class Match {
         this.tag(target, "MARKED", "#d8ff6a");
       }
       if (outcome === "miss") return true;
+      if (outcome === "hit" && this.fighters[p.owner].def.pursuit)
+        this.fighters[p.owner].pursuit = PURSUIT.window;
       if (outcome === "deflect") {
         p.owner = target.id;
         p.vx = -p.vx;
@@ -1956,6 +2186,8 @@ export class Match {
     const ra = a.hp / a.def.hp;
     const rb = b.hp / b.def.hp;
     this.winner = ra === rb ? "draw" : ra > rb ? 0 : 1;
+    this.fists = [];
+    for (const f of this.fighters) f.ghost = null;
   }
 
   private tag(f: Fighter, text: string, color: string, amount?: number): void {

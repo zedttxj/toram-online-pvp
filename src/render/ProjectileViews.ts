@@ -6,6 +6,7 @@ import type { Layers } from './fx/brush';
 import { isBowShot } from './fx/bowTrails';
 import type { ClassFx } from './fx/ClassFx';
 import { sonicFront } from './fx/knuckleFx';
+import { drawArts, drawFists } from './fx/artsFx';
 
 interface View {
   image: Phaser.GameObjects.Image;
@@ -19,13 +20,24 @@ export class ProjectileViews {
   /** Sonic Wave is drawn, not a sprite. */
   private readonly waves: Layers;
 
+  /** Asura's arms stand behind the fighters; fists and marks go in front. */
+  private readonly arts: Layers;
+
   constructor(private readonly scene: Phaser.Scene, private readonly fx: ClassFx) {
+    this.arts = {
+      back: scene.add.graphics().setDepth(9.2),
+      body: scene.add.graphics().setDepth(13),
+      glow: scene.add.graphics().setDepth(13.5).setBlendMode(Phaser.BlendModes.ADD),
+    };
     const back = scene.add.graphics().setDepth(14);
     const body = scene.add.graphics().setDepth(15);
     this.waves = { back, body, glow: scene.add.graphics().setDepth(16).setBlendMode(Phaser.BlendModes.ADD) };
   }
 
   sync(match: Match, frame: number): void {
+    for (const pen of [this.arts.back, this.arts.body, this.arts.glow] as Phaser.GameObjects.Graphics[]) pen.clear();
+    for (const f of match.fighters) drawArts(this.arts, f, frame);
+    drawFists(this.arts, match.fists, match.fighters);
     const live = new Set(match.projectiles);
     for (const pen of [this.waves.back, this.waves.body, this.waves.glow]) pen.clear();
     for (const [shot, view] of this.views) {

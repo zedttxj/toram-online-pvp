@@ -43,7 +43,8 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: 'knuckle', name: 'Knuckles', blurb: 'Close-range martial artist. Slide in, chain strikes.', color: 0xff9a3c,
     hp: 2850, hpSegments: 6, mp: 110, speed: 5.0, motionSpeedMultiplier: 1, dodgeExempt: false,
     autoGuard: null, guard: null, evasionCharges: 3, autoDamage: 24, autoRange: 95, skillU: 'slide', skillI: 'goliath_punch',
-    extraSkills: ['rush', 'triple_kick', 'shell_break', 'sonic_wave', 'floating_kick', 'geyser_kick', 'energy_control'],
+    extraSkills: ['rush', 'triple_kick', 'shell_break', 'sonic_wave', 'floating_kick', 'geyser_kick', 'energy_control', 'chariot', 'asura_aura'],
+    pursuit: 'pursuit_step', benched: ['floating_kick'],
   },
   marksman: {
     // The id stays 'marksman' so saved loadouts keep working.

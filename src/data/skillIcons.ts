@@ -97,6 +97,8 @@ export const SKILL_ICONS: Record<string, Icon> = {
   shell_break: ['melee', 'fist', 'thrust'], sonic_wave: ['ranged', 'fist', 'wave'], floating_kick: ['melee', 'fist', 'crescent'],
   geyser_kick: ['melee', 'fist', 'rise'], goliath_punch: ['melee', 'fist', 'impact', 'plus'],
   energy_control: ['support', 'fist', 'parry'], energy_counter: ['melee', 'fist', 'burst'],
+  pursuit_step: ['support', 'fist', 'dash'], chariot: ['ranged', 'fist', 'spin', 'plus'], chariot_release: ['ranged', 'fist', 'wave'],
+  asura_aura: ['support', 'fist', 'rise', 'plus'],
   arrow_shot: ['ranged', 'arrow', 'dash'],
   twin_blades: ['melee', 'twin', 'slash'],
   spinning_slash: ['melee', 'twin', 'spin'],
