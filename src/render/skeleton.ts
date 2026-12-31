@@ -5,6 +5,12 @@
 import { type Appearance, BULK_SCALES, HEIGHT_SCALES } from '../core/appearance';
 
 export interface Pose {
+  /** Pelvis turn over planted feet, -1 wound back to 1 driven through. 0 = as before. */
+  pelvis: number;
+  /** Upper torso bend on top of `lean`: negative arches back, positive curls over. */
+  chest: number;
+  /** 0 to 1: feet stay on the floor where the stance put them while `dx` moves the hips. */
+  plant: number;
   /** Torso and head tilt, positive = forward. */
   lean: number;
   head: number;
@@ -99,6 +105,12 @@ export const sayaPoint = (mouth: Point, d: number): Point => ({
   x: mouth.x + Math.cos(SAYA_ANGLE) * d, y: mouth.y + Math.sin(SAYA_ANGLE) * d,
 });
 
+/** Most the hips drop to let planted feet keep their width. */
+const MAX_SINK = 9;
+
+/** How much of `dx` the back foot resists. Past this it drags along, as in a long lunge. */
+const held = (dx: number): number => Math.max(-6, Math.min(6, dx));
+
 export function solve(p: Pose, look: Appearance, grip: number | null, bind = false): Joints {
   const height = HEIGHT_SCALES[look.height];
   const width = BULK_SCALES[look.bulk];
@@ -106,10 +118,30 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   const drop = (t: number, k: number) => Math.cos(t) * thigh + Math.cos(t - k) * shin;
   // The lower foot always rests on the ground line, so bending the knees crouches.
   const hip = { x: p.dx, y: -BONES.foot - Math.max(drop(p.thighF, p.kneeF), drop(p.thighB, p.kneeB)) };
-  const onTorso = (x: number, up: number): Point => ({
-    x: hip.x + x * width * Math.cos(p.lean) + up * height * Math.sin(p.lean),
-    y: hip.y + x * width * Math.sin(p.lean) - up * height * Math.cos(p.lean),
-  });
+  // A wide planted stance sinks the hips until both feet reach the floor, as a lunge does.
+  const planted = Math.min(1, Math.max(0, p.plant));
+  if (planted > 0) {
+    let lowest = hip.y;
+    for (const [offset, t, k] of [[3, p.thighF, p.kneeF], [-4, p.thighB, p.kneeB]]) {
+      const footX = hip.x + offset * width + Math.sin(t) * thigh + Math.sin(t - k) * shin - (offset < 0 ? held(p.dx) : 0) * planted;
+      const jointX = hip.x + offset * width + p.sway - Math.sign(offset) * p.pelvis * 4 * width;
+      const span = Math.sqrt(Math.max(0, (thigh + shin - 0.2) ** 2 - (footX - jointX) ** 2));
+      lowest = Math.max(lowest, -BONES.foot - span);
+    }
+    // No further than this, or a very wide pose would sit down.
+    hip.y += Math.min(MAX_SINK * height, lowest - hip.y) * planted;
+  }
+  // Below the waist joint the torso follows `lean`; above it, `lean` plus `chest`.
+  const WAIST = 14;
+  const onTorso = (x: number, up: number): Point => {
+    const low = Math.min(up, WAIST) * height;
+    const high = Math.max(0, up - WAIST) * height;
+    const top = p.lean + p.chest;
+    return {
+      x: hip.x + x * width * Math.cos(top) + low * Math.sin(p.lean) + high * Math.sin(top),
+      y: hip.y + x * width * Math.sin(top) - low * Math.cos(p.lean) - high * Math.cos(top),
+    };
+  };
   const [armScale, armScaleB, bladeScale] = [foreshorten(p.yaw), foreshorten(p.yawB), foreshorten(p.bladeYaw)];
   const [upperArm, forearm] = [BONES.upperArm * height * armScale, BONES.forearm * height * armScale];
   const [upperArmB, forearmLengthB] = [BONES.upperArm * height * armScaleB, BONES.forearm * height * armScaleB];
@@ -155,7 +187,19 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   const leg = (offset: number, t: number, k: number) => {
     const from = { x: hip.x + offset * width, y: hip.y };
     const ankle = along(along(from, t, thigh), t - k, shin);
-    const moved = { x: from.x + p.sway, y: from.y };
+    // Clamped, because follow-through extrapolates pose values past their keys.
+    const plant = Math.min(1, Math.max(0, p.plant));
+    // The front foot steps with the body; the back foot holds its ground.
+    if (offset < 0) ankle.x -= held(p.dx) * plant;
+    ankle.y += (-BONES.foot - ankle.y) * plant;
+    // Turning the pelvis carries the near hip back and the far hip forward, or the reverse.
+    const moved = { x: from.x + p.sway - Math.sign(offset) * p.pelvis * 4 * width, y: from.y };
+    if (plant > 0) {
+      // Past the deepest sink, draw the foot in along the floor rather than leave it hanging.
+      const span = Math.sqrt(Math.max(0, (thigh + shin - 0.2) ** 2 - (ankle.y - moved.y) ** 2));
+      const near = Math.min(moved.x + span, Math.max(moved.x - span, ankle.x));
+      ankle.x += (near - ankle.x) * plant;
+    }
     const [upper] = reach(moved, ankle, thigh, shin, 1);
     const knee = along(moved, upper, thigh);
     return { from: moved, knee, ankle: along(knee, Math.atan2(ankle.x - knee.x, ankle.y - knee.y), shin) };

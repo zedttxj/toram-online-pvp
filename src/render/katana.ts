@@ -18,14 +18,16 @@ export const READY: Keys = {
 
 /** Upright, right hand on the grip and left on the scabbard. */
 export const sheathed = (breath: number): Keys => ({
-  lean: 0.03 + breath * 0.015, thighF: 0.24, kneeF: 0.16, thighB: -0.22, kneeB: 0.12,
+  plant: 1, lean: 0.03 + breath * 0.015, thighF: 0.24, kneeF: 0.16, thighB: -0.22, kneeB: 0.12,
   shoulder: -0.05, elbow: 1.0, blade: -0.25, stow: 1,
 });
 
-const LOAD: Keys = { sway: -6, twist: -0.8, thighF: 0.5, kneeF: 0.6, thighB: -0.4, kneeB: 0.8 };
-const DRIVE: Keys = { sway: 7, twist: 0.8, thighF: 0.9, kneeF: 1.0, thighB: -0.8, kneeB: 0.15 };
+// pelvis: hips wound back or driven through. chest: arched back (-) or curled over (+).
+// plant: how firmly the feet hold the floor while dx carries the body; less on lunges.
+const LOAD: Keys = { pelvis: -0.85, chest: -0.36, plant: 1, sway: -6, twist: -0.8, thighF: 0.5, kneeF: 0.6, thighB: -0.4, kneeB: 0.8 };
+const DRIVE: Keys = { pelvis: 0.95, chest: 0.33, plant: 1, sway: 7, twist: 0.8, thighF: 0.9, kneeF: 1.0, thighB: -0.8, kneeB: 0.15 };
 /** Low and wide with the weight forward. */
-const CROUCH: Keys = { sway: 4, lean: 0.55, head: -0.3, thighF: 1.25, kneeF: 1.6, thighB: -0.8, kneeB: 0.9 };
+const CROUCH: Keys = { pelvis: 0.3, chest: 0.26, plant: 1, sway: 4, lean: 0.55, head: -0.3, thighF: 1.25, kneeF: 1.6, thighB: -0.8, kneeB: 0.9 };
 
 /**
  * Putting the blade away over `u` = 0..1: the sword swings across toward the viewer,
@@ -45,29 +47,29 @@ export function resheathe(u: number, breath: number): Keys {
 type Swing = [windup: Keys, strike: Keys];
 
 const KESA: Swing = [
-  { ...LOAD, shoulder: 2.7, elbow: 0.8, blade: -2.4, lean: -0.08 },
-  { ...DRIVE, shoulder: 0.9, elbow: 0.15, blade: 0.7, lean: 0.2, dx: 7 },
+  { ...LOAD, shoulder: 2.7, elbow: 0.8, blade: -2.4, lean: -0.08, chest: -0.59 },
+  { ...DRIVE, shoulder: 0.9, elbow: 0.15, blade: 0.7, lean: 0.2, chest: 0.52, dx: 7 },
 ];
 const RISING: Swing = [
-  { ...LOAD, shoulder: 0.1, elbow: 0.35, blade: 2.0, lean: 0.3 },
-  { ...DRIVE, shoulder: 2.3, elbow: 0.2, blade: -1.5, lean: -0.08, dx: 8 },
+  { ...LOAD, shoulder: 0.1, elbow: 0.35, blade: 2.0, lean: 0.3, chest: 0.42 },
+  { ...DRIVE, shoulder: 2.3, elbow: 0.2, blade: -1.5, lean: -0.08, chest: -0.55, dx: 8 },
 ];
 const REVERSE: Swing = [
-  { ...LOAD, twist: 0.8, shoulder: 0.5, elbow: 1.8, blade: 2.9, lean: 0.12 },
-  { ...DRIVE, twist: -0.6, shoulder: 1.6, elbow: 0.05, blade: -0.15, lean: 0.14, dx: 9 },
+  { ...LOAD, twist: 0.8, shoulder: 0.5, elbow: 1.8, blade: 2.9, lean: 0.12, pelvis: 0.8, chest: 0.16 },
+  { ...DRIVE, twist: -0.6, shoulder: 1.6, elbow: 0.05, blade: -0.15, lean: 0.14, pelvis: -0.7, chest: -0.26, dx: 9 },
 ];
 const DROP: Swing = [
-  { ...LOAD, shoulder: 3.05, elbow: 0.9, blade: -3.0, lean: -0.25 },
-  { ...DRIVE, kneeF: 1.45, shoulder: 0.75, elbow: 0.05, blade: 0.95, lean: 0.48, dx: 9 },
+  { ...LOAD, shoulder: 3.05, elbow: 0.9, blade: -3.0, lean: -0.12, chest: -0.7 },
+  { ...DRIVE, kneeF: 1.45, shoulder: 0.75, elbow: 0.05, blade: 0.95, lean: 0.38, chest: 0.62, dx: 9 },
 ];
 const thrust = (shoulder: number, blade: number, lean: number, dx: number): Swing => [
-  { ...LOAD, twist: -0.9, shoulder: -0.55, elbow: 2.1, blade, lean: lean - 0.25, dx: dx - 16 },
-  { ...DRIVE, thighF: 1.1, shoulder, elbow: 0, blade, lean, dx },
+  { ...LOAD, twist: -0.9, shoulder: -0.55, elbow: 2.1, blade, lean: lean - 0.25, chest: -0.33, plant: 1, dx: dx - 16 },
+  { ...DRIVE, thighF: 1.1, shoulder, elbow: 0, blade, lean, chest: 0.26, plant: 1, dx },
 ];
 /** Hip draw: coiled over the scabbard, then the arm fully out. */
 const DRAW: Swing = [
-  { ...CROUCH, sway: -5, twist: -1, shoulder: -0.1, elbow: 1.2, blade: -0.25, dx: -4, stow: 1 },
-  { ...DRIVE, thighF: 1.25, thighB: -0.95, kneeB: 0.1, shoulder: 1.75, elbow: 0, blade: -0.2, lean: 0.34, dx: 20, stow: 0 },
+  { ...CROUCH, sway: -5, twist: -1, shoulder: -0.1, elbow: 1.2, blade: -0.25, chest: 0.45, pelvis: -1, dx: -4, stow: 1 },
+  { ...DRIVE, thighF: 1.25, thighB: -0.95, kneeB: 0.1, shoulder: 1.75, elbow: 0, blade: -0.2, lean: 0.34, chest: -0.42, pelvis: 1, plant: 1, dx: 20, stow: 0 },
 ];
 
 const clamp = (t: number) => Math.min(1, Math.max(0, t));
@@ -101,8 +103,8 @@ const MOVES: Record<string, Move> = {
   kasumisetsu: { cuts: [KESA, REVERSE, RISING, DROP].map(([w, s], i) => [w, { ...s, dx: 6 + i * 5 }] as Swing) },
   garyou: {
     cuts: [[
-      { ...LOAD, sway: -9, shoulder: 3.1, elbow: 0.7, blade: -3.3, lean: -0.36, head: -0.15, shoulderB: 2.8 },
-      { ...DRIVE, sway: 10, thighF: 1.25, kneeF: 1.6, shoulder: 0.55, elbow: 0, blade: 1.05, lean: 0.62, dx: 14 },
+      { ...LOAD, sway: -9, shoulder: 3.1, elbow: 0.7, blade: -3.3, lean: -0.18, chest: -0.7, pelvis: -1, head: -0.15, shoulderB: 2.8 },
+      { ...DRIVE, sway: 10, thighF: 1.25, kneeF: 1.6, shoulder: 0.55, elbow: 0, blade: 1.05, lean: 0.46, chest: 0.65, pelvis: 1, plant: 1, dx: 14 },
     ]],
   },
 };
@@ -147,8 +149,8 @@ function through(from: Pose, windup: Pose, to: Pose, t: number): Pose {
  */
 function shadowless(a: Attack, t: number, ready: Pose): Target {
   const stance = (keys: Keys): Pose => ({ ...ready, ...sheathed(0), saya: 1, bare: 0, ...keys });
-  const coiled = stance({ ...CROUCH, lean: 0.42, head: -0.05, sway: -3, twist: -0.7, dx: -2 });
-  const released = stance({ ...CROUCH, lean: 0.34, head: 0.12, sway: 2, twist: -0.25, dx: 3 });
+  const coiled = stance({ ...CROUCH, lean: 0.3, chest: 0.42, pelvis: -0.8, head: -0.05, sway: -3, twist: -0.7, dx: -2 });
+  const released = stance({ ...CROUCH, lean: 0.34, chest: -0.23, pelvis: 0.5, head: 0.12, sway: 2, twist: -0.25, dx: 3 });
   if (t < 0) return { pose: blend(stance({ saya: 0 }), coiled, smooth(a.frame / (a.startup * 0.7))), snap: 0.6, cutting: false };
 
   const click = a.at?.[a.at.length - 1] ?? 26;
@@ -174,7 +176,7 @@ function divine(a: Attack, t: number, ready: Pose): Target {
   const wound: Pose = { ...coil(home, loaded, 1), stow: 0 };
   const wide: Pose = { ...ready, ...DRAW[1], shoulder: 2.0, blade: -0.7, dx: 24, twist: 1, sway: 9 };
   // The blade comes to rest low and diagonal while the cuts hang in the air.
-  const low: Pose = { ...ready, ...CROUCH, lean: 0.34, thighF: 1.4, thighB: -1.05, kneeB: 0.35, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 22, twist: 0.6 };
+  const low: Pose = { ...ready, ...CROUCH, plant: 1, chest: 0.39, lean: 0.28, thighF: 1.4, thighB: -1.05, kneeB: 0.35, shoulder: 0.35, elbow: 0.1, blade: 0.75, dx: 22, twist: 0.6 };
   const turn = smooth((t - release) / (a.active - release));
   if (t <= 1) return { pose: { ...chain(wound, wide, (t - release + 1) / 4), turn }, snap: 0.95, cutting: true };
   const carry = a.active + 4;

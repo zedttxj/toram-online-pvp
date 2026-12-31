@@ -87,6 +87,9 @@ const STANCE: Pose = {
   yaw: 0,
   yawB: 0,
   bladeYaw: 0,
+  pelvis: 0,
+  chest: 0,
+  plant: 0,
 };
 
 /** How each class stands when doing nothing. */
@@ -141,6 +144,7 @@ export function mix(a: Pose, b: Pose, t: number): Pose {
  * shoulder, elbow and blade. Each value is how late that part starts.
  */
 export const LAG: Partial<Record<keyof Pose, number>> = {
+  chest: 0.14,
   twist: 0.08,
   lean: 0.1,
   dx: 0.06,
@@ -343,7 +347,7 @@ export class Animator {
       const own = s.dual
         ? dual.attack(s.attack, ready)
         : s.cls === "katana"
-          ? katana.attack(s.attack, ready)
+          ? katana.attack(s.attack, { ...ready, plant: 1 })
           : s.cls === "twohand"
             ? twohand.attack(s.attack, ready)
             : s.cls === "mage"
@@ -391,7 +395,7 @@ export class Animator {
     if (s.autoSwing > 0 && s.cls === "knuckle")
       return knuckle.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0 && s.cls === "katana")
-      return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
+      return katana.autoAttack(12 - s.autoSwing, this.swingCount, { ...ready, plant: 1 });
     if (s.autoSwing > 0 && s.cls === "marksman") {
       return bow.autoAttack(
         (s.autoLength ?? 12) - s.autoSwing,
@@ -549,6 +553,8 @@ export class Animator {
         kneeB: ready.kneeB + breath * 0.06 + squat,
         thighF: ready.thighF + squat * 0.4,
         shoulder: ready.shoulder + breath * 0.05,
+        // Only a standing Katana holds its feet; moving states are left as they were.
+        ...(s.cls === "katana" ? { plant: 1 } : {}),
       },
       0.2,
     );
@@ -594,7 +600,13 @@ export class Animator {
       a.frame >= a.startup + a.active
     ) {
       this.stride += s.moved / (2 * STEP * (s.height ?? 1));
-      Object.assign(target.pose, runLegs(this.stride));
+      Object.assign(target.pose, runLegs(this.stride), { plant: 0 });
+    }
+    // Feet only hold a floor they are standing on: never in the air or while walking.
+    const free = !s.grounded || s.dodging || (s.cls === "katana" && s.moved !== 0 && !s.attack);
+    if (free) {
+      target.pose = { ...target.pose, plant: 0 };
+      this.current.plant = 0;
     }
     // A finished spin or somersault is already home: don't unwind it.
     this.current.turn -= Math.round(this.current.turn - target.pose.turn);
