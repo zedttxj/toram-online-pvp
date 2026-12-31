@@ -99,11 +99,6 @@ const AIM: Swing = [
   { ...STAND, blade: 0, lean: 0.04 },
   { ...STAND, blade: -0.18, lean: -0.1, shoulder: 1.75 },
 ];
-/** Piercing Shot: low, forward-leaning stance held through the release. */
-export const CROUCH: Swing = [
-  { ...STAND, blade: 0.05, lean: 0.4, thighF: 0.9, kneeF: 1.2, thighB: -0.8, kneeB: 0.5 },
-  { ...STAND, blade: -0.08, lean: 0.55, thighF: 1.05, kneeF: 1.45, thighB: -0.85, kneeB: 0.55, dx: -4 },
-];
 /** Successive hits of one attack alternate between these. */
 export function swings(style: FxStyle, cls: ClassId): Swing[] {
   switch (style) {

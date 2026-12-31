@@ -30,7 +30,9 @@ interface Trail {
   gone: number;
 }
 
-export const isBowShot = (p: Projectile): boolean => p.def.id in SHAPE;
+// The Bowgun's Cross Fire bolts wear the Bow's trail.
+const trailOf = (id: string): string => (id === 'cross_fire_release' ? 'bow_cross_fire_release' : id);
+export const isBowShot = (p: Projectile): boolean => trailOf(p.def.id) in SHAPE;
 
 export class BowTrails {
   private readonly shade: Phaser.GameObjects.Graphics;
@@ -50,7 +52,7 @@ export class BowTrails {
       let trail = this.trails.get(p);
       if (!trail) {
         // Decoy arrows wear the decoy's colours.
-        const skill = p.light && p.def.id === 'bow_arrow' ? 'decoy_shot' : p.def.id;
+        const skill = p.light && p.def.id === 'bow_arrow' ? 'decoy_shot' : trailOf(p.def.id);
         trail = { skill, x: p.x, y: p.y, angle: 0, travelled: 0, gone: 0 };
         this.trails.set(p, trail);
       }

@@ -453,8 +453,13 @@ export class FighterView {
         moved: f.stun > 0 ? 0 : moved * f.facing,
         grounded: f.grounded,
         vy: f.vy,
+        charge: f.charging
+          ? SKILLS[f.charging.id].charged!.levels.filter((at) => f.charging!.frames >= at).length
+          : undefined,
         attack: a && {
           ...a.def,
+          shots: (a.def.projectile?.count ?? 0) + (a.def.releases?.addsShots ? f.released : 0),
+          spacing: a.def.projectile?.spacing,
           at: a.plan.map((hit) => hit.at),
           frame: a.frame,
           sliding: a.sliding,

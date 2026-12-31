@@ -4,6 +4,7 @@ import { soulAttack } from "./soulMotion";
 import type { ClassId } from "../core/types";
 import type { FxStyle } from "../data/fx";
 import * as bow from "./bow";
+import { bowgunAuto, bowgunPose, chargeStance } from "./bowgun";
 import * as dual from "./dualSword";
 import { runLegs, STEP } from "./gait";
 import * as katana from "./katana";
@@ -14,10 +15,12 @@ import { KNIFE_FLURRY } from "../data/ampr";
 import { type Reaction, reactionFrame } from "./reactions";
 import type { Pose } from "./skeleton";
 import * as twohand from "./twohand";
-import { type Keys, MOVE_STYLES, type Swing, swings, CROUCH } from "./styles";
+import { type Keys, MOVE_STYLES, type Swing, swings } from "./styles";
 
 export interface AnimState {
   cls: ClassId;
+  /** Bowgun: charge level being held. */
+  charge?: number;
   /** Distance moved since the last update: positive forward, negative backing away. */
   moved: number;
   grounded: boolean;
@@ -32,6 +35,8 @@ export interface AnimState {
     hits: number;
     at?: number[];
     dashThrough?: { from: number; to: number };
+    shots?: number;
+    spacing?: number;
     slide?: { travel: number; frames: number };
     sliding?: { dir: number; t: number };
     facing?: number;
@@ -262,6 +267,7 @@ function drawSub(a: NonNullable<AnimState["attack"]>, target: Target): Target {
 }
 
 export class Animator {
+  private chargeTime = 0;
   private current: Pose;
   private stride = 0;
   private clock = 0;
@@ -346,20 +352,10 @@ export class Animator {
                 : s.cls === "marksman"
                   ? bow.attack(s.attack, ready)
                   : null;
-      // Piercing Shot keeps its low stance for the whole attack.
-      const low =
-        s.cls === "bowgun" &&
-        /^(bg_piercing|vanquisher|cross_fire)/.test(s.attack.id)
-          ? {
-              pose: {
-                ...ready,
-                ...CROUCH[s.attack.frame < s.attack.startup ? 0 : 1],
-              },
-              snap: 0.7,
-              cutting: false,
-            }
-          : null;
-      const target = own ?? low ?? attackTarget(s.cls, s.attack, ready);
+      const bow2 = s.cls === "bowgun" ? bowgunPose(s.attack, ready) : null;
+      const target =
+        own ??
+        (bow2 ? { pose: bow2, snap: 0.85, cutting: false } : attackTarget(s.cls, s.attack, ready));
       return s.drawsSub ? drawSub(s.attack, target) : target;
     }
     if (
@@ -372,6 +368,14 @@ export class Animator {
       Math.abs(s.moved) <= 0.3 * dt
     )
       return react(s.reaction);
+    if (s.charge !== undefined && s.grounded && !s.dodging && !s.blocking && s.autoSwing === 0 && Math.abs(s.moved) <= 0.3 * dt) {
+      this.chargeTime += dt;
+      return { pose: chargeStance(s.charge, ready, this.chargeTime), snap: 0.25, cutting: false };
+    }
+    if (s.autoSwing > 0 && s.cls === "bowgun") {
+      const length = s.autoLength ?? 12;
+      return { pose: bowgunAuto(length - s.autoSwing, length, ready), snap: 0.8, cutting: false };
+    }
     if (s.autoSwing > 0 && s.dual) {
       const length = s.autoLength ?? 12;
       return dual.autoAttack(
