@@ -282,3 +282,33 @@
 #menu.calm *,#menu.calm *::before,#menu.calm *::after{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion:reduce){.gate::before,.gate::after,.gate b{animation-duration:.01ms}}
 .leaving .plate{visibility:hidden}
+
+/* Glass and gold. Hover and selection light a button where it is; nothing shifts out of place. */
+#menu{--gold-glow:#ffd98a}
+#menu button::before{background:radial-gradient(90px circle at var(--x,50%) var(--y,50%),#ffdf8f59,#0000 70%)}
+#menu .btn{background:linear-gradient(#ffffff17,#ffffff05 46%,#0a0d1d80 47%,#0a0d1d99);box-shadow:inset 0 0 0 1px #e9c57e40;transition:box-shadow .25s,background .25s,filter .2s,transform .2s var(--out)}
+#menu .btn:hover:enabled{transform:none;box-shadow:inset 0 0 0 1px var(--gilt),inset 0 0 14px #ffd98a33,0 0 14px #ffd98a40}
+#menu .btn:active:enabled{transform:scale(.97);filter:brightness(1.35)}
+#menu .btn.sel,#menu .btn.sel:hover:enabled{color:#fff8e4;background:linear-gradient(#ffe6a866,#e0aa4a3d 46%,#b9802a40 47%,#6b4a1a66);box-shadow:inset 0 0 0 1px var(--gold-glow),inset 0 0 16px #ffd98a40,0 0 18px #ffc95c59}
+#menu .btn.sel .sub{color:#f3e3bd}
+/* The banners stay put: the marker slides to them, so they must not move. */
+#menu nav .btn,#menu nav .btn:hover:enabled,#menu nav .btn:active:enabled,#menu nav .btn[aria-current=page]{transform:none;background:none;box-shadow:none;filter:none}
+#menu nav .btn::before{display:none}
+#menu nav .btn:hover{color:#ffe9b5;text-shadow:0 0 10px #ffd98a99}
+#menu nav .btn[aria-current=page]{color:#fff8e4}
+.blade{margin-left:0;background:linear-gradient(90deg,#f0c2668c,#e0aa4a40 60%,#0000);border-left-color:var(--gold-glow,#ffd98a)}
+/* Pieces that carry their own outline keep it on hover. */
+#menu .btn.gem,#menu .btn.gem:hover:enabled,#menu .btn.gem.sel,#menu .btn.node,#menu .btn.node:hover:enabled{background:none;box-shadow:none}
+#menu .gem:hover .ico,#menu .node:hover .ico{filter:brightness(1.2) drop-shadow(0 0 9px var(--gold-glow))}
+#menu .gem.sel .ico{box-shadow:0 0 0 2px var(--gold-glow),0 0 18px #ffc95c;animation:gold-pulse 1.8s ease-in-out infinite}
+#menu .btn.chip-tag,#menu .btn.chip-tag:hover:enabled{background:#0a0d1d99;box-shadow:inset 0 0 0 1px var(--tag,#e9c57e66)}
+#menu .btn.chip-tag:hover:enabled{box-shadow:inset 0 0 0 1px var(--tag,var(--gilt)),0 0 10px var(--tag,var(--gilt))}
+#menu .btn.primary,#menu .btn.primary:hover:enabled{background:linear-gradient(#ffedbc,#d99b38);box-shadow:none}
+#menu .tile:hover{transform:none}
+#menu .tile.sel{box-shadow:inset 0 0 0 2px var(--gold-glow),0 0 18px #ffc95c80}
+#menu .rune.sel::after{background:var(--gold-glow);box-shadow:0 0 10px var(--gold-glow)}
+.ripple{border-color:#ffd98a;box-shadow:0 0 12px #ffd98a,inset 0 0 8px #ffd98a}
+@keyframes gold-pulse{50%{box-shadow:0 0 0 2px #fff6d8,0 0 26px #ffc95c}}
+@media (orientation:portrait){.blade{background:linear-gradient(#f0c2668c,#0000)}}
+/* Upright phones give the character more of the screen where it is being looked over. */
+@media (orientation:portrait){.screen.three:not(.battle):not(.settings):not(.skills)>.r{max-height:23dvh}}
