@@ -13,7 +13,7 @@ import { ReactionTracker, TIMING } from '../render/reactions';
 import { buildRig, type Rig } from '../render/rig';
 import { type Lit, lightRig } from '../render/lighting/LitRig';
 import { drawStars } from '../render/stars';
-import { addArena, type ThemeId } from '../textures/backdrops';
+import { addArena, THEMES, type ThemeId } from '../textures/backdrops';
 
 /** The room a character needs at scale 1, weapon and hat included. */
 const BODY = { w: 210, h: 180 };
@@ -54,6 +54,10 @@ export class MenuScene extends Phaser.Scene {
   private hero!: HeroStage;
   /** Where the arena sits before the parallax shift. */
   private arenaX = 0;
+  private orb!: Phaser.GameObjects.Image;
+  private front!: Phaser.GameObjects.Image;
+  /** Where the moon hangs, in canvas pixels, once it has been placed. */
+  private moonAt: { x: number; y: number } | null = null;
   private pointer = 0;
 
   constructor() {
@@ -100,16 +104,21 @@ export class MenuScene extends Phaser.Scene {
     const h = Math.round(box.clientHeight * this.density);
     this.scale.setGameSize(w, h);
     this.cameras.resize(w, h);
-    // Cover the window, keeping the floor at the bottom, with room at the sides to drift.
-    const s = Math.max(w / WIDTH, h / HEIGHT) * 1.1;
+    // Wider than the window, to drift sideways; tall enough that the sky is never a thin band.
+    const s = Math.max((w * 1.1) / WIDTH, (h * 0.55) / FLOOR_Y);
     this.arenaX = (w - WIDTH * s) / 2;
-    this.arena.setScale(s).setPosition(this.arenaX, h - FLOOR_Y * s - Math.min((HEIGHT - FLOOR_Y) * s, h * 0.14));
+    this.arena.setScale(s).setPosition(this.arenaX, h * 0.8 - FLOOR_Y * s);
+    this.moonAt = null;
   };
 
   private buildArena(): void {
     const before = new Set(this.children.list);
     this.theme = session.theme;
-    addArena(this, this.theme);
+    const { orb, front } = addArena(this, this.theme);
+    this.orb = orb;
+    this.front = front;
+    // Shows above the arena where the floor sits low in a tall window.
+    this.cameras.main.setBackgroundColor(THEMES[this.theme].skyTop);
     const added = this.children.list.filter((o) => !before.has(o)) as (Phaser.GameObjects.GameObject & { depth: number })[];
     this.arena = this.add.container(0, 0, added.sort((a, b) => a.depth - b.depth)).setDepth(-10);
   }
@@ -142,15 +151,17 @@ export class MenuScene extends Phaser.Scene {
         const calm = motionCalm();
         const stand = {
           x: (box.x + box.width / 2) * d,
-          y: box.bottom * d - FOOT * d,
+          y: box.bottom * d,
           // The hero may let a long weapon reach past the box, behind the panels.
           scale: Math.min(4, Math.min(box.width / 150, box.height / BODY.h) * d),
         };
         // Sharp enough for the largest stand this window has, so moving doesn't rebuild textures.
         const top = Math.min(4, Math.ceil((this.scale.height * 0.7 / BODY.h) * 2) / 2);
+        stand.y -= FOOT * stand.scale;
         // Brightest where the character is being looked over and changed.
         const studying = !!this.root.querySelector('.chrome:is(.at-character, .at-equipment, .at-appearance)');
-        this.hero.update(actor, stand, top, studying ? 1 : 0.5, dt, calm);
+        const moon = this.moonAt ?? { x: stand.x + this.scale.width * 0.17, y: this.scale.height * 0.2 };
+        this.hero.update(actor, stand, top, studying ? 1 : 0.5, moon, dt, calm);
         return [];
       }
       // Capped, because each shaded character draws textures that grow with its scale.
@@ -177,6 +188,28 @@ export class MenuScene extends Phaser.Scene {
     const shift = motionCalm() ? 0 : -this.hero.offset * 0.05 - this.pointer * 18 * this.density;
     const slack = -this.arenaX;
     this.arena.x += (this.arenaX + Phaser.Math.Clamp(shift, -slack, slack) - this.arena.x) * Math.min(1, dt / 12);
+    this.ground(dt);
+  }
+
+  /** Puts the floor under the character's feet, and the moon up and to their right. */
+  private ground(dt: number): void {
+    const { width: w, height: h } = this.scale;
+    const s = this.arena.scale;
+    const hero = this.hero.stand;
+    const other = this.figures.find((f) => !f.actor.portrait);
+    const floor = hero?.y ?? other?.rig.parts.y ?? h * 0.8;
+    this.arena.y = floor - FLOOR_Y * s;
+    this.front.y = (h - this.arena.y) / s - HEIGHT;
+
+    const to = {
+      x: Phaser.Math.Clamp((hero?.x ?? w * 0.6) + w * 0.17, w * 0.16, w * 0.82),
+      y: Phaser.Math.Clamp(floor - h * 0.6, h * 0.13, h * 0.3),
+    };
+    const t = this.moonAt && !motionCalm() ? Math.min(1, dt / 30) : 1;
+    const from = this.moonAt ?? to;
+    this.moonAt = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+    this.orb.setPosition((this.moonAt.x - this.arena.x) / s, (this.moonAt.y - this.arena.y) / s)
+      .setScale(Math.min(1, (h * 0.2) / (84 * s)));
   }
 
   private build(key: string, actor: Actor, scale: number): Figure {
