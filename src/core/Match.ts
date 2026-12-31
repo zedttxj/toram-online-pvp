@@ -54,7 +54,7 @@ import { ABSTRACT, ASURA, FEAR, IFRAME_LOCK, PURSUIT, RELEASE } from '../data/kn
 const DODGE_FRAMES = 22;
 /** Swift can't speed up dashes, blinks, parries or a charge. */
 const canSwift = (d: SkillDef): boolean =>
-  !d.dashThrough && d.teleportAt === undefined && !d.deflect && !d.startsCharge && !d.channel;
+  !d.dashThrough && !d.rage && !d.leapStrike && !d.backstab && d.teleportAt === undefined && !d.deflect && !d.startsCharge && !d.channel;
 const REACH_Y = 90;
 const usesSouls = (f: Fighter): boolean => f.def.id === 'twohand' || f.def.id === 'halberd';
 export const MAX_STACKS = 5;
@@ -122,6 +122,19 @@ export const chargeLevel = (f: Fighter): number =>
   f.charging ? SKILLS[f.charging.id].charged!.levels.filter((at) => f.charging!.frames >= at).length : 0;
 /** Extra damage Bow arrows do to a marked foe. */
 const MARK_BONUS = 0.1;
+
+export interface Zone { owner: 0 | 1; x: number; radius: number; frames: number }
+
+/** The ground an area attack will hit, while it winds up or strikes. Shared by combat and drawing. */
+export function zoneOf(f: Fighter): Zone | null {
+  const a = f.action;
+  if (!a) return null;
+  const d = a.def;
+  const left = d.startup + d.active - a.frame;
+  if (left <= 0 || (!d.area && !d.around && !d.warns)) return null;
+  // A released slash (Soul Hunter) spreads from where it left, not from wherever the caster is now.
+  return { owner: f.id, x: d.area ? a.areaX : a.origin?.x ?? f.x, radius: d.area ? d.area.radius : d.range, frames: left };
+}
 
 /** A delayed hit fixed in place: it lands even if its owner has moved or been interrupted. */
 export interface Echo {
@@ -222,6 +235,19 @@ export class Match {
     this.updateDecoys();
     this.timeLeft--;
     this.checkEnd();
+  }
+
+  /**
+   * Area attacks still winding up or striking: where they will land. This one list drives
+   * both the warning on the floor and everything that reacts to being warned.
+   */
+  zones(): Zone[] {
+    return this.fighters.flatMap((f) => zoneOf(f) ?? []);
+  }
+
+  /** Is `f` standing where an enemy area attack is about to land? */
+  warned(f: Fighter): boolean {
+    return this.zones().some((z) => z.owner !== f.id && Math.abs(f.x - z.x) <= z.radius);
   }
 
   private bufferInput(f: Fighter, pressed: Action[]): void {
@@ -356,6 +382,19 @@ export class Match {
     if (f.dodge > 0 && --f.dodge === 0) f.quick = false;
     if (f.dodgeCooldown > 0) f.dodgeCooldown--;
     if (f.autoCooldown > 0) f.autoCooldown--;
+    if (f.backstepFrames > 0) f.backstepFrames--;
+    const mark = f.mark;
+    if (mark) {
+      mark.frames--;
+      // A tick timed against dodge or invincibility frames is simply lost.
+      if (mark.frames % mark.interval === 0 && !f.invulnerable && f.hp > 0) {
+        const owner = this.fighters[mark.owner];
+        const dealt = this.damage(owner, f, mark.damage);
+        this.recoverMp(owner, mark.mp);
+        this.tag(f, `${dealt}`, '#b9a2ff', dealt);
+      }
+      if (mark.frames <= 0) f.mark = null;
+    }
     if (f.autoSwing > 0) f.autoSwing--;
     if (f.guardFlash > 0) f.guardFlash--;
     // Automatic flurries follow each other closely, so a skill pressed during one waits
@@ -582,9 +621,10 @@ export class Match {
     const b = f.buffer;
     if (!b) return;
     if (b.action === "dodge") {
-      // A dodge cuts a Knife Combat flurry or a charge short, and can leave a landed string behind.
+      // A dodge cuts a Knife Combat flurry or a charge short (its MP is lost), and can leave a landed string behind.
       const abstract = f.canAbstract;
-      const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY || !!f.action.def.channel || abstract;
+      const charging = !!f.action?.def.rage && !f.action.released;
+      const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY || !!f.action.def.channel || abstract || charging;
       if (
         !f.def.dodgeExempt &&
         cancellable &&
@@ -598,6 +638,7 @@ export class Match {
         }
         f.evasion--;
         if (abstract) this.abstractStep(f);
+        if (charging) f.queue = [];
         f.action = null;
         f.dodge = DODGE_FRAMES;
         f.quick = abstract;
@@ -790,6 +831,7 @@ export class Match {
     if (f.aura.frames > 0) mods.damage *= f.aura.damage;
     if (f.asura && def.damage > 0) mods.damage *= ASURA.damage;
     const plan = this.plan(f, def);
+    if (def.hitDamage) plan.forEach((hit, i) => (hit.damage = def.hitDamage![i]));
     f.freeRepeat = def.freeRepeat && cost > 0 ? def.id : null;
     let wind = 0;
     if (def.wind) {
@@ -819,6 +861,13 @@ export class Match {
       def,
       mods,
       plan,
+      rage: def.rage ? Math.min(70, (chain ? index : 0) * def.rage.perSlot) : 0,
+      held: 0,
+      released: false,
+      originX: f.x,
+      ailment: null,
+      paidByMark: false,
+      behind: false,
       next: null,
       castGap: Math.abs(foe.x - f.x),
       charge,
@@ -847,6 +896,10 @@ export class Match {
       this.tag(f, 'SHAKEN', '#c59bff');
     }
     this.strain(f, def);
+    if (def.backstep && this.warned(f)) {
+      f.gainMp(def.backstep.warnMp);
+      this.tag(f, `TIMED BACKSTEP +${def.backstep.warnMp} MP`, "#7de0ff");
+    }
     if (tag.id !== "none") this.tag(f, tag.label, tag.color);
     if (f.arcaneBonus > 0 && def.spendsAll)
       this.tag(f, `AMPR +${Math.round(f.arcaneBonus)}`, "#7de0ff");
@@ -937,6 +990,21 @@ export class Match {
     if (d.asura && a.frame === d.startup) {
       if (f.asura) this.endAsura(f);
       else this.startAsura(f);
+    }
+    if (d.rage && !a.released) {
+      this.holdCharge(f, a);
+      return;
+    }
+    if (d.rage && a.dash) {
+      // Ten frames of dash, arriving as the thrust lands.
+      const u = Math.min(1, (a.frame - d.startup) / 10);
+      f.x = a.dash.from + (a.dash.to - a.dash.from) * (1 - (1 - u) ** 2);
+    }
+    if (d.leapStrike) this.leapStrike(f, foe, a);
+    if (d.backstab) this.slip(f, foe, a);
+    if (d.backstep && a.frame === 14 && Math.abs(f.x - a.originX) >= d.backstep.distance) {
+      f.backstepFrames = d.backstep.frames;
+      this.tag(f, 'BACKSTEP', '#7de0ff');
     }
     const front = d.teleportGap !== undefined;
     if (
@@ -1099,9 +1167,20 @@ export class Match {
         const reach = d.beam ? d.beam.range[0] + (d.beam.range[1] - d.beam.range[0]) * a.level! : d.range;
         const bonus = foe.armorBroken > 0 ? (d.breakBonus ?? 0) : 0;
         const venom = foe.poison ? d.consumesPoison : undefined;
-        const damage =
-          (a.plan[a.hitsDone].damage + bonus + (venom?.bonus ?? 0)) *
-          (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
+        // Judged on the first hit and copied to the rest, so the thrusts can't feed themselves.
+        a.ailment ??= foe.poison || foe.armorBroken > 0 || foe.stun > 0 ? (d.ailmentBonus ?? 0) : 0;
+        let base = a.plan[a.hitsDone].damage;
+        if (d.backstab) {
+          a.behind = (f.x - foe.x) * foe.facing < 0;
+          if (a.behind) {
+            base = d.backstab.damage;
+            if (f.backstepFrames > 0) base *= 1 + SKILLS.backstep.backstep!.bonus;
+            this.tag(f, 'BACK STAB', '#ff5d8d');
+          }
+          f.backstepFrames = 0;
+        }
+        const power = d.rage ? 0.55 + (0.45 * a.rage) / 100 : 1;
+        const damage = (base + a.ailment + bonus + (venom?.bonus ?? 0)) * power * (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
         const finisher = !!a.plan[a.hitsDone].finisher;
         a.hitsDone++;
         // The charge is kept if the cast is broken before the beam leaves.
@@ -1182,6 +1261,11 @@ export class Match {
           if (d.soulHunter && outcome === "hit" && !a.connected)
             this.recoverMp(f, (a.souls ?? 0) * SOULS.mpPerSoul);
           if (outcome === "hit") a.connected = true;
+          if (outcome === "hit" && d.mark) foe.mark = { owner: f.id, ...d.mark, spent: false };
+          if (outcome === "hit" && d.markMp && foe.mark?.owner === f.id && (!foe.mark.spent || a.paidByMark)) {
+            a.paidByMark = foe.mark.spent = true;
+            this.recoverMp(f, d.markMp);
+          }
           if (outcome === "hit" && d.empowers)
             f.empower = { frames: 480, bonus: d.empowers };
           if (outcome === "block") a.blocked = true;
@@ -1191,9 +1275,10 @@ export class Match {
           this.spawnEcho(
             f,
             d.echo.delay,
-            d.echo.damage * a.mods.damage,
+            d.echo.damage * a.mods.damage * (d.rage ? 0.55 + (0.45 * a.rage) / 100 : 1),
             d.echo.range,
             a.mods.lifesteal,
+            d.id,
           );
           f.moonFrames = d.echo.chargeFrames ?? 0;
         }
@@ -1405,12 +1490,46 @@ export class Match {
     }
   }
 
+  private leapStrike(f: Fighter, foe: Fighter, a: ActiveSkill): void {
+    const { reach, out, backFrom, backTo } = a.def.leapStrike!;
+    const t = a.frame - a.def.startup;
+    if (t < 0) return;
+    if (t === 0) {
+      f.facing = foe.x >= f.x ? 1 : -1;
+      // The landing spot is the foe's position at take-off; walking away escapes it.
+      const gap = Math.min(reach, Math.max(0, Math.abs(foe.x - f.x) - 46));
+      a.dash = { from: f.x, to: Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * gap)) };
+    }
+    const { from, to } = a.dash!;
+    if (t <= out) f.x = from + (to - from) * (t / out);
+    else if (t >= backFrom && t <= backTo) f.x = to + (from - to) * ((t - backFrom) / (backTo - backFrom));
+    f.vx = 0;
+  }
+
+  /** Assassin Stab: pass a foe who can't turn round, because they are busy or stunned. */
+  private slip(f: Fighter, foe: Fighter, a: ActiveSkill): void {
+    const { reach, from, to, past } = a.def.backstab!;
+    if (a.frame === from) {
+      const ahead = (foe.x - f.x) * f.facing;
+      const open = foe.stun > 0 || (!!foe.action && foe.action.def.id !== KNIFE_FLURRY);
+      // Aim for their back, whichever side that is. Already there means there's nothing to pass.
+      const goal = foe.x - foe.facing * past;
+      const behind = (f.x - foe.x) * foe.facing < 0;
+      if (open && !behind && ahead > 0 && ahead <= reach && goal >= WALL_L && goal <= WALL_R) a.dash = { from: f.x, to: goal };
+    }
+    if (a.dash && a.frame >= from && a.frame <= to) {
+      f.x = a.dash.from + (a.dash.to - a.dash.from) * ((a.frame - from) / (to - from));
+      if (a.frame === to) f.facing = foe.x >= f.x ? 1 : -1;
+    }
+  }
+
   private spawnEcho(
     f: Fighter,
     delay: number,
     damage: number,
     range: number,
     lifesteal: number,
+    skill?: string,
   ): void {
     this.echoes.push({
       owner: f.id,
@@ -1421,6 +1540,7 @@ export class Match {
       damage,
       range,
       lifesteal,
+      skill,
     });
   }
 
@@ -1724,7 +1844,12 @@ export class Match {
 
   /** A fresh direction press during a skill; `toward` is 1 for forward, -1 for back. */
   private readDirection(f: Fighter, a: ActiveSkill, toward: number): void {
-    const { followUp, moveCancel, startup, active } = a.def;
+    const { followUp, moveCancel, startup, active, rage } = a.def;
+    // "Activates when it is full or when you move."
+    if (rage && !a.released) {
+      this.release(f, a);
+      return;
+    }
     if (
       followUp &&
       a.frame < startup + active &&
@@ -1751,6 +1876,36 @@ export class Match {
     if (dir && dir === a.slidePress && a.frame >= from && a.frame <= to && a.hitsDone >= a.plan.length) {
       a.sliding = { dir, t: 0 };
     }
+  }
+
+  /** Lets a held charge go: the path is fixed now and does not home in afterwards. */
+  private release(f: Fighter, a: ActiveSkill): void {
+    const foe = this.fighters[1 - f.id];
+    const [near, far] = a.def.rage!.dash;
+    a.released = true;
+    a.frame = a.def.startup;
+    f.facing = foe.x >= f.x ? 1 : -1;
+    const wanted = Math.max(0, Math.abs(foe.x - f.x) - 90);
+    const reach = near + ((far - near) * a.rage) / 100;
+    const to = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * Math.min(wanted, reach)));
+    a.dash = { from: f.x, to };
+    this.tag(f, `RAGE ${Math.round(a.rage)}%`, '#ffb347');
+    this.events.push({ type: 'cast', x: f.x, y: f.y - 60, dir: f.facing, src: this.source(f, a.def.id, a.mods.smite) });
+  }
+
+  private holdCharge(f: Fighter, a: ActiveSkill): void {
+    const { frames } = a.def.rage!;
+    a.held++;
+    // The stance settles over the first frames and then stays put.
+    a.frame = Math.min(a.held, a.def.startup - 1);
+    const danger = this.warned(f);
+    if (danger && a.rage < 100) {
+      a.rage = 100;
+      this.tag(f, 'DANGER: FULL RAGE', '#ff6a3c');
+    }
+    a.rage = Math.min(100, a.rage + 100 / frames);
+    // Warned, a full charge waits for the player; the warning ending lets it go.
+    if ((a.rage >= 100 && !danger) || a.held > 600) this.release(f, a);
   }
 
   private inReach(f: Fighter, foe: Fighter, range: number): boolean {
@@ -1962,7 +2117,8 @@ export class Match {
       return "hit";
     }
     target.posture += atk.posture * (guarded ? 0.5 : 1);
-    if (!guarded && !armor && !steady && !(atk.light && target.action)) {
+    const unstoppable = !!target.action?.def.unstoppable;
+    if (!guarded && !armor && !steady && !unstoppable && !(atk.light && target.action)) {
       // While immune the hit still hurts, but takes no control away.
       if (target.charging && target.charging.frames < SKILLS[target.charging.id].charged!.levels[0]) target.charging = null;
       const down = atk.interrupt === "tumble";
@@ -1978,7 +2134,7 @@ export class Match {
         target.vx = (target.x >= sourceX ? 1 : -1) * atk.knockback;
       } else hit.resisted = true;
     }
-    if (target.posture >= 100) {
+    if (target.posture >= 100 && !unstoppable) {
       if (this.tryInterrupt(target, "tumble")) {
         target.posture = 0;
         target.interrupt();

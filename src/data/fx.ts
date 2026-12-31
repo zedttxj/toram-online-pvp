@@ -83,6 +83,13 @@ export const SKILL_FX: Record<string, SkillFx> = {
   gladiate: { theme: t(0xffd36b, 0xfff6d8) },
   meteor_breaker: { style: 'cleave', theme: t(0xff3b1f, 0xfff0a0), heavy: true, lunge: true },
 
+  draconic_charge: { style: 'lance', theme: t(0xffa126, 0xfff2c4), heavy: true },
+  dragon_tooth: { style: 'thrust', theme: t(0xff5a3c, 0xffe4a0), heavy: true },
+  strike_stab: { style: 'thrust', theme: t(0x49e39a, 0xffffff) },
+  chronos_drive: { style: 'thrust', theme: t(0x9d86ff, 0xf0e8ff) },
+  infinite_dimension: { style: 'thrust', theme: t(0x6a5cff, 0xd8f4ff) },
+  assassin_stab: { style: 'thrust', theme: t(0xd8406e, 0xffd6e4) },
+  backstep: { theme: t(0x7de0ff, 0xffffff) },
   crescent: { style: 'sweep' },
   lance: { style: 'lance', theme: t(0x22e0c0, 0xffffff), heavy: true, lunge: true },
 

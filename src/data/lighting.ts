@@ -42,6 +42,7 @@ export const SKILL_LIGHT: Record<string, SkillLight> = {
   cleaver: s(2), hammer_slam: s(2, 'fire'), lunar_slash: s(2, 'arcane'), sonic_blade: s(2, 'wind'),
   soul_hunter_ths: s(3), soul_hunter_hb: s(3), eternal_nightmare: s(1),
   storm_blaze: s(2, 'wind'), gladiate: s(1), meteor_breaker: s(3, 'fire'),
+  draconic_charge: s(2, 'fire'), dragon_tooth: s(2, 'fire'), strike_stab: s(1), chronos_drive: s(1, 'arcane'), infinite_dimension: s(2, 'arcane'),
   crescent: s(1), lance: s(2, 'electric'),
   magic_arrows: s(1, 'arcane'), magic_lances: s(2, 'arcane'), magic_impact: s(2, 'arcane'),
   magic_storm: s(2, 'wind'), magic_cannon: s(3, 'fire'), cannon_charge: s(1, 'fire'),

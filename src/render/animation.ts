@@ -6,6 +6,7 @@ import type { FxStyle } from "../data/fx";
 import * as bow from "./bow";
 import { bowgunAuto, bowgunPose, chargeStance } from "./bowgun";
 import * as dual from "./dualSword";
+import * as halberd from "./halberd";
 import { runLegs, STEP } from "./gait";
 import * as katana from "./katana";
 import * as knuckle from "./knuckle";
@@ -351,7 +352,9 @@ export class Animator {
                 ? knuckle.attack(s.attack, ready)
                 : s.cls === "marksman"
                   ? bow.attack(s.attack, ready)
-                  : null;
+                  : s.cls === "halberd"
+                    ? halberd.attack(s.attack, ready)
+                    : null;
       const bow2 = s.cls === "bowgun" ? bowgunPose(s.attack, ready) : null;
       const target =
         own ??
