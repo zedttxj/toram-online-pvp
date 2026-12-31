@@ -4,6 +4,7 @@ import type { Match } from '../../core/Match';
 import { ELEMENT, type Power, skillLight } from '../../data/lighting';
 import { themeFor } from '../../data/fx';
 import type { GameEvent } from '../../core/types';
+import { BowGlow, bowRims, bowSteady } from './bowLight';
 import { type LightState, type LocalLight, lightingOn, MAX_LIGHTS } from './LitRig';
 
 /** A light in the arena. With `x2` it is a line from x to x2, such as a beam. */
@@ -41,9 +42,11 @@ export class LightField {
   private steady: WorldLight[] = [];
   private readonly impacts: (Impact | null)[] = [null, null];
   private readonly on: boolean;
+  private readonly bow: BowGlow;
 
   constructor(private readonly scene: Phaser.Scene) {
     this.on = lightingOn(scene);
+    this.bow = new BowGlow(scene);
   }
 
   /** Wall-clock frames, so light keeps moving through hit-stop. */
@@ -64,12 +67,16 @@ export class LightField {
 
   play(e: GameEvent): void {
     if (!this.on) return;
+    // The Bow adds its second colour, and light on the ground and the air around.
+    for (const { x, y, color, power } of bowRims(e)) this.burst(x, y, color, power);
+    this.bow.play(e);
     if (e.type === 'slash' || e.type === 'cast' || e.type === 'buff' || e.type === 'blink') {
       const { power } = skillLight(e.src.skill, e.src.smite);
       const color = themeFor(e.src.cls, e.src.id, e.src.skill).edge;
       const x = e.type === 'slash' ? e.x + e.facing * Math.min(e.range * 0.45, 120) : e.x;
       const y = e.type === 'buff' || e.type === 'blink' ? e.y - 60 : e.y;
-      this.burst(x, y, color, power, e.type !== 'blink');
+      // The Bow draws its own floor light (bowLight.ts).
+      this.burst(x, y, color, power, e.type !== 'blink' && e.src.cls !== 'marksman');
     }
     if (e.type === 'hit' && !e.resisted) {
       let { power } = skillLight(e.src.skill, e.src.smite);
@@ -79,7 +86,7 @@ export class LightField {
       const color = themeFor(e.src.cls, e.src.id, e.src.skill).edge;
       // Struck on the side facing the attacker.
       const x = e.x - e.dir * 12;
-      this.burst(x - e.dir * 30, e.y - 6, color, power, true);
+      this.burst(x - e.dir * 30, e.y - 6, color, power, e.src.cls !== 'marksman');
       this.impacts[e.target] = { x, y: e.y, color, power, start: this.now() };
     }
     if (e.type === 'deflect') this.burst(e.x, e.y, 0xfff2c0, 2);
@@ -91,6 +98,8 @@ export class LightField {
   collect(match: Match): void {
     this.steady = [];
     if (!this.on) return;
+    this.steady.push(...bowSteady(match));
+    this.bow.sync(match);
     for (const f of match.fighters) {
       const a = f.action;
       const color = themeFor(f.def.id, f.id, a?.def.id ?? null).edge;

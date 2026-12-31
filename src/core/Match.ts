@@ -80,7 +80,47 @@ export interface Projectile {
   smite: boolean;
   /** Distance left before it fades; unset flies to the wall. */
   travel?: number;
+  /** Set on an aimed shot. */
+  vy?: number;
+  /** A normal attack: restores MP to its owner on a hit and never interrupts a skill. */
+  auto?: boolean;
+  /** Where the last step started, for swept shots. */
+  from?: number;
+  /** A decoy's arrow: never interrupts a skill, restores nothing. */
+  light?: boolean;
 }
+
+/** A hit falling from above. It lands even if its owner has been interrupted. */
+export interface Drop {
+  owner: 0 | 1;
+  def: SkillDef;
+  x: number;
+  delay: number;
+  warn: number;
+  /** Follows the foe while `delay` is above this. */
+  lock: number;
+  radius: number;
+  damage: number;
+  lifesteal: number;
+  sureHit: boolean;
+  smite: boolean;
+}
+
+export interface Decoy {
+  owner: 0 | 1;
+  def: SkillDef;
+  x: number;
+  facing: 1 | -1;
+  frames: number;
+  cooldown: number;
+}
+
+/** Frames of charging needed to reach each Cross Fire level. */
+/** How many levels the charge a fighter is holding has reached. */
+export const chargeLevel = (f: Fighter): number =>
+  f.charging ? SKILLS[f.charging.id].charged!.levels.filter((at) => f.charging!.frames >= at).length : 0;
+/** Extra damage Bow arrows do to a marked foe. */
+const MARK_BONUS = 0.1;
 
 /** A delayed hit fixed in place: it lands even if its owner has moved or been interrupted. */
 export interface Echo {
@@ -107,6 +147,8 @@ interface Attack {
   dot?: SkillDef["dot"];
   /** Auto attacks: never interrupt a skill in progress. */
   light?: boolean;
+  /** Arrives from the sky: facing doesn't matter and it can't be parried. */
+  fromAbove?: boolean;
   breaksBlock?: boolean;
   /** Knocks down instead of flinching. */
   interrupt?: "tumble";
@@ -121,6 +163,8 @@ export class Match {
   readonly fighters: [Fighter, Fighter];
   projectiles: Projectile[] = [];
   echoes: Echo[] = [];
+  drops: Drop[] = [];
+  decoys: Decoy[] = [];
   events: GameEvent[] = [];
   timeLeft = ROUND_FRAMES;
   winner: 0 | 1 | "draw" | null = null;
@@ -153,6 +197,8 @@ export class Match {
     this.updateProjectiles();
     this.updateEchoes();
     this.updateStorms();
+    this.updateDrops();
+    this.updateDecoys();
     this.timeLeft--;
     this.checkEnd();
   }
@@ -192,7 +238,7 @@ export class Match {
     if (free && !f.blocking) f.facing = foe.x >= f.x ? 1 : -1;
 
     if (f.stun === 0) this.consumeBuffer(f, foe, input);
-    if (f.charging) f.charging.frames++;
+    if (f.charging && !f.charging.stopped) this.buildCharge(f, f.charging);
     // A long stun breaks Twin Storm and vents half the heat.
     if (f.twin && f.stun > 30) {
       f.twin = false;
@@ -266,7 +312,8 @@ export class Match {
       f.dodge === 0 &&
       !f.blocking &&
       move === 0 &&
-      this.inReach(f, foe, f.def.autoRange)
+      (this.inReach(f, foe, f.def.autoRange) ||
+        this.decoyInReach(f, f.def.autoRange))
     ) {
       this.autoAttack(f, foe);
     }
@@ -324,6 +371,7 @@ export class Match {
         MAX_CHARGE,
         f.charge + (f.charge < 100 ? 100 : 50) / CHARGE_FRAMES,
       );
+    if (f.marked > 0) f.marked--;
     f.posture = Math.max(0, f.posture - 0.12);
     f.gainMp(MP_REGEN);
     this.updateEvasion(f);
@@ -501,6 +549,11 @@ export class Match {
   ): boolean {
     const foe = this.fighters[1 - f.id];
     const def = skillToUse(f, slot.skill);
+    if (def.loadLevels && !chargeLevel(f)) {
+      this.tag(f, "NOT CHARGED", "#8899aa");
+      return false;
+    }
+    if (def.leap && !f.grounded) return false;
     const tag = TAGS[index === 0 ? "none" : slot.tag];
     // Mind's Eye gives up the combo rather than waste a skill on an immune foe.
     if (tag.id === "mindseye" && this.resists(foe, def)) {
@@ -594,7 +647,9 @@ export class Match {
       0,
       Math.min(def.area?.reach ?? 0, (foe.x - f.x) * f.facing),
     );
-    const areaX = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
+    const areaX = def.drops
+      ? foe.x
+      : Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
     if (def.cooldown) f.cooldowns[def.id] = def.cooldown;
     f.action = {
       def,
@@ -628,7 +683,14 @@ export class Match {
 
   /** Works out this use's hits, and spends or builds the Katana's stacks and buff. */
   private plan(f: Fighter, def: SkillDef): { at: number; damage: number; finisher?: boolean }[] {
-    let damage = def.damage;
+    let damage = def.loadLevels
+      ? def.loadLevels[chargeLevel(f) - 1]
+      : def.damage;
+    let count = def.hits;
+    if (def.moreHitsBeyond) {
+      const gap = Math.abs(this.fighters[1 - f.id].x - f.x);
+      count = 1 + def.moreHitsBeyond.filter((d) => gap > d).length;
+    }
     if (def.id === "magic_cannon") {
       // Charge adds both power and hits.
       const charge = f.charge ?? 0;
@@ -668,7 +730,7 @@ export class Match {
       f.empower.frames = 0;
       this.tag(f, "EMPOWERED", "#ffe38a");
     }
-    const plan: { at: number; damage: number; finisher?: boolean }[] = Array.from({ length: def.hits }, (_, i) => ({
+    const plan: { at: number; damage: number; finisher?: boolean }[] = Array.from({ length: count }, (_, i) => ({
       at: def.hitAt?.[i] ?? Math.floor((i * def.active) / def.hits),
       damage:
         def.id === KNIFE_FLURRY
@@ -739,7 +801,12 @@ export class Match {
     }
     if (d.nightmare && a.frame === d.startup) this.toggleNightmare(f, d);
     if (d.soulHunter && a.frame === d.startup) this.releaseSouls(f, a);
-    if (d.lunge?.at === a.frame) f.vx = f.facing * d.lunge.speed;
+    if (d.lunge?.at === a.frame && !(d.lunge.holdForward && f.held === f.facing))
+      f.vx = f.facing * d.lunge.speed;
+    if (d.leap && a.frame === 0) {
+      f.vy = d.leap.vy;
+      f.vx = -f.facing * d.leap.back;
+    }
     if (d.buff && a.frame === d.startup) {
       const { frames, damageMultiplier, regenPerSecond, drainPerSecond } =
         d.buff;
@@ -784,10 +851,18 @@ export class Match {
     const t = a.frame - d.startup;
     // A storm deals its damage through updateStorms, not through the cast.
     if (d.damage > 0 && !d.storm && t >= 0 && t < d.active) {
-      if (d.projectile) {
+      if (d.drops) {
+        if (!a.shotsFired) {
+          a.shotsFired = 1;
+          this.spawnDrops(f, foe, a);
+        }
+      } else if (d.projectile) {
+        const count = d.moreHitsBeyond
+          ? a.plan.length
+          : d.projectile.count + (d.releases?.addsShots ? f.released : 0);
         if (
-          a.shotsFired < d.projectile.count + (d.releases?.addsShots ? f.released : 0) &&
-          t >= a.shotsFired * d.projectile.spacing
+          a.shotsFired < count &&
+          t >= (d.projectile.delay ?? 0) + a.shotsFired * d.projectile.spacing
         ) {
           a.shotsFired++;
           this.events.push({
@@ -807,7 +882,8 @@ export class Match {
             f.mp = Math.min(f.def.mp, f.mp + 20);
             heated = d.consumesHeat;
           }
-          this.projectiles.push({
+          const base = d.loadLevels ? d.loadLevels[f.released - 1] : d.damage;
+          const shot: Projectile = {
             x: f.x + f.facing * 40,
             y: f.y - 60,
             vx: f.facing * (d.projectile.trap
@@ -822,13 +898,17 @@ export class Match {
                 ? d.wind.travel + a.wind * d.wind.travelPerStack
                 : d.projectile.travel,
             damage: spent + heated +
-              (d.damage + (d.releases?.perLevel ?? 0) * f.released + a.wind * (d.wind?.damagePerStack ?? 0)) *
+              (base + (d.releases?.perLevel ?? 0) * f.released + a.wind * (d.wind?.damagePerStack ?? 0)) *
               a.mods.damage * (1 + 0.03 * f.heat),
             lifesteal: a.mods.lifesteal,
             sureHit: a.mods.sureHit || spent > 0,
             hit: false,
             smite: a.mods.smite,
-          });
+          };
+          if (d.projectile.swept) shot.from = f.x;
+          if (d.projectile.aimed) this.aim(shot, foe);
+          this.projectiles.push(shot);
+          if (d.loadLevels) this.releaseLoad(f, a);
         }
       } else if (a.hitsDone < a.plan.length && t >= a.plan[a.hitsDone].at) {
         const bonus = foe.armorBroken > 0 ? (d.breakBonus ?? 0) : 0;
@@ -925,6 +1005,7 @@ export class Match {
           f.moonFrames = d.echo.chargeFrames ?? 0;
         }
         this.spawnMoon(f, a);
+        this.strikeDecoy(f, d.range, d.around ? 'around' : d.area ? a.areaX : undefined, d.area?.radius);
       }
     }
     // A deflect counter or posture break may have cancelled us.
@@ -1006,7 +1087,13 @@ export class Match {
         lifesteal: a.mods.lifesteal,
       };
     }
-    if (!d.startsCharge && !d.barrier && !d.restoreMp) return;
+    if (d.decoy) {
+      // One at a time: a new one replaces the old.
+      this.decoys = this.decoys.filter((x) => x.owner !== f.id);
+      const x = Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * 60));
+      this.decoys.push({ owner: f.id, def: d, x, facing: f.facing, frames: d.decoy.frames, cooldown: d.decoy.interval });
+    }
+    if (!d.startsCharge && !d.barrier && !d.restoreMp && !d.decoy) return;
     if (d.startsCharge) {
       f.charge = 0;
       this.tag(f, "CHARGING", "#9ff4ff");
@@ -1140,8 +1227,21 @@ export class Match {
   }
 
   /** Charges, Twin Storm and Quick Loader take effect on the cast's startup frame. */
+  private buildCharge(f: Fighter, charge: NonNullable<Fighter["charging"]>): void {
+    charge.frames++;
+    const { levels, stops } = SKILLS[charge.id].charged!;
+    // The Bow announces each level; the Bowgun shows its own.
+    const level = levels.indexOf(charge.frames) + 1;
+    if (!stops || !level) return;
+    this.tag(f, level === levels.length ? "CROSS FIRE MAX" : `CROSS FIRE Lv${level}`, "#c8ffe0");
+    this.events.push({ type: "level", x: f.x, y: f.y, level, src: this.source(f, charge.id, false) });
+  }
+
   private bowgunCast(f: Fighter, d: SkillDef): void {
-    if (d.charged) f.charging = { id: d.id, frames: 0 };
+    if (d.charged) {
+      f.charging = { id: d.id, frames: 0 };
+      if (d.charged.stops) this.tag(f, "CROSS FIRE", "#c8ffe0");
+    }
     if (d.releases) {
       const levels = SKILLS[d.releases.of].charged!.levels;
       f.released = f.charging ? levels.filter((at) => f.charging!.frames >= at).length : 0;
@@ -1185,6 +1285,7 @@ export class Match {
         src,
         hit: 1,
       });
+      this.breakDecoys(e.owner, (x) => (x - e.x) * e.facing > -30 && (x - e.x) * e.facing <= e.range);
       const dx = (target.x - e.x) * e.facing;
       if (dx > -30 && dx <= e.range && Math.abs(target.y - e.y) < REACH_Y) {
         this.resolve(
@@ -1227,10 +1328,137 @@ export class Match {
     else this.autoStrike(f, foe);
   }
 
+  private aim(shot: Projectile, foe: Fighter): void {
+    const speed = shot.proj.speed;
+    const facing = Math.sign(shot.vx) || 1;
+    // Never aims behind the shooter.
+    const dx = Math.max(10, (foe.x - shot.x) * facing);
+    const dy = foe.y - 55 - shot.y;
+    const length = Math.hypot(dx, dy);
+    shot.vx = (facing * speed * dx) / length;
+    shot.vy = (speed * dy) / length;
+  }
+
+  /** A Bow release is also fired by the decoy, if one is out. */
+  private releaseLoad(f: Fighter, a: ActiveSkill): void {
+    const decoy = this.decoys.find((x) => x.owner === f.id);
+    if (!decoy) return;
+    const foe = this.fighters[1 - f.id];
+    const dir = foe.x >= decoy.x ? 1 : -1;
+    const spec = decoy.def.decoy!;
+    decoy.facing = dir;
+    this.projectiles.push({
+      x: decoy.x + dir * 40, from: decoy.x, y: FLOOR_Y - 60, vx: dir * a.def.projectile!.speed, owner: f.id,
+      def: a.def, proj: a.def.projectile!, damage: spec.crossDamage * a.mods.damage, lifesteal: 0,
+      sureHit: a.mods.sureHit, hit: false, smite: a.mods.smite,
+    });
+    this.events.push({ type: 'cast', x: decoy.x + dir * 46, y: FLOOR_Y - 60, dir, src: this.source(f, a.def.id, a.mods.smite) });
+  }
+
+  private spawnDrops(f: Fighter, foe: Fighter, a: ActiveSkill): void {
+    const d = a.def;
+    const spec = d.drops!;
+    a.plan.forEach((hit, i) => this.drops.push({
+      owner: f.id, def: d, x: spec.lock ? foe.x : a.areaX, delay: spec.delays[i], warn: spec.warn[i],
+      lock: spec.lock?.[i] ?? Infinity, radius: spec.radius, damage: hit.damage * a.mods.damage,
+      lifesteal: a.mods.lifesteal, sureHit: a.mods.sureHit, smite: a.mods.smite,
+    }));
+    this.events.push({ type: 'cast', x: f.x, y: f.y - 90, dir: f.facing, src: this.source(f, d.id, a.mods.smite) });
+  }
+
+  private updateDrops(): void {
+    this.drops = this.drops.filter((drop) => {
+      const owner = this.fighters[drop.owner];
+      const target = this.fighters[1 - drop.owner];
+      if (owner.hp <= 0) return false;
+      if (drop.delay > drop.lock && drop.delay <= drop.warn) drop.x = target.x;
+      if (--drop.delay > 0) return true;
+      const src = this.source(owner, drop.def.id, drop.smite);
+      this.events.push({ type: 'drop', x: drop.x, y: FLOOR_Y, src, radius: drop.radius });
+      this.breakDecoys(drop.owner, (x) => Math.abs(x - drop.x) <= drop.radius);
+      if (Math.abs(target.x - drop.x) <= drop.radius) {
+        this.resolve(owner, target, {
+          damage: this.marked(owner, target, drop.damage), posture: drop.def.posture, stun: drop.def.stun,
+          knockback: drop.def.knockback, pierce: drop.sureHit, armorBreak: 0, lifesteal: drop.lifesteal, src,
+          // Falls from above, so a parry or a raised shield in front doesn't stop it.
+          fromAbove: true, breaksBlock: true,
+        }, drop.x);
+      }
+      return false;
+    });
+  }
+
+  private marked(owner: Fighter, target: Fighter, damage: number): number {
+    return owner.def.id === 'marksman' && target.marked > 0 ? damage * (1 + MARK_BONUS) : damage;
+  }
+
+  private updateDecoys(): void {
+    this.decoys = this.decoys.filter((decoy) => {
+      const owner = this.fighters[decoy.owner];
+      const foe = this.fighters[1 - decoy.owner];
+      const spec = decoy.def.decoy!;
+      if (--decoy.frames <= 0 || owner.hp <= 0) {
+        this.vanish(decoy);
+        return false;
+      }
+      decoy.facing = foe.x >= decoy.x ? 1 : -1;
+      if (--decoy.cooldown <= 0) {
+        decoy.cooldown = spec.interval;
+        const proj = SKILLS.bow_arrow.projectile!;
+        this.projectiles.push({
+          x: decoy.x + decoy.facing * 40, from: decoy.x, y: FLOOR_Y - 60, vx: decoy.facing * proj.speed, owner: decoy.owner,
+          def: SKILLS.bow_arrow, proj, travel: 400, damage: spec.damage, lifesteal: 0, sureHit: false, hit: false,
+          smite: false, light: true,
+        });
+      }
+      return true;
+    });
+  }
+
+  private vanish(decoy: Decoy): void {
+    const owner = this.fighters[decoy.owner];
+    this.events.push({ type: 'vanish', x: decoy.x, y: FLOOR_Y, src: this.source(owner, decoy.def.id, false) });
+  }
+
+  private decoyInReach(f: Fighter, range: number): boolean {
+    return this.decoys.some((d) => d.owner !== f.id && (d.x - f.x) * f.facing > -30 && (d.x - f.x) * f.facing <= range
+      && Math.abs(FLOOR_Y - f.y) < REACH_Y);
+  }
+
+  /** A melee swing breaks any enemy decoy it covers. `at` centers it elsewhere. */
+  private strikeDecoy(f: Fighter, range: number, at?: number | 'around', radius = 0): void {
+    this.breakDecoys(f.id, (x) => {
+      const dx = (x - f.x) * f.facing;
+      return typeof at === 'number' ? Math.abs(x - at) <= radius
+        : Math.abs(FLOOR_Y - f.y) < REACH_Y && (at === 'around' ? Math.abs(x - f.x) <= range : dx > -30 && dx <= range);
+    });
+  }
+
+  /** Removes decoys belonging to `attacker`'s opponent wherever `covers` their position. */
+  private breakDecoys(attacker: 0 | 1, covers: (x: number) => boolean): void {
+    this.decoys = this.decoys.filter((d) => {
+      const hit = d.owner !== attacker && covers(d.x);
+      if (hit) this.vanish(d);
+      return !hit;
+    });
+  }
+
   /** The moment an auto attack connects or misses. */
   private autoStrike(f: Fighter, foe: Fighter): void {
     const sub = SUBS[f.loadout.sub];
     const src = this.source(f, null, false);
+    if (f.def.autoShot) {
+      const def = SKILLS[f.def.autoShot];
+      const proj = def.projectile!;
+      this.events.push({ type: 'cast', x: f.x + f.facing * 46, y: f.y - 60, dir: f.facing, src });
+      this.projectiles.push({
+        x: f.x + f.facing * 40, from: f.x, y: f.y - 60, vx: f.facing * proj.speed, owner: f.id, def, proj,
+        travel: f.def.autoRange, damage: f.def.autoDamage * sub.autoDamageMultiplier * (f.aura.frames > 0 ? f.aura.damage : 1),
+        lifesteal: 0, sureHit: false, hit: false, smite: false, auto: true,
+      });
+      return;
+    }
+    this.strikeDecoy(f, f.def.autoRange);
     this.events.push({
       type: "slash",
       x: f.x,
@@ -1327,7 +1555,7 @@ export class Match {
     const sourceX = origin ?? attacker.x;
     const inFront = (sourceX - target.x) * target.facing >= 0;
 
-    if (target.deflecting && inFront) {
+    if (target.deflecting && inFront && !atk.fromAbove) {
       target.deflects++;
       this.tag(target, "DEFLECT!", "#ffffff");
       this.events.push({ type: "shake", power: 0.004 });
@@ -1491,6 +1719,7 @@ export class Match {
     this.events.push(hit);
     if (atk.armorBreak) this.breakArmor(target, atk.armorBreak);
     if (atk.dot && damage > 0) target.poison = { ...atk.dot };
+    if (atk.damage > 0) this.disturb(target);
     // A 0% SAVE hit is pure chaining: no stun or posture.
     if (atk.damage <= 0) return "hit";
     // A field tick hurts but never takes control away, so its area can always be left.
@@ -1528,6 +1757,18 @@ export class Match {
       }
     }
     return "hit";
+  }
+
+  /** What any landed hit breaks: a Cross Fire charge, and a Snipe's aim. */
+  private disturb(f: Fighter): void {
+    const charge = f.charging;
+    if (charge && !charge.stopped && SKILLS[charge.id].charged!.stops) {
+      if (chargeLevel(f)) charge.stopped = true;
+      else f.charging = null;
+      this.tag(f, f.charging ? "CHARGE STOPPED" : "CHARGE LOST", "#ff9a3c");
+    }
+    const a = f.action;
+    if (a?.def.fragile && a.frame < a.def.startup) f.interrupt();
   }
 
   private resists(foe: Fighter, def: SkillDef): boolean {
@@ -1635,43 +1876,66 @@ export class Match {
 
   private updateProjectiles(): void {
     this.projectiles = this.projectiles.filter((p) => {
+      const before = p.from ?? p.x;
       p.x += p.vx;
+      p.y += p.vy ?? 0;
+      if (p.from !== undefined) p.from = p.x;
       if (p.travel !== undefined) p.travel -= Math.abs(p.vx);
       if (
         p.x < 0 ||
         p.x > WALL_R + 60 ||
+        p.y > FLOOR_Y ||
         (p.travel !== undefined && p.travel < 0)
       ) {
         this.placeTrap(p);
         return false;
       }
+      const owner = this.fighters[p.owner];
       const target = this.fighters[1 - p.owner];
+      // Swept shots cover everything since the last step.
+      const [low, high] = [Math.min(before, p.x), Math.max(before, p.x)];
+      const covers = (x: number) => (p.proj.swept ? x >= low - 30 && x <= high + 30 : Math.abs(p.x - x) <= 30);
+      const decoy = this.decoys.find((d) => d.owner !== p.owner && covers(d.x) && Math.abs(p.y - (FLOOR_Y - 55)) <= 60);
+      if (decoy) {
+        this.vanish(decoy);
+        this.decoys = this.decoys.filter((d) => d !== decoy);
+        if (!p.proj.pierce) return false;
+      }
       if (
         p.hit ||
-        Math.abs(p.x - target.x) > 30 ||
+        !covers(target.x) ||
         Math.abs(p.y - (target.y - 55)) > 60
       )
         return true;
       const outcome = this.resolve(
-        this.fighters[p.owner],
+        owner,
         target,
         {
-          damage: p.damage,
+          damage: this.marked(owner, target, p.damage),
           posture: p.def.posture,
           stun: p.def.stun,
           knockback: p.def.knockback,
+          light: p.auto || p.light,
           pierce: p.proj.pierce || p.sureHit,
           armorBreak: p.def.armorBreak ?? 0,
           lifesteal: p.lifesteal,
           dot: p.def.dot,
-          src: this.source(this.fighters[p.owner], p.def.id, p.smite),
+          src: this.source(owner, p.auto ? null : p.def.id, p.smite),
         },
         p.x - p.vx * 3,
       );
+      if (outcome === "hit" && p.auto)
+        this.recoverMp(owner, AMPR[owner.def.id] + owner.buffs.mpOnHit + owner.arcaneBonus);
+      if (outcome === "hit" && p.def.marks) {
+        target.marked = p.def.marks;
+        this.tag(target, "MARKED", "#d8ff6a");
+      }
       if (outcome === "miss") return true;
       if (outcome === "deflect") {
         p.owner = target.id;
         p.vx = -p.vx;
+        if (p.vy) p.vy = -p.vy;
+        p.auto = false;
         return true;
       }
       p.hit = true;

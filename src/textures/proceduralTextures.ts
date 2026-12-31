@@ -336,6 +336,12 @@ export function createTextures(scene: Phaser.Scene): void {
     g.fillStyle(0xd9c7a0).fillRect(0, 5, 34, 2);
     g.fillStyle(0xffffff).fillTriangle(32, 0, 44, 6, 32, 12);
   });
+  // Cross Fire's line: a long bright head with two edges.
+  bake('beam', 150, 30, () => {
+    poly(g, 0xffffff, [0, 14, 96, 9, 150, 15, 96, 21, 0, 16]);
+    g.fillStyle(0xffffff, 0.55).fillTriangle(40, 6, 128, 12, 76, 13).fillTriangle(40, 24, 128, 18, 76, 17);
+    g.lineStyle(2, 0xffffff, 0.45).strokeEllipse(92, 15, 16, 28).strokeEllipse(56, 15, 10, 22);
+  });
   bake('bolt', 32, 32, () => {
     g.fillStyle(0x8b5cf6, 0.5).fillCircle(16, 16, 16);
     g.fillStyle(0xe9d5ff).fillCircle(16, 16, 8);

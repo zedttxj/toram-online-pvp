@@ -46,9 +46,12 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     extraSkills: ['rush', 'triple_kick', 'shell_break', 'sonic_wave', 'floating_kick', 'geyser_kick', 'energy_control'],
   },
   marksman: {
-    id: 'marksman', name: 'Marksman', blurb: 'Piercing shots and spacing.', color: 0xd9d25a,
+    // The id stays 'marksman' so saved loadouts keep working.
+    id: 'marksman', name: 'Bow', blurb: 'Charged shots, traps of falling arrows and spacing.', color: 0xd9d25a,
     hp: 2700, hpSegments: 5, mp: 110, speed: 4.9, motionSpeedMultiplier: 1, dodgeExempt: false,
-    autoGuard: null, guard: null, evasionCharges: 2, autoDamage: 22, autoRange: 110, skillU: 'pierce_shot', skillI: 'volley',
+    autoGuard: null, guard: null, evasionCharges: 2, autoDamage: 16, autoRange: 320, autoWindup: 14, autoShot: 'bow_arrow',
+    skillU: 'pierce_shot', skillI: 'volley',
+    extraSkills: ['retrograde_shot', 'bow_cross_fire', 'snipe', 'satellite_arrow', 'decoy_shot', 'vertical_air'],
   },
 };
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];

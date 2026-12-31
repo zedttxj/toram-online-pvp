@@ -64,8 +64,12 @@ export const AI_COMBOS: Record<ClassId, { role: ComboRole; slots: string[] }[]> 
     { role: 'damage', slots: ['hunt_shield', 'bg_piercing:consecutive'] },
   ],
   marksman: [
-    { role: 'damage', slots: ['pierce_shot', 'volley:smite', 'pierce_shot:consecutive'] },
-    { role: 'resource', slots: ['volley', 'pierce_shot:consecutive'] },
+    // Cross Fire is free once charged; the Smite on it is the payoff.
+    { role: 'damage', slots: ['snipe', 'bow_cross_fire:smite'] },
+    { role: 'punish', slots: ['pierce_shot', 'retrograde_shot:consecutive'] },
+    { role: 'defense', slots: ['vertical_air', 'retrograde_shot:consecutive'] },
+    { role: 'resource', slots: ['decoy_shot', 'volley:consecutive', 'satellite_arrow:consecutive'] },
     { role: 'gapClose', slots: ['arrow_shot', 'pierce_shot:consecutive', 'volley:consecutive'] },
+    { role: 'resource', slots: ['SUB', 'satellite_arrow:consecutive'] },
   ],
 };

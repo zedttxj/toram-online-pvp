@@ -72,6 +72,8 @@ export interface ClassDef {
   autoRange: number;
   /** Frames between an auto attack starting and landing. Unset lands at once. */
   autoWindup?: number;
+  /** The auto attack shoots this skill's projectile instead of swinging; `autoRange` is how far it flies. */
+  autoShot?: string;
   skillU: string;
   skillI: string;
   /** Class skills beyond U and I. They sit between the two on the hotbar. */
@@ -125,7 +127,13 @@ export interface ProjectileDef {
   /** Frames between shots. */
   spacing: number;
   pierce: boolean;
-  texture: 'arrow' | 'bolt' | 'quarrel' | 'sub-shield' | 'sub-dagger' | 'wave' | 'moon';
+  texture: 'arrow' | 'bolt' | 'quarrel' | 'sub-shield' | 'sub-dagger' | 'wave' | 'moon' | 'beam';
+  /** Aimed at the foe when fired, so it can fly up or down. */
+  aimed?: boolean;
+  /** Frames after startup before the first shot. */
+  delay?: number;
+  /** Checks the whole distance covered each frame, so a fast shot can't skip a close foe. */
+  swept?: boolean;
   /** Distance flown before it fades. Unset crosses the arena. */
   travel?: number;
   /** Flies to where the foe stood (quicker when farther), then leaves a trap that bursts later. */
@@ -193,7 +201,8 @@ export interface SkillDef {
   /** A damage buff is spent by this shot: it adds this much damage and cannot be deflected. */
   consumesAura?: number;
   /** Casting only starts a charge (frames at which each level is reached). Casting again casts `release`. */
-  charged?: { release: string; levels: readonly number[] };
+  /** `stops`: any damaging hit freezes the level, or loses it before level 1 (Bow). */
+  charged?: { release: string; levels: readonly number[]; stops?: boolean };
   /** The release of that charged skill: damage and, with `addsShots`, shots grow per level. */
   releases?: { of: string; perLevel: number; addsShots?: boolean };
   /** Turns the Overheat stance on or off (Twin Storm). */
@@ -273,8 +282,22 @@ export interface SkillDef {
   moveInRecovery?: boolean;
   /** Pressing toward or away from the foe during the attack chains into another skill. */
   followUp?: { skill: string; press: 'forward' | 'back' };
-  /** Pushes the user on frame `at`; negative speed retreats. */
-  lunge?: { at: number; speed: number };
+  /** Pushes the user on frame `at`; negative speed retreats. Holding toward the foe stays put if `holdForward`. */
+  lunge?: { at: number; speed: number; holdForward?: boolean };
+  /** Jumps up and away on the first frame. Ground only. */
+  leap?: { vy: number; back: number };
+  /** Frames a landed hit leaves the foe marked, taking more from Bow arrows. */
+  marks?: number;
+  /** Hits that fall from above after a delay, whatever happens to the caster. */
+  drops?: DropDef;
+  /** Release damage at each charge level (Bow Cross Fire). */
+  loadLevels?: number[];
+  /** Any hit during the startup cancels it, even one that can't flinch. */
+  fragile?: boolean;
+  /** Places a decoy that shoots the foe. */
+  decoy?: DecoyDef;
+  /** Hit count grows with distance: one more past each of these. */
+  moreHitsBeyond?: number[];
   /** Once the hits are out, a direction press ends the skill early. */
   moveCancel?: boolean;
   /** Ignores guard when the foe is at least this far away. */
@@ -285,6 +308,25 @@ export interface SkillDef {
   teleportReach?: number;
   /** On hit, the next melee skill deals this much more (0.5 = +50%). */
   empowers?: number;
+}
+
+/** One entry per hit. */
+export interface DropDef {
+  radius: number;
+  /** Frames from release until each hit lands. */
+  delays: number[];
+  /** Frames before each landing that its marker shows. */
+  warn: number[];
+  /** Frames before landing that the marker stops following the foe. Unset is fixed where the foe stood at cast. */
+  lock?: number[];
+}
+export interface DecoyDef {
+  frames: number;
+  /** Frames between its arrows. */
+  interval: number;
+  damage: number;
+  /** Damage of the extra line it adds to a Cross Fire release. */
+  crossDamage: number;
 }
 
 export interface ComboSlot {
@@ -339,6 +381,9 @@ export type GameEvent =
   | { type: 'hitstop'; frames: number; who: (0 | 1)[] }
   | { type: 'break'; x: number; y: number; kind: 'shield' | 'armor' | 'posture'; target: 0 | 1 }
   | { type: 'deflect'; x: number; y: number; src: FxSource }
+  | { type: 'drop'; x: number; y: number; src: FxSource; radius: number }
+  | { type: 'level'; x: number; y: number; src: FxSource; level: number }
+  | { type: 'vanish'; x: number; y: number; src: FxSource }
   | { type: 'shake'; power: number }
   | { type: 'knockdown'; target: 0 | 1 }
   | { type: 'flash' }

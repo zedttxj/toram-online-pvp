@@ -95,8 +95,15 @@ export const SKILL_FX: Record<string, SkillFx> = {
   enchanted_barrier: { theme: t(0x7fd4ff, 0xffffff) },
   maximizer: { theme: t(0x4a93ff, 0xd6ecff) },
 
-  pierce_shot: { style: 'bow', theme: t(0x7fe8ff, 0xffffff) },
-  volley: { style: 'bow' },
+  pierce_shot: { style: 'bow', theme: t(0x2fd6ff, 0xffffff) },
+  volley: { style: 'bow', theme: t(0xffa51f, 0xfff0c0) },
+  retrograde_shot: { style: 'bow', theme: t(0xb8ff2e, 0xf6ffd8) },
+  bow_cross_fire: { theme: t(0x5dffc0, 0xffffff) },
+  bow_cross_fire_release: { style: 'bow', theme: t(0x5dffc0, 0xffffff), heavy: true },
+  snipe: { style: 'bow', theme: t(0xdfe8ff, 0xffffff), heavy: true },
+  satellite_arrow: { style: 'bow', theme: t(0xffd91f, 0xfffbe0) },
+  decoy_shot: { style: 'bow', theme: t(0xc48aff, 0xf6eaff) },
+  vertical_air: { style: 'bow', theme: t(0x1ff0e0, 0xeafffd) },
 
   knuckle_rush: { style: 'fist', theme: t(0xffb347, 0xffffff) },
 

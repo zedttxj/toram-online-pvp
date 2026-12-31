@@ -3,6 +3,7 @@ import { soulAttack } from "./soulMotion";
 /** Turns a fighter's state into a smoothly blended pose. Cosmetic only: no Phaser, no combat rules. */
 import type { ClassId } from "../core/types";
 import type { FxStyle } from "../data/fx";
+import * as bow from "./bow";
 import * as dual from "./dualSword";
 import { runLegs, STEP } from "./gait";
 import * as katana from "./katana";
@@ -342,7 +343,9 @@ export class Animator {
               ? mage.attack(s.attack, ready)
               : s.cls === "knuckle"
                 ? knuckle.attack(s.attack, ready)
-                : null;
+                : s.cls === "marksman"
+                  ? bow.attack(s.attack, ready)
+                  : null;
       // Piercing Shot keeps its low stance for the whole attack.
       const low =
         s.cls === "bowgun" &&
@@ -382,9 +385,17 @@ export class Animator {
       return knuckle.autoAttack(12 - s.autoSwing, this.swingCount, ready);
     if (s.autoSwing > 0 && s.cls === "katana")
       return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
+    if (s.autoSwing > 0 && s.cls === "marksman") {
+      return bow.autoAttack(
+        (s.autoLength ?? 12) - s.autoSwing,
+        s.autoWindup ?? 0,
+        ready,
+        s.autoLength,
+      );
+    }
     if (s.autoSwing > 0) {
       const list = swings(
-        s.cls === "marksman" || s.cls === "bowgun"
+        s.cls === "bowgun"
           ? "bow"
           : s.cls === "mage"
             ? "staff"

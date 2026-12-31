@@ -143,6 +143,8 @@ export class Fighter {
   halfMp = false;
   wind = 0;
   moonFrames = 0;
+  /** Frames left of Retrograde Shot's mark. */
+  marked = 0;
   /** Time left in which a `repeatBoost` skill is boosted. */
   boost: { skill: string; frames: number } | null = null;
   ward: { charges: number; frames: number; def: WardDef } | null = null;
@@ -153,7 +155,7 @@ export class Fighter {
   /** Saber Aura. */
   aura = { frames: 0, damage: 1, drain: 0 };
   /** Bowgun: the skill being charged, the level last released, and Twin Storm's heat. */
-  charging: { id: string; frames: number } | null = null;
+  charging: { id: string; frames: number; stopped?: boolean } | null = null;
   released = 0;
   twin = false;
   heat = 0;

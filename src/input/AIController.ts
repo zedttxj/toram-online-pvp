@@ -1,5 +1,5 @@
 import { activeCombo, hotbar } from '../core/loadout';
-import { DIVINE_STACKS, type Match } from '../core/Match';
+import { DIVINE_STACKS, chargeLevel, type Match } from '../core/Match';
 import { SKILLS } from '../data/skills';
 import type { Action, ComboRole, InputFrame } from '../core/types';
 import type { Controller } from './Controller';
@@ -35,8 +35,16 @@ export class AIController implements Controller {
     const plan: InputFrame = { left: false, right: false, block: false, pressed: [] };
     const press = (a: Action) => plan.pressed.push(a);
     const ranged = me.def.id === 'mage' || me.def.id === 'marksman';
-    const threatened = (!!foe.action && foe.action.def.damage > 0 && dist < 220) || match.projectiles.some((p) => p.owner !== self);
+    const threatened = (!!foe.action && foe.action.def.damage > 0 && dist < 220 && foe.def.id !== 'marksman') || match.projectiles.some((p) => p.owner !== self
+      // A Bow shoots constantly, so only its arrow about to arrive is a threat; otherwise nothing ever closes in.
+      && (foe.def.id !== 'marksman' || (Math.abs(p.x - me.x) < 150 && (me.x - p.x) * p.vx > 0 && p.def.id !== 'bow_arrow')));
     const roll = this.rng();
+
+    if (me.def.id === 'marksman') {
+      this.bow(match, self, plan, threatened, roll);
+      this.plan = plan;
+      return plan;
+    }
 
     // Start the combo made for this moment, when its opener can be used.
     const combo = !me.action && me.stun === 0 ? this.pickCombo(match, self, dist, threatened) : null;
@@ -66,11 +74,60 @@ export class AIController implements Controller {
       const options: Action[] = hotbar(me.loadout).flatMap((id, i) =>
         // Don't throw away Garyou Tensei on too few stacks.
         id && (id !== 'garyou' || me.stacks >= 3) && !(me.cooldowns[id] > 0) && (id !== 'magic_cannon' || me.charge === null || me.charge >= 60)
-          && (SKILLS[id].damage > 0 || (SKILLS[id].barrier && (!me.barrier || Math.abs(me.x - me.barrier.x) > 300)) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
+          // Bow Cross Fire: start a charge, or release one that is worth it.
+          && (id !== 'bow_cross_fire' || !me.charging || chargeLevel(me) >= (me.charging.stopped ? 1 : 2))
+          && (id !== 'decoy_shot' || !match.decoys.some((d) => d.owner === self))
+          && (SKILLS[id].damage > 0 || (SKILLS[id].decoy) || (SKILLS[id].barrier && (!me.barrier || Math.abs(me.x - me.barrier.x) > 300)) || (SKILLS[id].restoreMp && me.mp < me.def.mp * 0.4) || (SKILLS[id].ward && !me.ward) || activeCombo(me.loadout, id) || (id === 'saber_aura' && me.aura.frames === 0 && me.hp > me.def.hp * 0.5)) ? [`slot${i}` as const] : []);
       press(options[Math.floor(this.rng() * options.length)]);
     }
     this.plan = plan;
     return plan;
+  }
+
+  /** The Bow keeps its distance and picks each skill for a purpose, saving MP for the big ones. */
+  private bow(match: Match, self: 0 | 1, plan: InputFrame, threatened: boolean, roll: number): void {
+    const me = match.fighters[self];
+    const foe = match.fighters[1 - self];
+    if (me.action || me.stun > 0) return;
+    const dist = Math.abs(foe.x - me.x);
+    const toward = foe.x > me.x ? 'right' : 'left';
+    const away = foe.x > me.x ? 'left' : 'right';
+    const bar = hotbar(me.loadout);
+    const use = (id: string): boolean => {
+      const slot = bar.indexOf(id);
+      // Releasing a held charge is free.
+      if (slot < 0 || (me.charging?.id !== id && me.mp < SKILLS[id].mp)) return false;
+      plan.pressed.push(`slot${slot}`);
+      return true;
+    };
+    // An opening: the foe is stunned, or still recovering from a swing.
+    const open = foe.stun > 12 || (!!foe.action && foe.action.frame >= foe.action.def.startup + foe.action.def.active);
+    const ready = !!me.charging && chargeLevel(me) >= (me.charging.stopped || open ? 1 : 2);
+    const cornered = away === 'left' ? me.x < 130 : me.x > 894;
+
+    if (ready && dist > 110 && use('bow_cross_fire')) return;
+    if (dist < 170) {
+      if (threatened && roll < 0.35) plan.pressed.push('dodge');
+      else if (roll < 0.65 && !cornered && use(roll < 0.5 ? 'retrograde_shot' : 'vertical_air')) return;
+      // Walk out, or slip past when the wall is behind.
+      else if (cornered) plan.pressed.push('dodge', 'jump');
+      else plan[away] = true;
+      if (cornered) plan[toward] = true;
+      return;
+    }
+    if (threatened && roll < 0.25) {
+      plan.pressed.push(roll < 0.12 ? 'jump' : 'dodge');
+      return;
+    }
+    if (open && dist > 200 && use('snipe')) return;
+    if (dist > me.def.autoRange) plan[toward] = true;
+    // Otherwise stand and shoot, which is what brings MP back.
+    if (roll > 0.6) return;
+    if (!me.charging && dist > 220 && use('bow_cross_fire')) return;
+    if (!match.decoys.some((d) => d.owner === self) && dist > 220 && roll < 0.2 && use('decoy_shot')) return;
+    if (me.mp > me.def.mp * 0.45) {
+      if (use(roll < 0.2 ? 'satellite_arrow' : roll < 0.4 ? 'volley' : 'pierce_shot')) return;
+    } else if (roll < 0.1) use('pierce_shot');
   }
 
   private pickCombo(match: Match, self: 0 | 1, dist: number, threatened: boolean): Action | null {

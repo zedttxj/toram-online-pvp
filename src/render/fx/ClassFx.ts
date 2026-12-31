@@ -1,5 +1,7 @@
 import { DUAL_FX } from "./dualFx";
 import * as Phaser from "phaser";
+import { play } from "../../audio/sound";
+import { bowCast, bowDecoy, bowDrop, bowHit } from "./bowFx";
 import { FLOOR_Y } from "../../config";
 import type { FxSource, GameEvent } from "../../core/types";
 import {
@@ -396,6 +398,7 @@ export class ClassFx {
   /** A projectile leaving the caster or bow. */
   cast(e: Of<"cast">): void {
     if (MAGE_OWNED.has(e.src.skill ?? "")) return;
+    if (e.src.cls === "marksman") return bowCast(this.kit, e);
     const theme = this.theme(e.src);
     const big = this.big(e.src);
     if (this.style(e.src) === "cast") {
@@ -428,9 +431,35 @@ export class ClassFx {
     }
   }
 
+  drop(e: Of<'drop'>): void {
+    bowDrop(this.kit, e);
+  }
+
+  /** A Cross Fire level gained: a ring pulls in to the bow hand. */
+  level(e: Of<'level'>): void {
+    const { edge, core } = this.theme(e.src);
+    play(`level${e.level as 1 | 2 | 3}`);
+    this.kit.ring(e.x, e.y - 62, edge, 0.3, 30 + e.level * 10, 2 + e.level);
+    this.kit.flare(e.x, e.y - 62, core, 0.5 + e.level * 0.35);
+  }
+
+  /** A decoy breaking or running out. */
+  vanish(e: Of<'vanish'>): void {
+    const { edge } = this.theme(e.src);
+    play('vanish');
+    this.kit.burst('magic', e.x, e.y - 55, 1, edge, 18);
+    this.kit.ring(e.x, e.y - 55, edge, 2, 30, 3);
+  }
+
   hit(e: Of<"hit">): void {
     // MageFx draws these hits itself.
     if (MAGE_OWNED.has(e.src.skill ?? "")) return;
+    if (e.src.cls === "marksman") {
+      bowHit(this.kit, e);
+      if (e.heavy || e.src.smite)
+        this.scene.cameras.main.shake(130, CLASS_FX.marksman.shake);
+      return;
+    }
     const theme = this.theme(e.src);
     const big = e.heavy || e.src.smite;
     const { x, y, dir } = e;
@@ -516,6 +545,9 @@ export class ClassFx {
 
   buff(e: Of<"buff">): void {
     if (MAGE_OWNED.has(e.src.skill ?? "")) return;
+    if (e.src.skill === "bow_cross_fire") play("load");
+    // The decoy glitches into being instead of using the shared buff motes.
+    if (e.src.skill === "decoy_shot") return bowDecoy(this.kit, e.x, e.y);
     const { edge, core } = this.theme(e.src);
     this.kit.ring(e.x, e.y - 55, edge, 2.4, 36, 3);
     if (e.src.skill === "haste") {
@@ -563,13 +595,18 @@ export class ClassFx {
   }
 
   /** Trail particles behind a live projectile. */
-  projectileTrail(src: FxSource, x: number, y: number, vx: number): void {
+  projectileTrail(src: FxSource, x: number, y: number, vx: number, vy = 0): void {
     const { edge, core } = this.theme(src);
     const dir = Math.sign(vx);
     // Spells shed sparkles; arrows leave a thin, continuous wake.
     if (this.style(src) === "cast")
       this.kit.burst("magic", x - dir * 14, y, 1, edge, 1);
-    else {
+    else if (vy) {
+      // An aimed arrow's wake lies along its flight.
+      const angle = (Math.atan2(vy, Math.abs(vx)) * 180) / Math.PI;
+      const back = 34 / Math.hypot(vx, vy);
+      this.kit.streak(x - vx * back, y - vy * back, dir, edge, 1.1, 0.5, angle, 90);
+    } else {
       this.kit.streak(x - dir * 62, y, dir, edge, 1.5, 0.6, 0, 110);
       this.kit.streak(x - dir * 46, y, dir, core, 0.8, 0.35, 0, 80);
     }

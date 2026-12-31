@@ -63,6 +63,15 @@ export class Effects {
       case 'blink':
         this.fx.blink(e);
         break;
+      case 'drop':
+        this.fx.drop(e);
+        break;
+      case 'level':
+        this.fx.level(e);
+        break;
+      case 'vanish':
+        this.fx.vanish(e);
+        break;
       case 'shake':
         s.cameras.main.shake(120, e.power);
         break;
