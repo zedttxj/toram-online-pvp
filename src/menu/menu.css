@@ -312,3 +312,9 @@
 @media (orientation:portrait){.blade{background:linear-gradient(#f0c2668c,#0000)}}
 /* Upright phones give the character more of the screen where it is being looked over. */
 @media (orientation:portrait){.screen.three:not(.battle):not(.settings):not(.skills)>.r{max-height:23dvh}}
+
+/* Full screen */
+#menu .head .btn.fs{flex:none;justify-content:center;width:44px;padding:0}
+.fs svg{width:20px;height:20px;fill:none;stroke:var(--gilt);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.at-hub .head>.btn.fs,.at-result .head .fs{visibility:visible}
+.fs-note{position:fixed;z-index:10;left:50%;bottom:calc(80px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:min(340px,calc(100vw - 24px));padding:12px 16px;background:#0f1330f7;border-top:2px solid #e9c57e;box-shadow:0 14px 40px #000c;color:#f4f1ff;font:14px/1.45 'Nunito Sans','Segoe UI',sans-serif;text-align:center}
