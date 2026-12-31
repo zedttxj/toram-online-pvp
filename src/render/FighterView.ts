@@ -28,6 +28,7 @@ import type { SubId } from "../core/types";
 import { SKILLS } from "../data/skills";
 import { KNUCKLE_FX } from "./fx/knuckleFx";
 import * as knuckle from "./knuckle";
+import { ABSTRACT } from "../data/knuckleArts";
 
 /** Height of the body's middle, which somersaults turn about. */
 const PIVOT = 55;
@@ -60,6 +61,9 @@ export class FighterView {
   private readonly sub: SubId;
   private readonly visual: SubVisual | null;
   private pose!: Pose;
+  /** Abstract Step: the cooldown last seen, and the flare played when it runs out. */
+  private abstractWait = 0;
+  private abstractFlare = 0;
   /** Abstract Step's ghost, built only while there is one. */
   private abstract: Rig | null = null;
   private lastTime = 0;
@@ -180,6 +184,45 @@ export class FighterView {
     this.flashUntil = this.frame + frames;
   }
 
+  /** The edge light a Knuckles art puts on the body, if any. */
+  private artRim(f: Fighter, frame: number): { color: number; strength: number } | undefined {
+    if (f.def.id !== "knuckle" || f.hp <= 0) return undefined;
+    const a = f.action;
+    if (this.abstractFlare > frame) return { color: 0xbfd0ff, strength: 0.6 + (this.abstractFlare - frame) / 20 };
+    if (f.canAbstract) return { color: 0xbfd0ff, strength: 1.2 + Math.sin(frame / 2) * 0.25 };
+    if (a?.def.id === "chariot") return { color: 0xffc23a, strength: 0.6 + Math.min(1, a.frame / a.def.startup) * 0.8 };
+    if (a?.def.id === "chariot_release") return { color: 0xffe9a0, strength: 1.4 };
+    if (a?.def.id === "goliath_punch") return { color: 0xff7a1a, strength: 0.6 + Math.min(1, a.frame / a.def.startup) * 0.8 };
+    if (f.asura) return { color: 0xff3355, strength: 0.9 + (f.asura.strain / 6) * 0.4 + Math.sin(frame / 9) * 0.1 };
+    if (f.release) return { color: 0x8fd8ff, strength: 0.85 };
+    return undefined;
+  }
+
+  /**
+   * Abstract Step's two cues: rings at the feet while a dodge would leave a ghost, and a
+   * diamond under them that fills as the step recovers and flares when it is back.
+   */
+  private drawStepCue(f: Fighter, frame: number, g: Phaser.GameObjects.Graphics): void {
+    if (f.def.id !== "knuckle" || f.hp <= 0) return;
+    const wait = f.cooldowns.abstract_step ?? 0;
+    if (this.abstractWait > 0 && wait === 0) this.abstractFlare = frame + 18;
+    this.abstractWait = wait;
+    const full = 1 - wait / ABSTRACT.cooldown;
+    g.fillStyle(0x1a1c3a, 0.9).fillTriangle(-8, 14, 0, 7, 8, 14).fillTriangle(-8, 14, 0, 21, 8, 14);
+    g.fillStyle(wait ? 0x5a6490 : 0xbfd0ff, 1);
+    if (wait) g.fillRect(-5, 17 - 6 * full, 10, 6 * full);
+    else g.fillTriangle(-5.5, 14, 0, 9, 5.5, 14).fillTriangle(-5.5, 14, 0, 19, 5.5, 14);
+    if (this.abstractFlare > frame) {
+      const t = 1 - (this.abstractFlare - frame) / 18;
+      g.lineStyle(3, 0xbfd0ff, 1 - t).strokeEllipse(0, 2, 30 + 70 * t, 8 + 16 * t);
+    }
+    if (f.canAbstract) {
+      const beat = (frame % 8) / 8;
+      g.lineStyle(3, 0xbfd0ff, 0.95).strokeEllipse(0, 2, 70, 17);
+      g.lineStyle(2, 0xffffff, 1 - beat).strokeEllipse(0, 2, 70 + 34 * beat, 17 + 9 * beat);
+    }
+  }
+
   /** The ghost Abstract Step leaves: the same body, cold and see-through, finishing the string. */
   private drawAbstract(f: Fighter, frame: number): void {
     const g = f.hp > 0 ? f.ghost : null;
@@ -251,6 +294,7 @@ export class FighterView {
           ? 3
           : idle;
     this.effects = {
+      rim: this.artRim(f, frame),
       glow: { color: theme.edge, strength: strength / 4 },
       energy: windup
         ? windupEnergy(a!.def.id, a!.frame / a!.def.startup, theme.edge)
@@ -666,6 +710,7 @@ export class FighterView {
       g.fillStyle(0xffd36b, 0.95).fillCircle(-12 + i * 12, -150, 4);
     for (let i = 0; i < f.wind; i++)
       g.fillStyle(0x6fe8b0, 0.9).fillCircle(-24 + i * 12, -138, 3);
+    this.drawStepCue(f, frame, g);
     // Asura's strain, out of six; the last three cost HP.
     for (let i = 0; f.asura && i < 6; i++)
       g.fillStyle(i < f.asura.strain ? (i >= 3 ? 0xff3355 : 0xffb347) : 0x3a2030, 0.95).fillCircle(-25 + i * 10, -162, 3.5);

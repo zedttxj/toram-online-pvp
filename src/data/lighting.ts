@@ -56,7 +56,15 @@ export const SKILL_LIGHT: Record<string, SkillLight> = {
   storm_reaper: s(2, 'electric'), saber_aura: s(2), arcane_strike: s(2, 'arcane'),
   death_reception: s(3, 'arcane'), shadow_step: s(1, 'arcane'), haste: s(1, 'wind'), focus: s(1, 'arcane'),
   flincher_knife: s(1), poison_dagger: s(1),
+  // Knuckles. Kept low: only the big commitments reach the floor (2) or flare wide (3).
+  slide: s(1, 'wind'), rush: s(1, 'fire'), triple_kick: s(1, 'wind'), shell_break: s(2), sonic_wave: s(1, 'arcane'),
+  floating_kick: s(1), geyser_kick: s(2, 'wind'), goliath_punch: s(3, 'fire'), energy_control: s(1, 'arcane'),
+  energy_counter: s(2, 'arcane'), pursuit_step: s(1), chariot: s(2, 'fire'), chariot_release: s(3, 'fire'),
+  asura_aura: s(2, 'fire'), asura_release: s(2, 'arcane'), abstract_step: s(1, 'arcane'),
 };
+
+/** Skills that leave the floor glowing and split for a moment where they land. */
+export const GROUND_SCAR: Record<string, number> = { goliath_punch: 1, chariot_release: 0.6, geyser_kick: 0.6, asura_aura: 0.8 };
 
 export function skillLight(skill: string | null, smite = false): SkillLight {
   const base = (skill && SKILL_LIGHT[skill]) || s(0);

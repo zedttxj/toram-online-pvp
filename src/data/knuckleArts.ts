@@ -5,7 +5,7 @@ export const PURSUIT = {
   /** No dash when the foe is already this close. */
   minGap: 100,
 };
-export const ABSTRACT = { cooldown: 480, damage: 0.6, linger: 8 };
+export const ABSTRACT = { cooldown: 180, damage: 0.6, linger: 8 };
 export const ASURA = {
   frames: 480,
   cooldown: 1200,
