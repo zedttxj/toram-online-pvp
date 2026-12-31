@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../../config';
 import type { Match } from '../../core/Match';
-import { ELEMENT, type Power, skillLight } from '../../data/lighting';
+import { ELEMENT, GROUND_SCAR, type Power, skillLight } from '../../data/lighting';
 import { themeFor } from '../../data/fx';
 import type { GameEvent } from '../../core/types';
 import { BowGlow, bowRims, bowSteady } from './bowLight';
@@ -65,6 +65,26 @@ export class LightField {
     this.scene.tweens.add({ targets: pool, alpha: 0, duration: life * 22, onComplete: () => pool.destroy() });
   }
 
+  /** Short glowing splits in the floor, fading within a second. */
+  private scar(x: number, color: number, size: number): void {
+    const g = this.scene.add.graphics().setBlendMode('ADD').setDepth(8.5).setPosition(x, FLOOR_Y + 3);
+    for (let i = 0; i < 7; i++) {
+      const side = i % 2 ? 1 : -1;
+      let px = side * i * 3;
+      let py = (i % 3) * 2;
+      for (let k = 1; k <= 3; k++) {
+        const nx = px + side * (12 + ((i * 7 + k * 5) % 11)) * size;
+        const ny = py + (((i + k) % 3) - 0.6) * 5;
+        g.lineStyle(i < 3 ? 5 : 3.5, color, 0.6).lineBetween(px, py, nx, ny);
+        // A hot core, so a dark theme colour still reads on the stone.
+        g.lineStyle(1.5, 0xffe6c0, 0.9).lineBetween(px, py, nx, ny);
+        px = nx;
+        py = ny;
+      }
+    }
+    this.scene.tweens.add({ targets: g, alpha: 0, delay: 180, duration: 620, onComplete: () => g.destroy() });
+  }
+
   play(e: GameEvent): void {
     if (!this.on) return;
     // The Bow adds its second colour, and light on the ground and the air around.
@@ -77,6 +97,9 @@ export class LightField {
       const y = e.type === 'buff' || e.type === 'blink' ? e.y - 60 : e.y;
       // The Bow draws its own floor light (bowLight.ts).
       this.burst(x, y, color, power, e.type !== 'blink' && e.src.cls !== 'marksman' && e.src.cls !== 'bowgun');
+      const scar = e.src.skill ? GROUND_SCAR[e.src.skill] : undefined;
+      // Where the blow is aimed; Asura's opens under the feet.
+      if (scar) this.scar(e.type === 'slash' ? e.x + e.facing * (e.src.skill === 'chariot_release' ? 60 : 80) : e.x, color, scar);
     }
     if (e.type === 'hit' && !e.resisted) {
       let { power } = skillLight(e.src.skill, e.src.smite);
@@ -116,7 +139,19 @@ export class LightField {
       }
       if (f.charge !== null) this.steady.push({ x: f.x - f.facing * 30, y: f.y - 128, color: 0xffa63a, power: 0.35 + Math.min(200, f.charge) / 350, radius: 130 });
       if (f.barrier) this.steady.push({ x: f.barrier.x, y: FLOOR_Y - 90, color: 0x7fd4ff, power: 0.3, radius: f.barrier.radius + 60 });
+      if (a?.def.id === 'chariot_release' && a.frame >= a.def.startup && a.frame < a.def.startup + 14) {
+        this.steady.push({ x: f.x + f.facing * 46, x2: f.x + f.facing * a.def.beam!.range[0], y: f.y - 70, color, power: 0.8, radius: 170 });
+      }
+      if (f.asura) this.steady.push({ x: f.x - f.facing * 34, y: f.y - 70, color: 0xff3355, power: 0.35, radius: 120 });
+      if (f.ghost) this.steady.push({ x: f.ghost.x, y: f.ghost.y - 60, color: 0x8fa8ff, power: 0.4, radius: 120 });
       if (f.aura.frames > 0) this.steady.push({ x: f.x, y: f.y - 20, color: 0xffd23f, power: 0.3, radius: 110 });
+    }
+    // Each phantom fist carries a little light of its own.
+    for (const fist of match.fists) {
+      if (fist.delay > 0) continue;
+      const target = match.fighters[1 - fist.owner];
+      const u = (fist.t + 1) / fist.flight;
+      this.steady.push({ x: fist.x + (target.x - fist.x) * u, y: fist.y - 70, color: fist.kind === 'arm' ? 0xff3355 : 0xff8a3c, power: 0.18, radius: 80 });
     }
     for (const p of match.projectiles) {
       const { power } = skillLight(p.def.id, p.smite);

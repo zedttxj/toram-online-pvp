@@ -353,7 +353,7 @@ export class Match {
     for (const kind of Object.keys(f.immune) as Interrupt[])
       if (f.immune[kind] > 0) f.immune[kind]--;
     if (f.armorBroken > 0) f.armorBroken--;
-    if (f.dodge > 0) f.dodge--;
+    if (f.dodge > 0 && --f.dodge === 0) f.quick = false;
     if (f.dodgeCooldown > 0) f.dodgeCooldown--;
     if (f.autoCooldown > 0) f.autoCooldown--;
     if (f.autoSwing > 0) f.autoSwing--;
@@ -583,8 +583,7 @@ export class Match {
     if (!b) return;
     if (b.action === "dodge") {
       // A dodge cuts a Knife Combat flurry or a charge short, and can leave a landed string behind.
-      const abstract = !!f.action?.def.abstract && f.action.connected && f.action.hitsDone < f.action.plan.length
-        && f.iframeLock === 0 && !(f.cooldowns.abstract_step > 0);
+      const abstract = f.canAbstract;
       const cancellable = !f.action || f.action.def.id === KNIFE_FLURRY || !!f.action.def.channel || abstract;
       if (
         !f.def.dodgeExempt &&
@@ -601,6 +600,7 @@ export class Match {
         if (abstract) this.abstractStep(f);
         f.action = null;
         f.dodge = DODGE_FRAMES;
+        f.quick = abstract;
         f.dodgeCooldown = DEFENSE.dodge.cooldownFrames;
         // Dash the held direction; backstep if none.
         f.vx = ((input.right ? 1 : 0) - (input.left ? 1 : 0) || -f.facing) * 18;
@@ -625,7 +625,7 @@ export class Match {
       f.buffer = null;
       return;
     }
-    if (f.action || f.dodge > 0 || f.blocking) return;
+    if (f.action || (f.dodge > 0 && !f.quick) || f.blocking) return;
     // An early press waits out the cooldown for as long as the buffer lasts.
     if (b.action === "auto" && f.autoCooldown > 0) return;
     f.buffer = null;
@@ -809,6 +809,12 @@ export class Match {
       ? foe.x
       : Math.max(WALL_L, Math.min(WALL_R, f.x + f.facing * ahead));
     if (def.cooldown) f.cooldowns[def.id] = def.cooldown;
+    if (f.quick) {
+      // Acting ends the hop and its invulnerability, and turns back to the foe.
+      f.quick = false;
+      f.dodge = 0;
+      f.facing = foe.x >= f.x ? 1 : -1;
+    }
     f.action = {
       def,
       mods,

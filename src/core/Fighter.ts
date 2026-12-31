@@ -179,6 +179,8 @@ export class Fighter {
   release: { frames: number; strain: number } | null = null;
   /** Abstract Step's ghost, finishing the string where the body left it. */
   ghost: { x: number; y: number; vx: number; facing: 1 | -1; action: ActiveSkill } | null = null;
+  /** Just stepped out with Abstract Step: a skill can be cast at once, ending the hop. */
+  quick = false;
   /** Frames before another art may grant invulnerability. */
   iframeLock = 0;
   /** Chariot's Fear: the next attack starts late. */
@@ -199,6 +201,12 @@ export class Fighter {
     this.mp = this.def.mp;
   }
 
+  /** Dodge would leave a ghost right now. */
+  get canAbstract(): boolean {
+    const a = this.action;
+    return !!a?.def.abstract && a.connected && a.hitsDone < a.plan.length
+      && this.iframeLock === 0 && !(this.cooldowns.abstract_step > 0) && this.evasion > 0;
+  }
   get grounded(): boolean {
     return this.y >= FLOOR_Y;
   }

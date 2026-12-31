@@ -26,6 +26,8 @@ export interface LocalLight {
 export interface LightState {
   lights?: LocalLight[];
   glow?: { color: number; strength: number };
+  /** Takes over the arena's cool edge light from behind. */
+  rim?: { color: number; strength: number };
   energy?: { color: number; amount: number; element: number };
   impact?: { x: number; y: number; radius: number; amount: number; color: number };
   flash?: { color: number; amount: number };
@@ -155,7 +157,7 @@ export function lightRig(scene: Phaser.Scene, rig: Rig, scale = 1): Lit {
       positions.splice(i * 4, 4, ...toPx(l.x, l.y), l.radius * pixels, l.power * LIGHTING.skill);
       colors.splice(i * 3, 3, ...rgb(l.color));
     });
-    const { glow, energy, impact, flash, wash } = state;
+    const { glow, rim, energy, impact, flash, wash } = state;
     Object.assign(uniforms, {
       uColor: 0,
       uIds: 1,
@@ -167,7 +169,7 @@ export function lightRig(scene: Phaser.Scene, rig: Rig, scale = 1): Lit {
       // Key light from above and in front; rim from behind, both in the character's frame.
       uKey: [state.mirrored ? -0.55 : 0.55, 0.84],
       uBack: [state.mirrored ? 0.95 : -0.95, 0.31],
-      uRim: [...rgb(THEMES[session.theme].orb), LIGHTING.rim],
+      uRim: rim ? [...rgb(rim.color), Math.min(1, Math.max(LIGHTING.rim, rim.strength))] : [...rgb(THEMES[session.theme].orb), LIGHTING.rim],
       'uLightPos[0]': positions,
       'uLightColor[0]': colors,
       uGlow: glow ? [...rgb(glow.color), glow.strength] : [0, 0, 0, 0],
