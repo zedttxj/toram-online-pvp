@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Character aura prototype</title>
+    <style>
+      body { margin: 0; background: #0d1020; color: #cfd6ee; font: 14px system-ui, sans-serif; text-align: center; }
+      #game canvas { max-width: 100vw; height: auto !important; }
+      a { color: #8fd0ff; margin: 0 6px; }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <p>
+      Every class in the real fighter renderer, looping rest, anticipation, release and recovery.
+      <a href="?aura=full">full</a><a href="?aura=low">low</a><a href="?aura=off">off</a>
+      <a href="?aura=full&side=1">rival colours</a>
+    </p>
+    <script type="module" src="./aura.ts"></script>
+  </body>
+</html>

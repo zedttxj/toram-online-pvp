@@ -1,3 +1,4 @@
+import { AURA_LEVELS, type AuraLevel } from '../data/auras';
 import { type Appearance, CLASS_LOOKS, sanitizeAppearance } from './appearance';
 import { type KeyConfig, sanitizeKeys } from './keybindings';
 import { makeLoadout } from './loadout';
@@ -10,6 +11,17 @@ const KEYS_KEY = 'arena-fighter-keys';
 const BARS_KEY = 'arena-fighter-hotbars';
 const AUTO_KEY = 'arena-fighter-auto';
 const CALM_KEY = 'arena-fighter-calm';
+const AURA_KEY = 'arena-fighter-aura';
+
+/** Full unless the player has lowered it. */
+function loadAura(): AuraLevel {
+  try {
+    const saved = localStorage.getItem(AURA_KEY) as AuraLevel;
+    return AURA_LEVELS.includes(saved) ? saved : 'full';
+  } catch {
+    return 'full';
+  }
+}
 
 /** Off unless the player has turned it on. */
 function loadAutoAttack(): boolean {
@@ -72,6 +84,7 @@ export const session: {
   look: Appearance | null;
   keys: KeyConfig;
   autoAttack: boolean;
+  aura: AuraLevel;
 } = {
   player: { ...makeLoadout('katana', 'daggers'), hotbars: loadHotbars() },
   opponent: makeLoadout('twohand', 'none'),
@@ -81,7 +94,23 @@ export const session: {
   look: loadLook(),
   keys: loadKeys(),
   autoAttack: loadAutoAttack(),
+  aura: loadAura(),
 };
+
+export function saveAura(level: AuraLevel): void {
+  session.aura = level;
+  try {
+    localStorage.setItem(AURA_KEY, level);
+  } catch {
+    /* storage unavailable: the choice lasts for this tab only */
+  }
+}
+
+/** The saved aura setting, unless `?aura=` in the address bar overrides it. */
+export function auraLevel(): AuraLevel {
+  const asked = new URLSearchParams(window.location.search).get('aura') as AuraLevel;
+  return AURA_LEVELS.includes(asked) ? asked : session.aura;
+}
 
 export function recordResult(result: MatchSummary): void {
   session.last = result;
