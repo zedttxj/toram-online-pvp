@@ -9,6 +9,7 @@ import * as dual from "./dualSword";
 import * as halberd from "./halberd";
 import { runLegs, STEP } from "./gait";
 import * as katana from "./katana";
+import { absorb, type Landing, touchdown } from "./landing";
 import * as knuckle from "./knuckle";
 import * as mage from "./mage";
 import { daggerSkill, flurry, isDaggerSkill } from "./knife";
@@ -206,6 +207,8 @@ export interface Target {
   cutting: boolean;
   /** 0 standing, 1 flat on the back. */
   tilt?: number;
+  /** Height the whole body is off the floor, during a knockdown. */
+  hop?: number;
 }
 
 function attackTarget(
@@ -276,7 +279,8 @@ export class Animator {
   private current: Pose;
   private stride = 0;
   private clock = 0;
-  private landing = 0;
+  private landing: Landing | null = null;
+  private fallSpeed = 0;
   private airborne = false;
   private swingCount = 0;
   private lastAuto = 0;
@@ -324,8 +328,8 @@ export class Animator {
       );
     // One animation at a time: knockout, then tumble and stun, then actions, then flinch.
     const react = (r: Reaction): Target => {
-      const { keys, tilt, snap } = reactionFrame(r, s.cls, ready);
-      return { pose: { ...ready, ...keys }, tilt, snap, cutting: false };
+      const { keys, tilt, hop, snap } = reactionFrame(r, s.cls, ready);
+      return { pose: { ...ready, ...keys }, tilt, hop, snap, cutting: false };
     };
     if (s.reaction && s.reaction.kind !== "flinch") return react(s.reaction);
     if (s.attack?.id === KNIFE_FLURRY) return flurry(s.attack, ready);
@@ -531,7 +535,6 @@ export class Animator {
     this.running = 0;
     const style = MOVE_STYLES[s.cls];
     const breath = Math.sin(this.clock / 22) * style.breath;
-    const squat = this.landing / 10;
     const brake = Math.sin((this.braking / 14) * Math.PI);
     if (s.dual && this.calm > dual.SHEATHE_AFTER)
       return key(dual.sheathed(breath), 0.14);
@@ -545,13 +548,13 @@ export class Animator {
       return key(knuckle.idle(this.clock), 0.25);
     return key(
       {
-        lean: ready.lean + breath * 0.025 + squat * 0.2 + brake * 0.14,
+        lean: ready.lean + breath * 0.025 + brake * 0.14,
         sway: Math.sin(this.clock / 67) * 2.2 * style.shift + brake * 5,
         twist: Math.sin(this.clock / 67) * 0.12,
         head: ready.head - breath * 0.02,
-        kneeF: ready.kneeF + breath * 0.06 + squat + brake * 0.4,
-        kneeB: ready.kneeB + breath * 0.06 + squat,
-        thighF: ready.thighF + squat * 0.4,
+        kneeF: ready.kneeF + breath * 0.06 + brake * 0.4,
+        kneeB: ready.kneeB + breath * 0.06,
+        thighF: ready.thighF,
         shoulder: ready.shoulder + breath * 0.05,
         // Only a standing Katana holds its feet; moving states are left as they were.
         ...(s.cls === "katana" ? { plant: 1 } : {}),
@@ -583,9 +586,11 @@ export class Animator {
     this.calm = busy && !walking ? 0 : this.calm + dt;
     // Shadowless never takes the blade out, so it must not reappear in hand afterwards.
     if (s.attack?.id === "shadowless") this.calm = katana.SHEATHE_AFTER + 60;
-    if (this.airborne && s.grounded) this.landing = 9;
+    // The floor zeroes `vy`, so the speed to absorb is the one from the frame before.
+    if (!s.grounded) this.fallSpeed = s.vy;
+    else if (this.airborne) this.landing = touchdown(s.cls, this.fallSpeed);
     this.airborne = !s.grounded;
-    this.landing = Math.max(0, this.landing - dt);
+    if (this.landing && ((this.landing.elapsed += dt) >= this.landing.duration || !s.grounded)) this.landing = null;
     this.braking = Math.max(0, this.braking - dt);
     if (s.autoSwing > this.lastAuto) this.swingCount++;
     this.lastAuto = s.autoSwing;
@@ -607,6 +612,13 @@ export class Animator {
     if (free) {
       target.pose = { ...target.pose, plant: 0 };
       this.current.plant = 0;
+    }
+    // Attacks, guards and reactions own the body; on the move the legs absorb less.
+    if (this.landing && !s.attack && s.autoSwing === 0 && !s.reaction && !s.dodging && !s.blocking && !s.dead) {
+      absorb(target.pose, this.landing, s.moved === 0 ? 1 : 0.45);
+      target.snap = Math.max(target.snap, 0.55);
+      // A settled run would overwrite the knees with its own.
+      this.legs = null;
     }
     // A finished spin or somersault is already home: don't unwind it.
     this.current.turn -= Math.round(this.current.turn - target.pose.turn);

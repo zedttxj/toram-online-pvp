@@ -1,0 +1,10 @@
+import { Match } from '../../../src/core/Match';
+import { makeLoadout } from '../../../src/core/loadout';
+const idle = () => ({ left: false, right: false, block: false, pressed: [] as any[] });
+const m = new Match(makeLoadout('sword','knuckles'), makeLoadout('twohand','none'), 1, {competitive:true});
+m.fighters.forEach(f=>f.autoOn=false); const [a,b]=m.fighters; a.x=500; b.x=560; a.hp=1;
+m.step([idle(), {...idle(), pressed:['auto']}]);
+for (let i=0;i<8;i++) m.step([idle(),idle()]);
+m.step([{...idle(), pressed:['jump']}, idle()]);
+for (let i=0;i<80;i++) m.step([idle(),idle()]);
+console.log({winner:m.winner, hp:a.hp, y:a.y, floor:540, grounded:a.grounded});
