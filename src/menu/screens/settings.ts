@@ -1,6 +1,7 @@
 import { CONTROL_NAMES, type Control, DEFAULT_KEYS, FIXED_BINDINGS, type KeyTarget, keyLabel } from '../../core/keybindings';
 import { hotbar, HOTBAR_SIZE } from '../../core/loadout';
-import { motionCalm, saveAutoAttack, saveKeys, saveMotionCalm, session } from '../../core/session';
+import { motionCalm, saveAura, saveAutoAttack, saveKeys, saveMotionCalm, session } from '../../core/session';
+import { AURA_LEVELS } from '../../data/auras';
 import { SKILLS } from '../../data/skills';
 import type { Menu, View } from '../context';
 import { button, h, panel, row } from '../dom';
@@ -52,6 +53,13 @@ export function settings(m: Menu): View {
             key: 'calm', selected: motionCalm(), sub: 'Stills walking, drift and panel movement',
             onClick: () => {
               saveMotionCalm(!motionCalm());
+              m.redraw();
+            },
+          }),
+          button(`Character auras: ${session.aura.toUpperCase()}`, {
+            key: 'aura', selected: session.aura !== 'off', sub: 'Low keeps only the floor effects',
+            onClick: () => {
+              saveAura(AURA_LEVELS[(AURA_LEVELS.indexOf(session.aura) + 1) % AURA_LEVELS.length]);
               m.redraw();
             },
           })),

@@ -16,7 +16,8 @@
     "test:soul": "esbuild scripts/soul-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/soul-test.cjs && node node_modules/.tmp/soul-test.cjs",
     "test:bowgun": "esbuild scripts/bowgun-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/bowgun-test.cjs && node node_modules/.tmp/bowgun-test.cjs",
     "test:phantom": "esbuild scripts/phantom-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/phantom-test.cjs && node node_modules/.tmp/phantom-test.cjs",
-    "test:bow": "esbuild scripts/bow-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/bow-test.cjs && node node_modules/.tmp/bow-test.cjs"
+    "test:bow": "esbuild scripts/bow-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/bow-test.cjs && node node_modules/.tmp/bow-test.cjs",
+    "test:aura": "esbuild scripts/aura-test.ts --bundle --platform=node --log-level=warning --outfile=node_modules/.tmp/aura-test.cjs && node node_modules/.tmp/aura-test.cjs"
   },
   "dependencies": {
     "phaser": "4.3.0"

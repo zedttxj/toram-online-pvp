@@ -9,15 +9,16 @@ import { HitStop } from "./impact";
 import { KATANA_FX } from "./fx/katanaFx";
 import type { Fighter } from "../core/Fighter";
 import { HEIGHT_SCALES } from "../core/appearance";
-import { lookFor } from "../core/session";
+import { auraLevel, lookFor } from "../core/session";
 import { inked, isWebGL, paint } from "../textures/paint";
+import { CharacterAura } from "./aura/CharacterAura";
 import { PALETTES, type Palette, RIVAL_TRIM } from "../textures/palettes";
 import { Animator } from "./animation";
 import { ReactionTracker } from "./reactions";
 import { buildRig, type Rig } from "./rig";
 import { LIGHTING } from "../data/lighting";
 import { type LightField, windupEnergy } from "./lighting/LightField";
-import { type Lit, type LightState, lightRig } from "./lighting/LitRig";
+import { type Lit, type LightState, lightRig, MAX_LIGHTS } from "./lighting/LitRig";
 import { type SubVisual, subVisual } from "./subVisuals";
 import { drawStars } from "./stars";
 import type { Point, Pose } from "./skeleton";
@@ -84,6 +85,9 @@ export class FighterView {
     Phaser.GameObjects.Graphics
   >;
 
+  /** Ground waves, particles and body glow (render/aura). Null when the setting is off. */
+  private readonly energy: CharacterAura | null;
+
   constructor(
     private readonly scene: Phaser.Scene,
     fighter: Fighter,
@@ -114,6 +118,8 @@ export class FighterView {
       ? [new WeaponTrail(scene, 6, 26), new WeaponTrail(scene, 6, 26)]
       : null;
     this.lit = lightRig(scene, this.rig);
+    const quality = auraLevel();
+    this.energy = quality === "off" ? null : new CharacterAura(scene, id, fighter.id, quality);
     this.root = scene.add
       .container(fighter.x, fighter.y, [this.aura, this.lit.view])
       .setDepth(10);
@@ -488,8 +494,10 @@ export class FighterView {
   private shade(f: Fighter, wash: number | null, flashing: boolean): void {
     const matrix = this.root.getLocalTransformMatrix();
     const local = (x: number, y: number) => matrix.applyInverse(x, y);
-    const lights = this.lights
-      .near(f.x, f.y - PIVOT)
+    const near = this.lights.near(f.x, f.y - PIVOT);
+    // The aura's release flash only ever uses a spare slot, and only lights its own fighter.
+    const own = this.energy?.light();
+    const lights = (own && near.length < MAX_LIGHTS ? [...near, own] : near)
       .map((l) => ({ ...l, ...local(l.x, l.y) }));
     const hit = this.lights.impactOn(f.id);
     const flash = flashing ? (this.flashUntil - this.frame) / 5 : 0;
@@ -719,6 +727,18 @@ export class FighterView {
     if (reaction?.kind === "stun" && f.hp > 0)
       drawStars(this.stars, joints.neck, now);
 
+    this.energy?.sync(
+      f,
+      {
+        x: f.x + this.pose.dx * f.facing,
+        feet: f.y - this.pose.lift,
+        facing: f.facing,
+        // Fades with a fighter who is nearly invisible or lying down.
+        alpha: this.root.alpha < 0.3 ? 0 : 1 - lying,
+        busy: Math.min(1, this.lights.near(f.x, f.y - PIVOT).reduce((sum, l) => sum + l.power, 0)),
+      },
+      dt / 60,
+    );
     if (this.lit.shaded) this.shade(f, wash, flashing);
 
     const g = this.aura.clear();
