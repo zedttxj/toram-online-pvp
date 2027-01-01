@@ -590,6 +590,11 @@ export class Animator {
     this.lastAuto = s.autoSwing;
     this.legs = null;
     const target = this.target(s, dt);
+    // Upper-body layer for the classes that have one; each moves its torso its own way.
+    if (!s.dead && !s.reaction && (s.attack || s.autoSwing > 0)) {
+      if (s.dual) target.pose = dual.torso(target.pose);
+      else if (s.cls === "twohand") target.pose = twohand.torso(target.pose);
+    }
     // Walking during a resheathe moves the legs under the attack pose.
     const a = s.attack;
     if (

@@ -214,3 +214,16 @@ export function groundBlade(pose: Pose): Pose {
   // Stay on the side the blade is already on: in front of the hand, or behind it.
   return { ...pose, blade: Math.cos(pose.blade) >= 0 ? flat : Math.PI - flat };
 }
+
+/**
+ * Upper body over the choreography, which already leads with the hips. Heavy and slow:
+ * hips take the weight shift, the chest opens wide on the wind-up and folds over the cut,
+ * and the head holds the target.
+ */
+export function torso(p: Pose): Pose {
+  const wind = Math.max(0, -p.twist), drive = Math.max(0, p.twist);
+  // Arms high with the blade up: the ribs open further.
+  const overhead = clamp((p.shoulder - 1.8) / 0.8);
+  const chest = p.chest - 0.5 * wind + 0.45 * drive - 0.32 * overhead;
+  return { ...p, chest, pelvis: clamp((p.sway + 6) / 12) * 1.4 - 0.7, head: p.head - chest * 0.45 };
+}
