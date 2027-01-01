@@ -26,13 +26,4 @@ Cloth-wrapped hands and feet with an orange band. No blades.
 The battle HUD covers parts of each icon: the key (top left), the combo count (top right) and the MP cost
 (bottom right). Keep the part that names the skill in the middle or lower left.
 
-## Editing
-The icons are drawn by `scripts/icons/knuckle.mjs`. Change it and run `node scripts/icons/knuckle.mjs`
-(needs `rsvg-convert`).
-
-## Not redrawn yet
-Floating Kick, Chariot, Asura Aura, Pursuit Step, Energy Counter and the Knuckle Rush sub-weapon skill keep
-their old icons until this pilot is approved.
-
-## Not checked
-A real phone, and whether players can name each skill without its label. Ask a few to try.
+The pilot was approved. The rest of the game is covered in [all-classes.md](all-classes.md).

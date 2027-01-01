@@ -1,33 +1,13 @@
-// Draws the Knuckles skill icons: node scripts/icons/knuckle.mjs  (needs rsvg-convert)
-import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
-
-const OUT = new URL('../../public/assets/icons/knuckle/', import.meta.url).pathname;
-const INK = '#190d1c';
-
-// Cel-shaded shape: dark outline, flat colour.
-const shape = (d, fill, width = 4) => `<path d="${d}" fill="${fill}" stroke="${INK}" stroke-width="${width}" stroke-linejoin="round"/>`;
-const flat = (d, fill, opacity = 1) => `<path d="${d}" fill="${fill}" opacity="${opacity}"/>`;
-const line = (d, colour, width, opacity = 1) =>
-  `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" opacity="${opacity}"/>`;
-/** A light trail: soft glow, colour, white core. */
-const trail = (d, colour, width) => line(d, colour, width * 2.1, 0.4) + line(d, colour, width) + line(d, '#fff', width * 0.38);
-const at = (x, y, turn, size, art) => `<g transform="translate(${x} ${y}) rotate(${turn}) scale(${size})">${art}</g>`;
-const burst = (x, y, r, fill, points = 8, inner = 0.38) => {
-  const p = Array.from({ length: points * 2 }, (_, i) => {
-    const a = (Math.PI * i) / points - Math.PI / 2;
-    const d = i % 2 ? r * inner : r * (i % 4 ? 0.72 : 1);
-    return `${(x + Math.cos(a) * d).toFixed(1)},${(y + Math.sin(a) * d).toFixed(1)}`;
-  });
-  return `<polygon points="${p.join(' ')}" fill="${fill}"/>`;
-};
+// Knuckles: cloth-wrapped hands and feet with an orange band.
+import { INK, at, burst, flat, icon, line, shape, trail } from './kit.mjs';
+import { chevron } from './parts.mjs';
 
 // ---- The Knuckles motif: a cloth-wrapped fist, foot or palm. ----
-const SKIN = '#ffc992', SKIN_DARK = '#d9875c', SKIN_LIGHT = '#ffe6c4';
-const WRAP = '#f4ead7', WRAP_DARK = '#b9a58c', BAND = '#e8622c';
+export const SKIN = '#ffc992', SKIN_DARK = '#d9875c', SKIN_LIGHT = '#ffe6c4';
+export const WRAP = '#f4ead7', WRAP_DARK = '#b9a58c', BAND = '#e8622c';
 
 /** Side view, punching to the right. About 74 wide, centred on the hand. */
-const fist = shape('M-48,-13 L-14,-16 L-14,16 L-48,13 Z', WRAP) +
+export const fist = shape('M-48,-13 L-14,-16 L-14,16 L-48,13 Z', WRAP) +
   flat('M-46,3 L-16,7 L-16,14 L-46,11 Z', WRAP_DARK) +
   line('M-40,-13 L-33,13 M-28,-14 L-21,14', WRAP_DARK, 3) +
   shape('M-19,-19 L-9,-19 L-9,19 L-19,19 Z', BAND) +
@@ -38,7 +18,7 @@ const fist = shape('M-48,-13 L-14,-16 L-14,16 L-48,13 Z', WRAP) +
   shape('M-10,3 Q-2,-6 11,-2 Q20,2 17,8 Q14,12 4,10 Q-4,10 -6,15 L-10,13 Z', SKIN, 3);
 
 /** Seen head-on, coming at the viewer. About 76 wide. */
-const fistFront = shape('M-30,4 L30,4 L24,36 Q0,44 -24,36 Z', SKIN_DARK) +
+export const fistFront = shape('M-30,4 L30,4 L24,36 Q0,44 -24,36 Z', SKIN_DARK) +
   [[-37, -26, 19], [-18, -32, 19], [1, -32, 19], [20, -25, 17]].map(([x, y, w]) =>
     shape(`M${x},${y + 9} Q${x},${y} ${x + w / 2},${y} Q${x + w},${y} ${x + w},${y + 9} L${x + w},6 Q${x + w},13 ${x + w / 2},13 Q${x},13 ${x},6 Z`, SKIN) +
     flat(`M${x + 2},2 L${x + w - 2},2 Q${x + w - 3},11 ${x + w / 2},11 Q${x + 3},11 ${x + 2},2 Z`, SKIN_DARK) +
@@ -48,7 +28,7 @@ const fistFront = shape('M-30,4 L30,4 L24,36 Q0,44 -24,36 Z', SKIN_DARK) +
   shape('M-24,32 Q0,40 24,32 L22,46 Q0,54 -22,46 Z', WRAP) + line('M-22,39 Q0,47 22,39', WRAP_DARK, 3);
 
 /** A wrapped foot, sole to the right. */
-const foot = shape('M-46,-11 L-10,-13 L-10,13 L-46,11 Z', '#5a3a6e') +
+export const foot = shape('M-46,-11 L-10,-13 L-10,13 L-46,11 Z', '#5a3a6e') +
   shape('M-17,-15 L-6,-16 L-6,16 L-17,15 Z', BAND) +
   shape('M-7,-15 L6,-14 Q12,-16 14,-23 Q17,-31 27,-28 Q33,-25 32,-15 L29,16 Q27,25 18,24 L-7,15 Z', WRAP) +
   flat('M-5,7 L27,17 Q25,23 18,22 L-5,13 Z', WRAP_DARK) +
@@ -56,7 +36,7 @@ const foot = shape('M-46,-11 L-10,-13 L-10,13 L-46,11 Z', '#5a3a6e') +
   shape('M25,-28 Q35,-25 33,-14 L30,16 Q29,22 24,23 L26,-12 Z', '#6b3b2a', 3);
 
 /** Open palm, fingers up. */
-const palm = [[-20, -30, -12], [-8, -36, -4], [5, -36, 4], [18, -29, 12]].map(([x, y, turn]) =>
+export const palm = [[-20, -30, -12], [-8, -36, -4], [5, -36, 4], [18, -29, 12]].map(([x, y, turn]) =>
   at(x + 3, y + 30, turn, 1, shape(`M-5.5,-4 L-5.5,-26 Q-5.5,-33 0,-33 Q5.5,-33 5.5,-26 L5.5,-4 Z`, SKIN, 3.5) + line('M-2,-28 L-2,-12', SKIN_LIGHT, 2.5))).join('') +
   shape('M-19,-4 Q0,-12 22,-4 Q26,12 15,24 Q4,30 -10,25 Q-22,16 -19,-4 Z', SKIN) +
   shape('M-17,4 Q-30,-4 -32,-16 Q-30,-22 -24,-18 Q-18,-8 -9,-2 Z', SKIN, 3.5) +
@@ -64,24 +44,12 @@ const palm = [[-20, -30, -12], [-8, -36, -4], [5, -36, 4], [18, -29, 12]].map(([
   line('M-8,6 Q4,0 16,6', SKIN_DARK, 2.5) +
   shape('M-11,24 Q3,31 17,22 L20,34 Q4,42 -12,36 Z', WRAP);
 
-// ---- Frame shared with the other weapons' icons ----
-const icon = ([light, dark], art, finisher) => `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-<defs><radialGradient id="bg" cx="0.36" cy="0.3" r="0.95"><stop offset="0" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/></radialGradient>
-<clipPath id="in"><rect x="6" y="6" width="116" height="116"/></clipPath></defs>
-<rect x="3" y="3" width="122" height="122" fill="url(#bg)"/>
-<g clip-path="url(#in)">${art}</g>
-<rect x="3" y="3" width="122" height="122" fill="none" stroke="${INK}" stroke-width="6"/>
-<rect x="4.5" y="4.5" width="119" height="119" fill="none" stroke="#f0bd62" stroke-width="3"/>
-${finisher ? '<rect x="11" y="11" width="106" height="106" fill="none" stroke="#ffe9ae" stroke-width="2"/>' : ''}
-${line('M3,14 L14,3 M114,3 L125,14 M3,114 L14,125 M125,114 L114,125', '#ffd98a', 4)}
-</svg>`;
-
 /*
  * One silhouette per skill. The battle HUD covers the top corners with the key
  * and combo badges and the bottom right with the MP cost, so nothing that names
  * the skill sits there.
  */
-const ICONS = {
+export default {
   // Low and flat: a foot-first slide along the floor.
   slide: icon(['#2f8fa3', '#0d2a45'],
     trail('M6,58 L50,62', '#8ff0ff', 4) + trail('M4,76 L38,77', '#8ff0ff', 5) +
@@ -137,10 +105,35 @@ const ICONS = {
     trail('M31,86 Q22,62 33,42', '#7dffd6', 4) + trail('M97,42 Q108,66 95,88', '#7dffd6', 4) +
     // Forearms crossed in a guard.
     `<g transform="translate(128 0) scale(-1 1)">${at(66, 66, -48, 0.9, fist)}</g>` + at(66, 66, -48, 0.9, fist)),
+  // A knee that leads into a flying side kick.
+  floating_kick: icon(['#d65a8a', '#3a0b33'],
+    trail('M8,104 Q34,56 74,56', '#ffd0e8', 7) + trail('M10,116 Q50,90 96,92', '#ffd0e8', 3.5) +
+    at(74, 56, -18, 1.14, foot) + burst(112, 40, 12, '#fff', 4, 0.22)),
+  // A short dash back into reach: two chevrons and a heel.
+  pursuit_step: icon(['#3a9c6a', '#072a1c'],
+    at(38, 46, 0, 0.9, chevron('#c9ffe0')) + at(68, 46, 0, 1.05, chevron('#fff')) +
+    trail('M8,100 L48,96', '#c9ffe0', 4) + at(76, 90, 0, 0.78, foot)),
+  // Charge: force gathering round the fist.
+  chariot: icon(['#b8862a', '#2c1604'],
+    trail('M28,26 Q64,2 100,26', '#ffe08a', 4) + trail('M28,102 Q64,126 100,102', '#ffe08a', 4) +
+    `<circle cx="72" cy="64" r="34" fill="#fff0bd" fill-opacity="0.4"/>` +
+    [[20, 42], [16, 86], [106, 40], [108, 90]].map(([x, y]) => burst(x, y, 9, '#fff', 4, 0.25)).join('') +
+    at(64, 64, 0, 0.94, fist)),
+  // Release: the column of force.
+  chariot_release: icon(['#ffb02e', '#4a1204'],
+    flat('M40,34 L124,26 L124,102 L40,94 Z', '#ffe9a0', 0.85) + flat('M46,50 L124,46 L124,82 L46,78 Z', '#fff') +
+    trail('M40,24 L116,14', '#ffd27a', 4) + trail('M40,104 L116,114', '#ffd27a', 4) + at(42, 64, 0, 0.82, fist), true),
+  // A stance with arms fanned behind.
+  asura_aura: icon(['#c9302f', '#1e0410'],
+    `<circle cx="64" cy="62" r="48" fill="none" stroke="#ffb02e" stroke-width="6"/>` +
+    [-160, -20, -125, -55].map((turn) => at(64, 62, turn, 1, at(36, 0, 0, 0.5, `<g opacity="0.85">${fist}</g>`))).join('') +
+    at(64, 72, 0, 0.84, fistFront), true),
+  // The answer out of the guard.
+  energy_counter: icon(['#1f9b78', '#06292f'],
+    burst(94, 62, 44, '#7dffd6', 9, 0.45) + burst(94, 62, 24, '#fff', 9, 0.45) +
+    trail('M16,24 Q62,8 74,34', '#c9ffe9', 5) + at(54, 66, -6, 1.04, fist)),
+  // The Knuckles sub-weapon: a one-two with armor shards.
+  knuckle_rush: icon(['#7b6a9c', '#1a1128'],
+    at(60, 42, 14, 0.82, fist) + at(52, 88, -14, 0.82, fist) + burst(102, 64, 24, '#ffe27a') + burst(102, 64, 11, '#fff') +
+    shape('M104,24 l15,-9 -5,17 Z', '#dbe4f4', 3) + shape('M103,100 l16,7 -16,9 Z', '#dbe4f4', 3)),
 };
-
-mkdirSync(OUT, { recursive: true });
-for (const [id, svg] of Object.entries(ICONS)) {
-  execFileSync('rsvg-convert', ['-o', `${OUT}${id}.png`], { input: svg });
-}
-console.log(Object.keys(ICONS).length, 'icons written to', OUT);

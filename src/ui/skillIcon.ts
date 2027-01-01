@@ -19,7 +19,16 @@ const FOLDERS = {
   twohand: ['cleaver', 'hammer_slam', 'lunar_slash', 'sonic_blade', 'storm_blaze', 'gladiate', 'meteor_breaker'],
   dualsword: ['twin_blades', 'spinning_slash', 'aerial_cut', 'phantom_slash', 'shining_cross', 'lunar_misfortune', 'lunar_retreat', 'storm_reaper', 'saber_aura'],
   mage: ['magic_arrows', 'magic_lances', 'magic_impact', 'magic_storm', 'enchanted_barrier', 'maximizer', 'magic_cannon', 'cannon_charge'],
-  knuckle: ['slide', 'rush', 'triple_kick', 'shell_break', 'sonic_wave', 'geyser_kick', 'goliath_punch', 'energy_control'],
+  knuckle: ['slide', 'rush', 'triple_kick', 'shell_break', 'sonic_wave', 'geyser_kick', 'goliath_punch', 'energy_control',
+    'floating_kick', 'pursuit_step', 'chariot', 'chariot_release', 'asura_aura', 'energy_counter', 'knuckle_rush'],
+  sword: ['trigger_slash', 'arcane_cross', 'poison_reception'],
+  soul: ['soul_hunter_ths', 'soul_hunter_hb', 'eternal_nightmare'],
+  halberd: ['crescent', 'lance', 'draconic_charge', 'dragon_tooth', 'strike_stab', 'chronos_drive', 'infinite_dimension', 'assassin_stab', 'backstep'],
+  bow: ['pierce_shot', 'volley', 'retrograde_shot', 'bow_cross_fire', 'bow_cross_fire_release', 'snipe', 'satellite_arrow', 'decoy_shot', 'vertical_air', 'bow_arrow', 'arrow_shot'],
+  bowgun: ['hunt_arrow', 'hunt_dagger', 'hunt_shield', 'cross_fire', 'cross_fire_release', 'bg_piercing', 'bg_piercing_release', 'twin_storm',
+    'quick_loader', 'parabola_cannon', 'vanquisher', 'kairiki_ranshin', 'shield_cannon'],
+  dagger: ['knife_combat', 'throwing_knife', 'poison_dagger', 'flincher_knife', 'arcane_strike', 'death_reception', 'knife_flurry'],
+  support: ['shadow_step', 'haste', 'focus'],
 };
 export const ICON_FILES: Record<string, string> = Object.fromEntries(
   Object.entries(FOLDERS).flatMap(([folder, ids]) => ids.map((id) => [id, `assets/icons/${folder}/${id}.png`])),
