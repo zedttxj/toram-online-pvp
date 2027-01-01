@@ -544,6 +544,7 @@ export class FighterView {
     const reaction = this.reactions.update(
       {
         stun: f.stun,
+        push: f.vx * f.facing,
         busy:
           !!a ||
           f.autoSwing > 0 ||
@@ -558,6 +559,7 @@ export class FighterView {
       pose,
       cutting,
       tilt = 0,
+      hop = 0,
     } = this.animator.update(
       {
         cls: f.def.id,
@@ -712,7 +714,7 @@ export class FighterView {
     const lying = f.hp <= 0 ? this.fall * this.fall : tilt;
     this.root.angle = -85 * f.facing * lying;
     // Rest the back on the floor rather than sinking into it.
-    this.root.y = f.y - 9 * lying;
+    this.root.y = f.y - 14 * Math.abs(lying) - hop;
     this.stars.clear();
     if (reaction?.kind === "stun" && f.hp > 0)
       drawStars(this.stars, joints.neck, now);
