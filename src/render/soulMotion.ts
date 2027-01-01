@@ -25,9 +25,9 @@ const STYLE = {
     finish: { lean: 0.45, sway: 7, twist: 0.7, thighF: 1.1, kneeF: 1.4, thighB: -0.85, kneeB: 0.55, shoulder: 0.9, elbow: 0.35 },
   },
   soul_hunter_hb: {
-    base: { lean: 0.02, thighF: 0.5, kneeF: 0.6, thighB: -0.5, kneeB: 0.45 },
-    spin: { lean: 0.06, thighF: 0.6, kneeF: 0.6, thighB: -0.5, kneeB: 0.35, shoulder: 1.65, elbow: 0.1, lift: 5 },
-    finish: { lean: 0.28, sway: 6, twist: 0.5, thighF: 0.9, kneeF: 0.9, thighB: -0.8, kneeB: 0.3, shoulder: 0.85, elbow: 0.25 },
+    base: { chest: -0.35, pelvis: -0.8, plant: 1, lean: 0.02, thighF: 0.5, kneeF: 0.6, thighB: -0.5, kneeB: 0.45 },
+    spin: { chest: -0.15, pelvis: 0.2, plant: 0, lean: 0.06, thighF: 0.6, kneeF: 0.6, thighB: -0.5, kneeB: 0.35, shoulder: 1.65, elbow: 0.1, lift: 5 },
+    finish: { chest: 0.45, pelvis: 1, plant: 1, lean: 0.28, sway: 6, twist: 0.5, thighF: 0.9, kneeF: 0.9, thighB: -0.8, kneeB: 0.3, shoulder: 0.85, elbow: 0.25 },
   },
 } as const;
 
@@ -57,8 +57,8 @@ export function soulAttack(a: Attack & { id: string }, ready: Pose): Target | nu
     // Hunched, weapon grounded, then thrown open as the effect takes hold.
     const open = smooth((a.frame - a.startup) / 4);
     const back = smooth((a.frame - a.startup - a.active - a.recovery * 0.4) / (a.recovery * 0.6));
-    const hunch = blend(ready, { lean: 0.45, head: 0.35, kneeF: 1.0, kneeB: 0.8, shoulder: 0.6, elbow: 1.5, blade: 1.5 }, smooth(a.frame / a.startup));
-    const flung = blend(hunch, { lean: -0.2, head: -0.35, shoulderB: -1.2, shoulder: 1.9, elbow: 0.4, blade: -1.9 }, open);
+    const hunch = blend(ready, { chest: 0.45, pelvis: -0.4, plant: 1, lean: 0.4, head: 0.35, kneeF: 1.0, kneeB: 0.8, shoulder: 0.6, elbow: 1.5, blade: 1.5 }, smooth(a.frame / a.startup));
+    const flung = blend(hunch, { chest: -0.55, pelvis: 0.6, lean: -0.12, head: -0.35, shoulderB: -1.2, shoulder: 1.9, elbow: 0.4, blade: -1.9 }, open);
     return { pose: blend(flung, ready, back), snap: 0.6, cutting: false };
   }
   const style = STYLE[a.id as keyof typeof STYLE];

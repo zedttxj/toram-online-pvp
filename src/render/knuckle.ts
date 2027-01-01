@@ -18,41 +18,41 @@ const clamp = (t: number) => Math.min(1, Math.max(0, t));
 const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t));
 
 /** Side-on, weight low and between the feet, fists up. After the stance at 0:12.9. */
-export const GUARD: Keys = {
+export const GUARD: Keys = { chest: 0.16, pelvis: -0.2,
   lean: 0.14, head: -0.08, sway: 0, twist: -0.15, thighF: 0.55, kneeF: 0.6, thighB: -0.5, kneeB: 0.45,
   shoulder: 0.75, elbow: 1.65, shoulderB: 0.3, elbowB: 2.05,
 };
 
 // ---- Punches -------------------------------------------------------------------------------
 
-const JAB_LOAD: Keys = { sway: -3, twist: 0.25, lean: 0.1, shoulder: 0.35, elbow: 2.3 };
-const JAB: Keys = {
+const JAB_LOAD: Keys = { chest: 0.1, pelvis: -0.35, sway: -3, twist: 0.25, lean: 0.1, shoulder: 0.35, elbow: 2.3 };
+const JAB: Keys = { chest: 0.18, pelvis: 0.45, plant: 1,
   sway: 6, twist: -0.55, lean: 0.22, dx: 7, thighF: 0.82, kneeF: 0.8, thighB: -0.6, kneeB: 0.2,
   shoulder: 1.52, elbow: 0.03, shoulderB: 0.15, elbowB: 2.35,
 };
-const CROSS_LOAD: Keys = {
+const CROSS_LOAD: Keys = { chest: -0.05, pelvis: -0.9, plant: 1,
   sway: -6, twist: -0.75, lean: 0.02, thighF: 0.5, kneeF: 0.55, thighB: -0.35, kneeB: 0.85,
   shoulder: 1.15, elbow: 1.0, shoulderB: -0.45, elbowB: 2.35,
 };
-const CROSS: Keys = {
+const CROSS: Keys = { chest: 0.38, pelvis: 1, plant: 1,
   sway: 10, twist: 1, lean: 0.32, head: -0.2, dx: 11, thighF: 1.0, kneeF: 0.95, thighB: -0.85, kneeB: 0.02,
   shoulder: 0.3, elbow: 2.35, shoulderB: 1.56, elbowB: 0.02,
 };
-const HOOK_LOAD: Keys = { sway: -2, twist: 0.85, lean: 0.16, shoulder: -0.25, elbow: 1.65, shoulderB: 1.0, elbowB: 1.6 };
-const HOOK: Keys = {
+const HOOK_LOAD: Keys = { chest: 0.15, pelvis: 0.8, plant: 1, sway: -2, twist: 0.85, lean: 0.16, shoulder: -0.25, elbow: 1.65, shoulderB: 1.0, elbowB: 1.6 };
+const HOOK: Keys = { chest: 0.22, pelvis: -0.9, plant: 1,
   sway: 6, twist: -1, lean: 0.2, dx: 8, thighF: 0.75, kneeF: 0.85, thighB: -0.55, kneeB: 0.3,
   shoulder: 1.6, elbow: 1.35, yaw: 0.5, shoulderB: -0.15, elbowB: 2.3,
 };
-const UPPER_LOAD: Keys = {
+const UPPER_LOAD: Keys = { chest: 0.45, pelvis: -0.7, plant: 1,
   sway: -3, twist: -0.6, lean: 0.48, head: -0.3, thighF: 1.05, kneeF: 1.45, thighB: -0.5, kneeB: 1.2,
   shoulder: 1.0, elbow: 1.5, shoulderB: -0.2, elbowB: 1.55,
 };
-const UPPER: Keys = {
+const UPPER: Keys = { chest: -0.4, pelvis: 0.8,
   sway: 6, twist: 0.85, lean: -0.14, head: -0.3, lift: 7, dx: 9, thighF: 0.42, kneeF: 0.18, thighB: -0.35, kneeB: 0.06,
   shoulder: 0.1, elbow: 2.2, shoulderB: 2.15, elbowB: 1.0,
 };
 /** The line-through punch: rear leg, spine and arm make one straight drive. */
-const PIERCE: Keys = {
+const PIERCE: Keys = { chest: 0.32, pelvis: 1, plant: 1,
   sway: 13, twist: 1, lean: 0.46, head: -0.4, dx: 15, thighF: 1.18, kneeF: 1.2, thighB: -1.05, kneeB: 0,
   shoulder: -0.5, elbow: 2.3, shoulderB: 1.57, elbowB: 0,
 };
@@ -60,17 +60,17 @@ const PIERCE: Keys = {
 // ---- Kicks ---------------------------------------------------------------------------------
 
 /** Lead knee up, weight fully on the rear leg. */
-const CHAMBER_F: Keys = {
+const CHAMBER_F: Keys = { chest: 0.22, pelvis: -0.3,
   sway: -5, twist: 0.2, lean: -0.1, thighF: 1.55, kneeF: 2.15, thighB: -0.12, kneeB: 0.28,
   shoulder: 0.65, elbow: 1.5, shoulderB: 0.5, elbowB: 1.8,
 };
 /** Front kick to the body: hips push through, torso leans back to balance. */
-const FRONT_KICK: Keys = {
+const FRONT_KICK: Keys = { chest: 0.3, pelvis: 0.9,
   sway: 8, twist: 0.1, lean: -0.36, head: 0.2, dx: 7, thighF: 1.5, kneeF: 0.04, thighB: -0.3, kneeB: 0.14,
   shoulder: -0.35, elbow: 0.9, shoulderB: 1.05, elbowB: 1.35,
 };
 /** The knee folds and turns over before a high kick. */
-const CHAMBER_HIGH: Keys = {
+const CHAMBER_HIGH: Keys = { chest: 0.18, pelvis: 0.5,
   sway: 2, twist: 0.5, lean: -0.18, thighF: 1.25, kneeF: 2.3, thighB: -0.14, kneeB: 0.24,
   shoulder: 0.9, elbow: 1.3, shoulderB: -0.4, elbowB: 1.3,
 };
@@ -78,24 +78,24 @@ const CHAMBER_HIGH: Keys = {
  * Roundhouse to the head: one leg holds everything, arms swing against it. Thrown with
  * the near leg, because from the side a far-leg kick disappears behind both bodies.
  */
-const HIGH_KICK: Keys = {
+const HIGH_KICK: Keys = { chest: 0.4, pelvis: 1,
   sway: 6, twist: 1, lean: -0.66, head: 0.4, dx: 8, thighF: 2.52, kneeF: 0.04, thighB: -0.14, kneeB: 0.14,
   shoulder: 1.15, elbow: 1.5, shoulderB: -1.05, elbowB: 0.5,
 };
-const BACK_KICK: Keys = {
+const BACK_KICK: Keys = { chest: 0.35, pelvis: -0.9,
   sway: 8, twist: -0.6, lean: -0.6, head: 0.35, dx: 12, thighF: 1.75, kneeF: 0.02, thighB: -0.15, kneeB: 0.28,
   shoulder: -0.9, elbow: 0.6, shoulderB: 1.3, elbowB: 1.0,
 };
-const KNEE: Keys = {
+const KNEE: Keys = { chest: 0.38, pelvis: 0.8,
   sway: 8, twist: 0.6, lean: -0.22, dx: 10, lift: 22, thighF: 1.75, kneeF: 2.35, thighB: -0.55, kneeB: 0.9,
   shoulder: 0.8, elbow: 0.9, shoulderB: -0.5, elbowB: 1.0,
 };
-const FLYING_KICK: Keys = {
+const FLYING_KICK: Keys = { chest: 0.3, pelvis: 0.6,
   sway: 6, twist: 0.3, lean: -0.55, head: 0.35, dx: 12, lift: 44, thighF: 1.62, kneeF: 0, thighB: 0.35, kneeB: 2.25,
   shoulder: -0.7, elbow: 0.7, shoulderB: 1.25, elbowB: 1.6,
 };
 
-const CROUCHED: Keys = {
+const CROUCHED: Keys = { chest: 0.34, pelvis: 0,
   lean: 0.34, sway: 0, thighF: 0.95, kneeF: 1.35, thighB: -0.55, kneeB: 1.05,
   shoulder: 0.85, elbow: 1.55, shoulderB: 0.25, elbowB: 2.0,
 };
