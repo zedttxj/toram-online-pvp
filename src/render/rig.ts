@@ -69,7 +69,7 @@ export function buildRig(
   const shade = (color: number) => Phaser.Display.Color.ValueToColor(color).darken(28).color;
   const headPart = (key: string, tint = 0xffffff) =>
     part(key, tint, HEAD.x / HEAD.w, HEAD.y / HEAD.h, (j, p) => {
-      const tilt = p.lean * 0.4 + p.head + p.chest * 0.6;
+      const tilt = p.lean * 0.4 + p.chest * 0.6 + p.head;
       const rise = refinedModel(scene) ? 2.5 : 0;
       return [{ x: j.neck.x + Math.sin(tilt) * rise, y: j.neck.y - Math.cos(tilt) * rise }, tilt];
     }, refinedModel(scene) ? HEAD.scale * 0.93 : HEAD.scale);
@@ -173,7 +173,7 @@ export function buildRig(
   const girth = (j: Joints, p: Pose) => j.width * top.bulk * (1 - 0.18 * Math.min(1, Math.abs(p.twist)));
   const body = () => {
     flesh('skin', look.skin, (j, p) => ribbon(limbSpine(
-      trunk(j, p)(0.86), j.neck, { x: j.neck.x + Math.sin(p.lean * 0.4 + p.head + p.chest * 0.6) * 7, y: j.neck.y - Math.cos(p.lean * 0.4 + p.head + p.chest * 0.6) * 7 },
+      trunk(j, p)(0.86), j.neck, { x: j.neck.x + Math.sin(p.lean * 0.4 + p.chest * 0.6 + p.head) * 7, y: j.neck.y - Math.cos(p.lean * 0.4 + p.chest * 0.6 + p.head) * 7 },
     ), NECK, 0, 2, { side: -1, width: j.width, steps: 6 }));
     flesh('cloth', chest.palette.cloth, (j, p) => ribbon(trunk(j, p), TORSO, 0, 1, { side: -1, width: girth(j, p), capStart: true, steps: 11 }));
     for (const [lower, upper] of top.trim) {
@@ -279,8 +279,8 @@ export function buildRig(
     skirtPiece();
   } else {
     const torso = [
-      part(`torso-${flat}`, chest.palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean + p.chest * 0.6]),
-      part(`torsotrim-${flat}`, chest.palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean + p.chest * 0.6]),
+      part(`torso-${flat}`, chest.palette.cloth, 0.5, 38 / 44, (j, p) => [j.hip, p.lean + p.chest * 0.6 * p.weighted]),
+      part(`torsotrim-${flat}`, chest.palette.trim, 0.5, 38 / 44, (j, p) => [j.hip, p.lean + p.chest * 0.6 * p.weighted]),
     ];
     // A turning chest shows narrower.
     placers.push((j, p) => torso.forEach((img) => img.setScale(j.width * (1 - 0.18 * Math.min(1, Math.abs(p.twist))), j.height)));

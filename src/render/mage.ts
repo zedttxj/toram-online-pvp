@@ -78,20 +78,43 @@ const CASTS: Record<string, Cast> = {
 function thrust(release: Pose, t: number): Pose {
   const beat = t % 14;
   const last = t >= 2 * 14;
-  if (beat < 5) return { ...release, dx: release.dx + 7, lean: release.lean + 0.14, shoulder: 1.6, elbow: 0, blade: 0.05 };
+  if (beat < 5) return { ...release, dx: release.dx + 7, lean: release.lean + 0.14, chest: 0.4, pelvis: 0.8, shoulder: 1.6, elbow: 0, blade: 0.05 };
   if (beat < 8 || last) return { ...release, dx: release.dx - 6, lean: release.lean - 0.1 };
-  return { ...release, dx: release.dx - 4, lean: -0.08, shoulder: 0.95, elbow: 1.5, blade: -0.5 };
+  return { ...release, dx: release.dx - 4, lean: -0.08, chest: -0.35, pelvis: -0.5, shoulder: 0.95, elbow: 1.5, blade: -0.5 };
 }
+
+/**
+ * Chest, hips and feet for each cast: [gather, release]. Winding up opens the chest and turns
+ * the hips away; releasing drives both through. Grounded casts plant the feet.
+ */
+const WIDE: Keys = { thighF: 0.95, kneeF: 0.85, thighB: -0.85, kneeB: 0.2, plant: 1 };
+const BODY: Record<string, [Keys, Keys]> = {
+  magic_arrows: [
+    { ...STAND, chest: -0.3, pelvis: -0.8, lean: -0.15, head: 0.12, sway: -5, plant: 1 },
+    { chest: 0.35, pelvis: 0.8, lean: 0.25, head: -0.2, sway: 6, plant: 1 },
+  ],
+  magic_lances: [{ chest: -0.45, pelvis: -0.3 }, { ...WIDE, chest: 0.2, pelvis: 0.6, lean: 0.3, sway: 4 }],
+  magic_impact: [{ chest: 0.55, pelvis: -0.4, plant: 1 }, { chest: -0.55, lean: -0.1 }],
+  magic_storm: [{ chest: 0.4, head: 0.2 }, { chest: -0.45, head: -0.15 }],
+  magic_cannon: [
+    { ...WIDE, chest: 0.3, pelvis: -0.7, lean: 0.22, sway: 3 },
+    { ...WIDE, chest: -0.4, pelvis: 0.6, lean: -0.22, sway: -7, head: 0.15 },
+  ],
+  cannon_charge: [{ chest: 0.4, head: 0.15 }, { chest: 0.15 }],
+  enchanted_barrier: [{ chest: -0.45, pelvis: -0.3 }, { chest: 0.55, pelvis: 0.3, plant: 1 }],
+  maximizer: [{ chest: 0.35, head: 0.25 }, { chest: -0.5 }],
+};
 
 /** Null for sub-weapon and support skills, which keep the shared animation. */
 export function attack(a: Attack, ready: Pose): Target | null {
   const cast = CASTS[a.id];
   if (!cast) return null;
   const t = a.frame - a.startup;
-  const release: Pose = { ...ready, ...cast.release };
+  const [wind, drive] = BODY[a.id] ?? [{}, {}];
+  const release: Pose = { ...ready, ...cast.release, ...drive };
   if (t < 0 && t >= -(cast.settle ?? 0)) return { pose: release, snap: 0.45, cutting: false };
   if (t < 0) {
-    const gather: Pose = { ...ready, ...cast.gather };
+    const gather: Pose = { ...ready, ...cast.gather, ...wind };
     // Spins run out exactly as the cast completes.
     gather.blade -= (cast.spins ?? 0) * Math.PI * 2 * (1 - smooth(a.frame / (a.startup - (cast.settle ?? 0))));
     return { pose: gather, snap: cast.spins ? 0.45 : 0.3, cutting: false };

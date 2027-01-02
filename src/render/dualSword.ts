@@ -531,3 +531,12 @@ export function autoAttack(
     cutting: safeFrame > 0 && safeFrame < safeLength - 1,
   };
 }
+
+/**
+ * Upper body for two blades. Light and quick: the hips counter the shoulders instead of
+ * following them, the chest stays compact, and the head stays almost level.
+ */
+export function torso(p: Pose): Pose {
+  const chest = p.chest + 0.38 * p.twist - 0.2 * clamp((p.shoulder - 1.8) / 0.8);
+  return { ...p, chest, pelvis: -0.7 * p.twist, twist: Math.max(-1, Math.min(1, p.twist * 1.25)), head: p.head - chest * 0.7 };
+}

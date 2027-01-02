@@ -88,14 +88,15 @@ const STANCE: Pose = {
   yaw: 0,
   yawB: 0,
   bladeYaw: 0,
-  pelvis: 0,
   chest: 0,
+  pelvis: 0,
+  weighted: 0,
   plant: 0,
 };
 
 /** How each class stands when doing nothing. */
 const READY: Record<ClassId, Keys> = {
-  katana: katana.READY,
+  katana: { ...katana.READY, weighted: 1 },
   sword: { blade: -0.6 },
   twohand: twohand.READY,
   halberd: { blade: -0.3, shoulder: 0.25 },
@@ -180,7 +181,8 @@ export function depth(
 export function chain(a: Pose, b: Pose, t: number): Pose {
   const out = { ...a };
   for (const key of Object.keys(out) as (keyof Pose)[]) {
-    const lag = LAG[key] ?? 0;
+    // The chest lag belongs to the weighted (Katana) rig; other classes move the chest with the beat.
+    const lag = key === "chest" && !b.weighted ? 0 : (LAG[key] ?? 0);
     out[key] = a[key] + (b[key] - a[key]) * easeOut((t - lag) / (1 - lag));
   }
   Object.assign(out, depth(a, b, easeOut(t), out));
@@ -596,6 +598,11 @@ export class Animator {
     this.lastAuto = s.autoSwing;
     this.legs = null;
     const target = this.target(s, dt);
+    // Upper-body layer for the classes that have one; each moves its torso its own way.
+    if (!s.dead && !s.reaction && (s.attack || s.autoSwing > 0)) {
+      if (s.dual) target.pose = dual.torso(target.pose);
+      else if (s.cls === "twohand") target.pose = twohand.torso(target.pose);
+    }
     // Walking during a resheathe moves the legs under the attack pose.
     const a = s.attack;
     if (
@@ -605,10 +612,13 @@ export class Animator {
       a.frame >= a.startup + a.active
     ) {
       this.stride += s.moved / (2 * STEP * (s.height ?? 1));
-      Object.assign(target.pose, runLegs(this.stride), { plant: 0 });
+      Object.assign(target.pose, runLegs(this.stride), s.cls === "katana" ? { plant: 0 } : {});
     }
+    const weighted = s.cls === "katana" ? 1 : 0;
+    target.pose = { ...target.pose, weighted };
+    this.current.weighted = weighted;
     // Feet only hold a floor they are standing on: never in the air or while walking.
-    const free = !s.grounded || s.dodging || (s.cls === "katana" && s.moved !== 0 && !s.attack);
+    const free = s.cls !== "katana" ? false : !s.grounded || s.dodging || (s.cls === "katana" && s.moved !== 0 && !s.attack);
     if (free) {
       target.pose = { ...target.pose, plant: 0 };
       this.current.plant = 0;

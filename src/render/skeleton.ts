@@ -11,6 +11,8 @@ export interface Pose {
   chest: number;
   /** 0 to 1: feet stay on the floor where the stance put them while `dx` moves the hips. */
   plant: number;
+  /** 1 for classes on the waist-joint and hip-sink rig (Katana). 0 keeps the other behaviour. */
+  weighted: number;
   /** Torso and head tilt, positive = forward. */
   lean: number;
   head: number;
@@ -119,7 +121,7 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   // The lower foot always rests on the ground line, so bending the knees crouches.
   const hip = { x: p.dx, y: -BONES.foot - Math.max(drop(p.thighF, p.kneeF), drop(p.thighB, p.kneeB)) };
   // A wide planted stance sinks the hips until both feet reach the floor, as a lunge does.
-  const planted = Math.min(1, Math.max(0, p.plant));
+  const planted = p.weighted > 0 ? Math.min(1, Math.max(0, p.plant)) : 0;
   if (planted > 0) {
     let lowest = hip.y;
     for (const [offset, t, k] of [[3, p.thighF, p.kneeF], [-4, p.thighB, p.kneeB]]) {
@@ -131,16 +133,28 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
     // No further than this, or a very wide pose would sit down.
     hip.y += Math.min(MAX_SINK * height, lowest - hip.y) * planted;
   }
-  // Below the waist joint the torso follows `lean`; above it, `lean` plus `chest`.
+  // Katana (weighted) bends from a fixed waist joint; the other classes bend about a point under the ribs.
   const WAIST = 14;
   const onTorso = (x: number, up: number): Point => {
-    const low = Math.min(up, WAIST) * height;
-    const high = Math.max(0, up - WAIST) * height;
-    const top = p.lean + p.chest;
-    return {
-      x: hip.x + x * width * Math.cos(top) + low * Math.sin(p.lean) + high * Math.sin(top),
-      y: hip.y + x * width * Math.sin(top) - low * Math.cos(p.lean) - high * Math.cos(top),
+    if (p.weighted > 0) {
+      const low = Math.min(up, WAIST) * height;
+      const high = Math.max(0, up - WAIST) * height;
+      const top = p.lean + p.chest;
+      return {
+        x: hip.x + x * width * Math.cos(top) + low * Math.sin(p.lean) + high * Math.sin(top),
+        y: hip.y + x * width * Math.sin(top) - low * Math.cos(p.lean) - high * Math.cos(top),
+      };
+    }
+    const q = {
+      x: hip.x + x * width * Math.cos(p.lean) + up * height * Math.sin(p.lean),
+      y: hip.y + x * width * Math.sin(p.lean) - up * height * Math.cos(p.lean),
     };
+    // Above the waist the chest bends on its own, about a point just under the ribs.
+    const waist = BONES.torso * 0.46;
+    if (!p.chest || up <= waist) return q;
+    const mx = hip.x + waist * height * Math.sin(p.lean), my = hip.y - waist * height * Math.cos(p.lean);
+    const c = Math.cos(p.chest), s = Math.sin(p.chest);
+    return { x: mx + (q.x - mx) * c - (q.y - my) * s, y: my + (q.x - mx) * s + (q.y - my) * c };
   };
   const [armScale, armScaleB, bladeScale] = [foreshorten(p.yaw), foreshorten(p.yawB), foreshorten(p.bladeYaw)];
   const [upperArm, forearm] = [BONES.upperArm * height * armScale, BONES.forearm * height * armScale];
@@ -187,25 +201,31 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   const leg = (offset: number, t: number, k: number) => {
     const from = { x: hip.x + offset * width, y: hip.y };
     const ankle = along(along(from, t, thigh), t - k, shin);
-    // Clamped, because follow-through extrapolates pose values past their keys.
-    const plant = Math.min(1, Math.max(0, p.plant));
-    // The front foot steps with the body; the back foot holds its ground.
-    if (offset < 0) ankle.x -= held(p.dx) * plant;
-    ankle.y += (-BONES.foot - ankle.y) * plant;
-    // Turning the pelvis carries the near hip back and the far hip forward, or the reverse.
-    const moved = { x: from.x + p.sway - Math.sign(offset) * p.pelvis * 4 * width, y: from.y };
-    if (plant > 0) {
-      // Past the deepest sink, draw the foot in along the floor rather than leave it hanging.
-      const span = Math.sqrt(Math.max(0, (thigh + shin - 0.2) ** 2 - (ankle.y - moved.y) ** 2));
-      const near = Math.min(moved.x + span, Math.max(moved.x - span, ankle.x));
-      ankle.x += (near - ankle.x) * plant;
+    let moved = { x: from.x + p.sway, y: from.y };
+    if (p.weighted > 0) {
+      // Clamped, because follow-through extrapolates pose values past their keys.
+      const plant = Math.min(1, Math.max(0, p.plant));
+      // The front foot steps with the body; the back foot holds its ground.
+      if (offset < 0) ankle.x -= held(p.dx) * plant;
+      ankle.y += (-BONES.foot - ankle.y) * plant;
+      // Turning the pelvis carries the near hip back and the far hip forward, or the reverse.
+      moved = { x: from.x + p.sway - Math.sign(offset) * p.pelvis * 4 * width, y: from.y };
+      if (plant > 0) {
+        // Past the deepest sink, draw the foot in along the floor rather than leave it hanging.
+        const span = Math.sqrt(Math.max(0, (thigh + shin - 0.2) ** 2 - (ankle.y - moved.y) ** 2));
+        const near = Math.min(moved.x + span, Math.max(moved.x - span, ankle.x));
+        ankle.x += (near - ankle.x) * plant;
+      }
+    } else if (p.plant > 0) {
+      ankle.x -= p.dx * p.plant;
+      ankle.y += (-BONES.foot - ankle.y) * p.plant;
     }
     const [upper] = reach(moved, ankle, thigh, shin, 1);
     const knee = along(moved, upper, thigh);
     return { from: moved, knee, ankle: along(knee, Math.atan2(ankle.x - knee.x, ankle.y - knee.y), shin) };
   };
-  const front = leg(3, p.thighF, p.kneeF);
-  const back = leg(-4, p.thighB, p.kneeB);
+  const front = leg(3 - (p.weighted > 0 ? 0 : p.pelvis * 3), p.thighF, p.kneeF);
+  const back = leg(-4 + (p.weighted > 0 ? 0 : p.pelvis * 3), p.thighB, p.kneeB);
   const shift = (q: Point) => ({ x: q.x + p.sway, y: q.y });
   return {
     hip: shift(hip), neck: shift(onTorso(0, BONES.torso)),
