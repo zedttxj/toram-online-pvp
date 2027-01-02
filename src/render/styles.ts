@@ -99,16 +99,28 @@ const AIM: Swing = [
   { ...STAND, blade: 0, lean: 0.04 },
   { ...STAND, blade: -0.18, lean: -0.1, shoulder: 1.75 },
 ];
+/**
+ * Halberd's own versions of the shared swings: big hip turn under a long arc, with the
+ * chest left behind on the wind-up and curled over the haft at contact.
+ */
+const trunk = ([windup, strike]: Swing, chest: [number, number]): Swing => [
+  { ...windup, pelvis: -1, chest: chest[0], plant: 1 },
+  { ...strike, pelvis: 1, chest: chest[1], plant: 1 },
+];
+const HALBERD_WIDE = trunk(WIDE, [-0.38, 0.35]);
+const HALBERD_REAP = trunk(REAP, [-0.55, 0.48]);
+const HALBERD_THRUST = trunk(THRUST, [-0.3, 0.28]);
+
 /** Successive hits of one attack alternate between these. */
 export function swings(style: FxStyle, cls: ClassId): Swing[] {
   switch (style) {
-    case 'thrust': case 'lance': return [THRUST];
+    case 'thrust': case 'lance': return [cls === 'halberd' ? HALBERD_THRUST : THRUST];
     case 'fist': return [JAB, HOOK];
     case 'staff': case 'cast': return [CAST];
     case 'bow': return cls === 'marksman' ? [SHOOT] : cls === 'bowgun' ? [AIM] : [CAST];
     default:
       if (cls === 'twohand') return [OVERHEAD, WIDE];
-      if (cls === 'halberd') return [WIDE, REAP];
+      if (cls === 'halberd') return [HALBERD_WIDE, HALBERD_REAP];
       if (cls === 'sword') return [CUT, BACKHAND];
       return style === 'cleave' ? [OVERHEAD, RISING] : [KESA, RISING];
   }

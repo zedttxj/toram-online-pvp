@@ -28,7 +28,8 @@ const SKY: Keys = { shoulder: 2.55, elbow: 0.05, blade: -1.0, lean: -0.46, head:
 /** How late each part starts within a change of pose, as a share of that change. */
 const ORDER: Partial<Record<keyof Pose, number>> = {
   thighF: 0, kneeF: 0, thighB: 0, kneeB: 0, sway: 0, dx: 0, lift: 0,
-  lean: 0.1, twist: 0.18,
+  pelvis: 0.04, plant: 0,
+  lean: 0.1, chest: 0.14, twist: 0.18,
   shoulder: 0.24, shoulderB: 0.24,
   elbow: 0.32, elbowB: 0.32, blade: 0.34, pull: 0.32,
   head: 0.42,
@@ -138,10 +139,29 @@ const MOVES: Record<string, Move> = {
   },
 };
 
+/**
+ * Torso and hips for each shot, as [anticipate, load, drive, follow]. An archer opens
+ * the chest (negative) to finish the draw and keeps it open through the release; the
+ * pelvis only turns on shots thrown from the hips. `plant` is left off when a move
+ * hops, leaps or kneels.
+ */
+const BODY: Record<string, { chest: number[]; pelvis: number[]; plant: number }> = {
+  pierce_shot: { chest: [0.18, -0.4, 0.3, 0.38], pelvis: [-0.5, -0.9, 0.9, 1], plant: 1 },
+  retrograde_shot: { chest: [0.25, -0.2, -0.3, 0.15], pelvis: [0.3, -0.5, 0.4, 0], plant: 0 },
+  bow_cross_fire: { chest: [0.25, 0.3, -0.35, -0.2], pelvis: [0, -0.4, 0.2, 0], plant: 1 },
+  bow_cross_fire_release: { chest: [-0.15, -0.45, -0.25, -0.35], pelvis: [-0.3, -0.9, 0.6, 0.8], plant: 1 },
+  snipe: { chest: [0.15, -0.28, -0.36, -0.22], pelvis: [-0.2, -0.4, -0.3, -0.3], plant: 0 },
+  volley: { chest: [0.28, -0.4, -0.3, 0.1], pelvis: [0, 0.6, 0.6, 0], plant: 1 },
+  satellite_arrow: { chest: [0.1, -0.4, -0.35, -0.45], pelvis: [0, 0.5, 0.5, 0.3], plant: 1 },
+  decoy_shot: { chest: [-0.3, 0.35, 0.3, -0.25], pelvis: [-0.8, -0.3, 0.5, -0.3], plant: 1 },
+  auto: { chest: [0.15, -0.25, -0.18, -0.24], pelvis: [-0.15, -0.35, -0.2, -0.15], plant: 1 },
+};
+
 /** The five phases, for a shot that leaves on frame `shot` of an animation `end` frames long. */
-function play(move: Move, frame: number, shot: number, end: number, ready: Pose): Target {
+function play(move: Move, frame: number, shot: number, end: number, ready: Pose, body = BODY.auto): Target {
   const at = (keys: Keys): Pose => ({ ...ready, ...keys });
-  const [anticipate, load, drive, follow] = [move.anticipate, move.load, move.drive, move.follow].map(at);
+  const [anticipate, load, drive, follow] = [move.anticipate, move.load, move.drive, move.follow].map((keys, i) =>
+    at({ ...keys, chest: body.chest[i], pelvis: body.pelvis[i], plant: body.plant }));
   const [gathered, drawn] = [shot * move.at[0], shot * move.at[1]];
   const begin = Math.max(drawn, shot - move.lead);
   const target = (pose: Pose, snap = 0.72): Target => ({ pose, snap, cutting: false });
@@ -176,18 +196,18 @@ function play(move: Move, frame: number, shot: number, end: number, ready: Pose)
 function verticalAir(a: Attack, ready: Pose): Target {
   const at = (keys: Keys): Pose => ({ ...ready, ...keys });
   const target = (pose: Pose, snap = 0.7): Target => ({ pose, snap, cutting: false });
-  const dip = at({ thighF: 1.2, kneeF: 1.8, thighB: -0.3, kneeB: 1.6, lean: 0.38, head: 0.25, shoulder: 0.5, elbow: 0.7, blade: 0.5 });
+  const dip = at({ chest: 0.35, thighF: 1.2, kneeF: 1.8, thighB: -0.3, kneeB: 1.6, lean: 0.38, head: 0.25, shoulder: 0.5, elbow: 0.7, blade: 0.5 });
   // One leg tucked, the other trailing, chest turned down at the target.
-  const air = at({ shoulder: 0.95, elbow: 0, blade: 0.6, lean: 0.35, head: 0.3, twist: -0.6, thighF: 1.55, kneeF: 2.25, thighB: -0.45, kneeB: 0.35, flip: -0.25, pull: 1 });
-  const reach = at({ shoulder: 0.8, elbow: 0.4, blade: 0.5, lean: 0.1, head: 0.2, thighF: 0.6, kneeF: 0.35, thighB: -0.2, kneeB: 0.5, shoulderB: -0.9, elbowB: 0.7 });
-  const land = at({ thighF: 1.4, kneeF: 1.7, thighB: -0.2, kneeB: 2.0, lean: 0.42, head: 0.1, shoulder: 0.65, elbow: 0.6, blade: 0.55, sway: 3 });
+  const air = at({ chest: 0.3, pelvis: -0.4, shoulder: 0.95, elbow: 0, blade: 0.6, lean: 0.35, head: 0.3, twist: -0.6, thighF: 1.55, kneeF: 2.25, thighB: -0.45, kneeB: 0.35, flip: -0.25, pull: 1 });
+  const reach = at({ chest: -0.2, shoulder: 0.8, elbow: 0.4, blade: 0.5, lean: 0.1, head: 0.2, thighF: 0.6, kneeF: 0.35, thighB: -0.2, kneeB: 0.5, shoulderB: -0.9, elbowB: 0.7 });
+  const land = at({ chest: 0.35, thighF: 1.4, kneeF: 1.7, thighB: -0.2, kneeB: 2.0, lean: 0.42, head: 0.1, shoulder: 0.65, elbow: 0.6, blade: 0.55, sway: 3 });
   if (a.frame < 3) return target(sequence(ready, dip, (a.frame + 1) / 3), 0.85);
   if (a.frame < 8) return target(sequence(dip, air, (a.frame - 2) / 6, out), 0.8);
   if (a.frame < 23) {
     // Loose, let the recoil kick the chest and legs, then haul the string back.
     const beat = (a.frame - 8) % 5;
     const kick = beat < 2 ? 1 : (5 - beat) / 5;
-    const pose = { ...air, lean: air.lean - 0.16 * kick, twist: air.twist + 0.7 * kick, thighB: air.thighB - 0.25 * kick, kneeF: air.kneeF - 0.3 * kick, dx: -3 * kick, head: air.head - 0.06 * kick };
+    const pose = { ...air, chest: air.chest - 0.35 * kick, lean: air.lean - 0.16 * kick, twist: air.twist + 0.7 * kick, thighB: air.thighB - 0.25 * kick, kneeF: air.kneeF - 0.3 * kick, dx: -3 * kick, head: air.head - 0.06 * kick };
     if (beat < 2) Object.assign(pose, { pull: 0, shoulderB: -1.7, elbowB: 0.5 });
     else pose.pull = beat / 4;
     return target(pose, 0.82);
@@ -201,7 +221,7 @@ function verticalAir(a: Attack, ready: Pose): Target {
 export function attack(a: Attack, ready: Pose): Target | null {
   if (a.id === 'vertical_air') return verticalAir(a, ready);
   const move = MOVES[a.id];
-  return move ? play(move, a.frame, a.startup, a.startup + a.active + a.recovery, ready) : null;
+  return move ? play(move, a.frame, a.startup, a.startup + a.active + a.recovery, ready, BODY[a.id]) : null;
 }
 
 /** The normal attack: the same five phases, small and quick. */

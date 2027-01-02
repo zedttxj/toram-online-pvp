@@ -48,6 +48,12 @@ export interface Pose {
   yaw: number;
   yawB: number;
   bladeYaw: number;
+  /** Upper torso against the lean: negative arches the chest back, positive curls it over. */
+  chest: number;
+  /** Hip turn, -1 wound back to 1 driven through. */
+  pelvis: number;
+  /** 0 to 1: feet stay where the stance put them while `dx` moves the hips, and both touch the floor. */
+  plant: number;
   /** 0 held in the hand, 1 hovering on its own in front of the caster. */
   float: number;
   /** 0 sub-weapon at rest on the body, 1 drawn into the hands. */
@@ -106,10 +112,18 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   const drop = (t: number, k: number) => Math.cos(t) * thigh + Math.cos(t - k) * shin;
   // The lower foot always rests on the ground line, so bending the knees crouches.
   const hip = { x: p.dx, y: -BONES.foot - Math.max(drop(p.thighF, p.kneeF), drop(p.thighB, p.kneeB)) };
-  const onTorso = (x: number, up: number): Point => ({
-    x: hip.x + x * width * Math.cos(p.lean) + up * height * Math.sin(p.lean),
-    y: hip.y + x * width * Math.sin(p.lean) - up * height * Math.cos(p.lean),
-  });
+  const onTorso = (x: number, up: number): Point => {
+    const q = {
+      x: hip.x + x * width * Math.cos(p.lean) + up * height * Math.sin(p.lean),
+      y: hip.y + x * width * Math.sin(p.lean) - up * height * Math.cos(p.lean),
+    };
+    // Above the waist the chest bends on its own, about a point just under the ribs.
+    const waist = BONES.torso * 0.46;
+    if (!p.chest || up <= waist) return q;
+    const mx = hip.x + waist * height * Math.sin(p.lean), my = hip.y - waist * height * Math.cos(p.lean);
+    const c = Math.cos(p.chest), s = Math.sin(p.chest);
+    return { x: mx + (q.x - mx) * c - (q.y - my) * s, y: my + (q.x - mx) * s + (q.y - my) * c };
+  };
   const [armScale, armScaleB, bladeScale] = [foreshorten(p.yaw), foreshorten(p.yawB), foreshorten(p.bladeYaw)];
   const [upperArm, forearm] = [BONES.upperArm * height * armScale, BONES.forearm * height * armScale];
   const [upperArmB, forearmLengthB] = [BONES.upperArm * height * armScaleB, BONES.forearm * height * armScaleB];
@@ -155,13 +169,17 @@ export function solve(p: Pose, look: Appearance, grip: number | null, bind = fal
   const leg = (offset: number, t: number, k: number) => {
     const from = { x: hip.x + offset * width, y: hip.y };
     const ankle = along(along(from, t, thigh), t - k, shin);
+    if (p.plant > 0) {
+      ankle.x -= p.dx * p.plant;
+      ankle.y += (-BONES.foot - ankle.y) * p.plant;
+    }
     const moved = { x: from.x + p.sway, y: from.y };
     const [upper] = reach(moved, ankle, thigh, shin, 1);
     const knee = along(moved, upper, thigh);
     return { from: moved, knee, ankle: along(knee, Math.atan2(ankle.x - knee.x, ankle.y - knee.y), shin) };
   };
-  const front = leg(3, p.thighF, p.kneeF);
-  const back = leg(-4, p.thighB, p.kneeB);
+  const front = leg(3 - p.pelvis * 3, p.thighF, p.kneeF);
+  const back = leg(-4 + p.pelvis * 3, p.thighB, p.kneeB);
   const shift = (q: Point) => ({ x: q.x + p.sway, y: q.y });
   return {
     hip: shift(hip), neck: shift(onTorso(0, BONES.torso)),
