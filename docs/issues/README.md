@@ -14,4 +14,5 @@ They are snapshots: the tracker is the live version while it exists.
 | [#41](41.md) | closed | Character Rendering: Improved Materials, Lighting, and Skill-Reactive Visual Effects | #59 |
 | [#42](42.md) | closed | Mage Character: Toram Skill Research, Skill Implementation, and Animation Improvements |  |
 | [#53](53.md) | closed | Class Identity and Combat Balance Audit |  |
+| [#58](58.md) | open | Character Aura and Energy Effects |  |
 | [#59](59.md) | closed | Character Model Refinement: Body Anatomy, Skin, Clothing, and Skeletal Deformation |  |

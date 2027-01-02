@@ -1,4 +1,13 @@
-# Unmerged: Katana motion and three more skills
+# Unmerged work
+
+Work that was finished but is not in the game.
+
+| Work | Notes |
+|---|---|
+| Katana motion and three more skills | below |
+| Character aura and energy effects (#58): decided against | [character-aura.md](character-aura.md) |
+
+## Katana motion and three more skills
 
 `katana-motion.patch` is work requested after the sub-issue for Katana (#26) was closed. **It is not in the game.**
 It is kept here so it isn't lost.

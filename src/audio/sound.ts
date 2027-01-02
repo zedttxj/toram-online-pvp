@@ -1,7 +1,7 @@
 /**
  * Small generated sound cues, synthesised with WebAudio so there are no asset licences.
- * Only the Bow uses it so far (issue #82). If the shared audio layer from #61 lands,
- * these recipes should move onto it.
+ * Bows have their own release and landing cues (issue #82); the melee, magic and guard
+ * cues further down came with issue #61.
  */
 const MUTE_KEY = 'toram-pvp-muted';
 /** At most this many copies of one cue at once. */
@@ -43,6 +43,22 @@ export const CUES = {
   level2: [v('sine', 660, 660, 0.14, 0.1)],
   level3: [v('sine', 880, 880, 0.3, 0.11), v('sine', 1320, 1320, 0.3, 0.06, 0.06)],
   leap: [v('noise', 400, 2000, 0.25, 0.09)],
+  swingBlade: [v('noise', 900, 2600, 0.09, 0.065)],
+  swingHeavy: [v('noise', 250, 1100, 0.17, 0.1)],
+  swingPole: [v('noise', 500, 1700, 0.13, 0.08)],
+  swingFist: [v('noise', 400, 1000, 0.06, 0.07)],
+  swingStaff: [v('sine', 700, 1400, 0.1, 0.02), v('noise', 1500, 2500, 0.08, 0.02)],
+  hitBlade: [v('noise', 3800, 1200, 0.07, 0.14), v('triangle', 1700, 900, 0.06, 0.06)],
+  hitHeavy: [v('noise', 2200, 500, 0.12, 0.11), v('triangle', 520, 150, 0.1, 0.09)],
+  hitPole: [v('noise', 3000, 900, 0.09, 0.09), v('triangle', 900, 260, 0.08, 0.06)],
+  hitFist: [v('sine', 190, 70, 0.09, 0.14), v('noise', 900, 300, 0.05, 0.07)],
+  hitMagic: [v('sine', 1200, 500, 0.12, 0.05), v('noise', 2400, 4200, 0.09, 0.04)],
+  /** Added under heavy blows; the tail only under finishers. */
+  body: [v('sine', 130, 45, 0.18, 0.2)],
+  tail: [v('noise', 900, 120, 0.4, 0.07, 0.03), v('sine', 70, 35, 0.45, 0.1, 0.03)],
+  block: [v('square', 420, 300, 0.05, 0.05), v('noise', 1400, 700, 0.07, 0.07)],
+  deflect: [v('triangle', 2600, 2500, 0.3, 0.07), v('sine', 3900, 3800, 0.22, 0.04), v('noise', 6000, 3000, 0.05, 0.09)],
+  guardBreak: [v('noise', 3500, 200, 0.3, 0.12), v('sawtooth', 220, 60, 0.28, 0.07)],
 } satisfies Record<string, Voice[]>;
 
 export type Cue = keyof typeof CUES;
@@ -68,7 +84,8 @@ function audio(): AudioContext | null {
   return context.state === 'running' ? context : null;
 }
 
-export function play(cue: Cue): void {
+/** `bend` shifts the pitch, so a repeated sound doesn't machine-gun. */
+export function play(cue: Cue, bend = 1): void {
   if (muted) return;
   const ctx = audio();
   if (!ctx || (live.get(cue) ?? 0) >= COPIES) return;
@@ -106,8 +123,8 @@ export function play(cue: Cue): void {
       source = osc;
       pitch = osc.frequency;
     }
-    pitch.setValueAtTime(voice.from, start);
-    pitch.exponentialRampToValueAtTime(voice.to, end);
+    pitch.setValueAtTime(voice.from * bend, start);
+    pitch.exponentialRampToValueAtTime(voice.to * bend, end);
     source.connect(input);
     source.start(start);
     source.stop(end);

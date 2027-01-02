@@ -1,0 +1,32 @@
+{
+  "number": 58,
+  "repository": "zedttxj/toram-online-pvp",
+  "url": "https://github.com/zedttxj/toram-online-pvp/issues/58",
+  "title": "Character Aura and Energy Effects",
+  "state": "open",
+  "stateReason": null,
+  "author": "zedttxj",
+  "labels": [
+    "enhancement"
+  ],
+  "createdAt": "2026-12-26T21:43:02Z",
+  "updatedAt": "2026-12-31T21:31:55Z",
+  "closedAt": null,
+  "body": "## Objective\n\nExplore and implement atmospheric aura effects around characters to make\ncharacter presentation more dynamic and visually appealing.\n\nThis should complement the existing character lighting system introduced\nin Issue #41, rather than replacing or duplicating it.\n\n## Visual Direction\n\nExplore several types of aura effects:\n\n- Expanding circular energy waves around the character's feet.\n- Subtle energy particles surrounding the character.\n- Soft glowing energy around the character's body.\n- Optional pulsing or breathing effects that make idle characters feel alive.\n- More intense energy effects during certain skill animations or charging states.\n\n## Requirements\n\n- Aura effects should remain visually separate from weapon-specific effects.\n- Effects should follow the character's position and movement.\n- Expanding rings should originate around the character rather than appearing\n  at arbitrary screen positions.\n- Effects should not obscure character models, weapons, or animations.\n- Aura intensity should be configurable.\n- Avoid excessive particle effects or unnecessary performance costs.\n- Support both player and AI characters.\n\n## Visual Consistency\n\n- Idle aura effects should be relatively subtle.\n- Stronger effects may appear during skill activation or charging.\n- Different aura styles or colors may be explored in future class-specific work.\n- Avoid making every character look identical.\n\n## Technical Considerations\n\n- Investigate reusing the existing character lighting and rendering pipeline.\n- Prefer lightweight reusable effects.\n- Ensure effects are cleaned up correctly when characters are removed or scenes change.\n- Consider a setting to disable or reduce aura effects for performance.\n\n## Out of Scope\n\n- Reworking existing weapon animations.\n- Changing combat mechanics or skill damage.\n- Replacing existing weapon-specific visual effects.\n\n## Deliverables\n\n- A small visual prototype demonstrating several aura styles.\n- Performance comparison with aura effects enabled and disabled.\n- Recommendations for integrating the effects into the existing rendering system.",
+  "comments": [
+    {
+      "author": "zedttxj",
+      "createdAt": "2026-12-31T21:31:55Z",
+      "body": "The current aura effects have too much dissonance, especially when casting skills.\n\nI'd like the energy effects to follow a more deliberate three-stage progression:\n\n1. **Anticipation — Resonance:** Energy should gather, synchronize, and build up harmoniously before the skill is released.\n2. **Release — Dissonance:** When the skill is cast, the accumulated energy should become unstable, clash, and burst outward to communicate the impact and power of the release.\n3. **Recovery — Resonance:** After the release, the energy should gradually settle and return to a harmonious, stable state.\n\nThe important distinction is that dissonance should emphasize the moment of release rather than dominate the entire animation.\n\nPlease improve the transitions between these three stages so the aura feels dynamic and responsive to the character's actions.\n\nAvoid relying on monochromatic effects or repetitive geometric shapes. Use layered particles, contrasting shapes, colors, and energy movement to make the effects visually interesting while maintaining gameplay readability."
+    }
+  ],
+  "subIssues": [],
+  "pullRequests": [
+    {
+      "number": 121,
+      "title": "update aura rework first commit",
+      "state": "open",
+      "closes": true
+    }
+  ]
+}

@@ -8,6 +8,7 @@
  *   during hit-stop, so the freeze frame holds the flash.
  * Design and references: docs/skills/mage-skill-design-and-vfx.md.
  */
+import { camShake } from '../camera';
 import * as Phaser from 'phaser';
 import { FLOOR_Y } from '../../config';
 import type { Fighter } from '../../core/Fighter';
@@ -203,13 +204,13 @@ export class MageFx {
   play(e: GameEvent): void {
     if (e.type === 'slash' && e.src.skill === 'magic_impact') {
       this.add('burst', e.x, e.y, e.facing, e.src.id);
-      this.scene.cameras.main.shake(150, 0.006);
+      camShake(this.scene, 150, 0.006);
     } else if (e.type === 'cast' && e.src.skill === 'magic_lances') {
       this.add('muzzle', e.x, e.y, e.dir, e.src.id);
-      this.scene.cameras.main.shake(60, 0.002);
+      camShake(this.scene, 60, 0.002);
     } else if (e.type === 'hit' && e.src.skill === 'magic_lances') {
       this.add('shatter', e.x, e.y, e.dir, e.src.id);
-      this.scene.cameras.main.shake(110, 0.004);
+      camShake(this.scene, 110, 0.004);
     } else if (e.type === 'hit' && (e.src.skill === 'magic_impact' || e.src.skill === 'magic_storm')) {
       this.add('spark', e.x, e.y, e.dir, e.src.id);
     }
@@ -555,7 +556,7 @@ export class MageFx {
     if (seen && (!b || Math.abs(b.x - seen.x) > 1)) {
       // Gone: it either broke (no barrier) or was moved.
       this.add(b ? 'fade' : 'break', seen.x, FLOOR_Y, side, f.id);
-      if (!b) this.scene.cameras.main.shake(180, 0.006);
+      if (!b) camShake(this.scene, 180, 0.006);
       seen = this.wards[f.id] = null;
     }
     if (!b) return;
