@@ -4,6 +4,7 @@
  */
 import type { ClassId } from '../core/types';
 import { STUN_FROM } from '../data/interrupts';
+import { Weight } from '../data/weight';
 import type { Pose } from './skeleton';
 
 /** In 60 Hz frames. */
@@ -15,6 +16,14 @@ export const TIMING = {
   rise: 30,
 };
 
+/** How long a flinch lasts and how far it goes, by the weight of the blow. */
+const FLINCH: Record<Weight, { frames: number; force: number }> = {
+  [Weight.Light]: { frames: 22, force: 0.5 },
+  [Weight.Medium]: { frames: 40, force: 0.85 },
+  [Weight.Heavy]: { frames: TIMING.flinch, force: 1.15 },
+  [Weight.Finisher]: { frames: TIMING.flinch, force: 1.25 },
+};
+
 export interface Reaction {
   kind: 'flinch' | 'stun' | 'tumble';
   elapsed: number;
@@ -24,6 +33,8 @@ export interface Reaction {
   dir: 1 | -1;
   /** 0..1 from how hard the knockback was. */
   power: number;
+  /** How heavy the blow was. */
+  weight: Weight;
 }
 
 export interface ReactionPoses {
@@ -65,12 +76,12 @@ export interface ReactionInput {
 export class ReactionTracker {
   private current: Reaction | null = null;
   private lastStun = 0;
-  private struck = false;
+  private struck: Weight | null = null;
   private floored = false;
 
   /** A hit landed on this fighter. */
-  hit(): void {
-    this.struck = true;
+  hit(weight: Weight = Weight.Medium): void {
+    this.struck = Math.max(this.struck ?? weight, weight);
   }
 
   knockDown(): void {
@@ -84,18 +95,20 @@ export class ReactionTracker {
     if (r) r = { ...r, elapsed: r.elapsed + dt, remaining: stun };
     // Stun and tumble last exactly as long as combat holds the fighter.
     if (r && r.kind !== 'flinch' && stun === 0) r = null;
-    if (r?.kind === 'flinch' && (r.elapsed >= TIMING.flinch || (busy && stun === 0))) r = null;
+    if (r?.kind === 'flinch' && (r.elapsed >= FLINCH[r.weight].frames || (busy && stun === 0))) r = null;
 
     const start = (kind: Reaction['kind']): Reaction => ({
-      kind, elapsed: 0, remaining: stun, dir: push > 0.5 ? -1 : 1, power: Math.min(1, Math.abs(push) / 10),
+      kind, elapsed: 0, remaining: stun, dir: push > 0.5 ? -1 : 1, power: Math.min(1, Math.abs(push) / 10), weight: this.struck ?? Weight.Medium,
     });
     if (this.floored) r = start('tumble');
     else if (r?.kind !== 'tumble') {
       // A long lock, or one without a hit (a punished whiff), is a stun.
-      if (locked && (stun >= TIMING.stunFrom || !this.struck)) r = r?.kind === 'stun' ? r : start('stun');
-      else if (this.struck && r?.kind !== 'stun') r = start('flinch');
+      if (locked && (stun >= TIMING.stunFrom || this.struck === null)) r = r?.kind === 'stun' ? r : start('stun');
+      // A light blow doesn't cut short the jolt of a heavier one that just landed.
+      else if (this.struck !== null && r?.kind !== 'stun' && !(r && r.weight > this.struck && r.elapsed < 12)) r = start('flinch');
     }
-    this.struck = this.floored = false;
+    this.struck = null;
+    this.floored = false;
     return (this.current = r);
   }
 }
@@ -201,9 +214,11 @@ function tumbleFrame(r: Reaction, poses: ReactionPoses, ready: Pose): ReactionFr
 export function reactionFrame(r: Reaction, cls: ClassId, ready: Pose): ReactionFrame {
   const poses = reactionPoses(cls);
   if (r.kind === 'flinch') {
-    // Jerk away from the blow, hang a moment, then straighten over the rest of the second.
-    const back = 1 - smooth((r.elapsed - 10) / (TIMING.flinch - 10));
-    const force = 0.75 + 0.5 * r.power;
+    // Jerk away from the blow, hang a moment, then straighten.
+    const { frames, force: weighed } = FLINCH[r.weight];
+    const hang = Math.min(10, frames * 0.25);
+    const back = 1 - smooth((r.elapsed - hang) / (frames - hang));
+    const force = weighed * (0.85 + 0.3 * r.power);
     const keys = { ...ready };
     for (const [key, value] of Object.entries(poses.flinch) as [keyof Pose, number][]) {
       // From behind, the hips, chest and head go the other way.
@@ -223,4 +238,33 @@ export function reactionFrame(r: Reaction, cls: ClassId, ready: Pose): ReactionF
     return { keys, tilt: 0, hop: 0, snap: 0.3 };
   }
   return tumbleFrame(r, poses, ready);
+}
+
+/** A short jolt laid over whatever the body is doing, so it never takes a pose away. */
+export interface Jolt {
+  kind: 'brace' | 'rebound';
+  elapsed: number;
+}
+
+export const JOLT_FRAMES = { brace: 12, rebound: 9 };
+
+/** `brace`: a blocked blow drives the guard back. `rebound`: a heavy weapon meets something solid. */
+export function jolt(pose: Pose, { kind, elapsed }: Jolt): void {
+  const t = elapsed / JOLT_FRAMES[kind];
+  if (t >= 1) return;
+  const k = (1 - t) * (1 - t);
+  if (kind === 'brace') {
+    pose.dx -= 5 * k;
+    pose.lean -= 0.12 * k;
+    pose.head += 0.08 * k;
+    pose.elbow += 0.35 * k;
+    pose.kneeF += 0.3 * k;
+    pose.kneeB += 0.2 * k;
+    return;
+  }
+  pose.dx -= 3 * k;
+  pose.sway -= 2 * k;
+  pose.elbow += 0.3 * k;
+  pose.shoulder += 0.12 * k;
+  pose.blade -= 0.14 * k;
 }

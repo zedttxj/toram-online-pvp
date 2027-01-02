@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { hitWeight, Weight } from '../../data/weight';
 import { FLOOR_Y } from '../../config';
 import type { Match } from '../../core/Match';
 import { ELEMENT, GROUND_SCAR, type Power, skillLight } from '../../data/lighting';
@@ -104,7 +105,7 @@ export class LightField {
     if (e.type === 'hit' && !e.resisted) {
       let { power } = skillLight(e.src.skill, e.src.smite);
       // A heavy hit of any kind earns at least a brief flash.
-      if (e.heavy && power < 1) power = 1;
+      if (hitWeight(e.src, e.more) >= Weight.Heavy && power < 1) power = 1;
       if (!power) return;
       const color = themeFor(e.src.cls, e.src.id, e.src.skill).edge;
       // Struck on the side facing the attacker.

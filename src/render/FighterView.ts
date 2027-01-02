@@ -14,6 +14,7 @@ import { inked, isWebGL, paint } from "../textures/paint";
 import { PALETTES, type Palette, RIVAL_TRIM } from "../textures/palettes";
 import { Animator } from "./animation";
 import { ReactionTracker } from "./reactions";
+import type { Weight } from "../data/weight";
 import { buildRig, type Rig } from "./rig";
 import { LIGHTING } from "../data/lighting";
 import { type LightField, windupEnergy } from "./lighting/LightField";
@@ -179,8 +180,14 @@ export class FighterView {
   }
 
   /** Combat events that start a reaction animation. */
-  react(event: "hit" | "knockDown"): void {
-    this.reactions[event]();
+  react(event: "hit" | "knockDown", weight?: Weight): void {
+    if (event === "hit") this.reactions.hit(weight);
+    else this.reactions.knockDown();
+  }
+
+  /** A blocked blow, or a heavy one of this fighter's own meeting its target. */
+  bump(kind: "brace" | "rebound"): void {
+    this.animator.bump(kind);
   }
 
   /** Brief white silhouette on a strong hit. */
