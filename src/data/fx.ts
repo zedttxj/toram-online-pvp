@@ -28,7 +28,7 @@ export interface ClassFxDef {
   rival: Theme;
   /** Style of the auto attack. */
   auto: FxStyle;
-  /** Camera shake on heavy or Smite hits. 0 = none. */
+  /** Shake for this class's great cleaves. 0 = none. */
   shake: number;
   /** Weapon glow when idle (WebGL only). */
   idleGlow: number;

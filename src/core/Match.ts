@@ -89,6 +89,8 @@ export interface Projectile {
   from?: number;
   /** A decoy's arrow: never interrupts a skill, restores nothing. */
   light?: boolean;
+  /** Another shot of the same cast follows. Drawing only. */
+  more?: boolean;
 }
 
 /** A hit falling from above. It lands even if its owner has been interrupted. */
@@ -105,6 +107,8 @@ export interface Drop {
   lifesteal: number;
   sureHit: boolean;
   smite: boolean;
+  /** Another fall of the same cast follows. Drawing only. */
+  more?: boolean;
 }
 
 export interface Decoy {
@@ -161,6 +165,8 @@ interface Attack {
   dot?: SkillDef["dot"];
   /** Auto attacks: never interrupt a skill in progress. */
   light?: boolean;
+  /** Not the last blow of its attack. Drawing only. */
+  more?: boolean;
   /** Arrives from the sky: facing doesn't matter and it can't be parried. */
   fromAbove?: boolean;
   breaksBlock?: boolean;
@@ -1157,6 +1163,7 @@ export class Match {
             sureHit: a.mods.sureHit || spent > 0,
             hit: false,
             smite: a.mods.smite,
+            more: a.shotsFired < count,
           };
           if (d.projectile.swept) shot.from = f.x;
           if (d.projectile.aimed) this.aim(shot, foe);
@@ -1183,6 +1190,7 @@ export class Match {
         const damage = (base + a.ailment + bonus + (venom?.bonus ?? 0)) * power * (d.vsStunned && foe.stun > 0 ? d.vsStunned : 1);
         const finisher = !!a.plan[a.hitsDone].finisher;
         a.hitsDone++;
+        const more = a.hitsDone < a.plan.length;
         // The charge is kept if the cast is broken before the beam leaves.
         if (d.id === "magic_cannon") f.charge = null;
         if (d.halvesNextMp) f.halfMp = true;
@@ -1226,6 +1234,7 @@ export class Match {
               armorBreak: d.armorBreak ?? 0,
               lifesteal: a.mods.lifesteal,
               dot: venom?.dot ?? d.dot,
+              more,
               src,
               // Like other auto attacks, a flurry never interrupts a skill.
               light: flurry,
@@ -1693,7 +1702,7 @@ export class Match {
     a.plan.forEach((hit, i) => this.drops.push({
       owner: f.id, def: d, x: spec.lock ? foe.x : a.areaX, delay: spec.delays[i], warn: spec.warn[i],
       lock: spec.lock?.[i] ?? Infinity, radius: spec.radius, damage: hit.damage * a.mods.damage,
-      lifesteal: a.mods.lifesteal, sureHit: a.mods.sureHit, smite: a.mods.smite,
+      lifesteal: a.mods.lifesteal, sureHit: a.mods.sureHit, smite: a.mods.smite, more: i < a.plan.length - 1,
     }));
     this.events.push({ type: 'cast', x: f.x, y: f.y - 90, dir: f.facing, src: this.source(f, d.id, a.mods.smite) });
   }
@@ -1713,7 +1722,7 @@ export class Match {
           damage: this.marked(owner, target, drop.damage), posture: drop.def.posture, stun: drop.def.stun,
           knockback: drop.def.knockback, pierce: drop.sureHit, armorBreak: 0, lifesteal: drop.lifesteal, src,
           // Falls from above, so a parry or a raised shield in front doesn't stop it.
-          fromAbove: true, breaksBlock: true,
+          fromAbove: true, breaksBlock: true, more: drop.more,
         }, drop.x);
       }
       return false;
@@ -2091,6 +2100,7 @@ export class Match {
       y: target.y - 55,
       amount: dealt,
       heavy,
+      more: atk.more,
       src: atk.src,
       target: target.id,
       dir: target.x >= sourceX ? 1 : -1,
@@ -2310,6 +2320,7 @@ export class Match {
           armorBreak: p.def.armorBreak ?? 0,
           lifesteal: p.lifesteal,
           dot: p.def.dot,
+          more: p.more,
           src: this.source(owner, p.auto ? null : p.def.id, p.smite),
         },
         p.x - p.vx * 3,

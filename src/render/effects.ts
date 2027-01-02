@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { camShake } from './camera';
 import { WIDTH } from '../config';
 import type { GameEvent } from '../core/types';
 import type { ClassFx } from './fx/ClassFx';
@@ -73,7 +74,7 @@ export class Effects {
         this.fx.vanish(e);
         break;
       case 'shake':
-        s.cameras.main.shake(120, e.power);
+        camShake(s, 120, e.power);
         break;
       case 'flash':
         s.cameras.main.flash(90, 255, 190, 120);

@@ -2,6 +2,7 @@
  * The Bow's release, impact and ground effects and their sounds. Each skill has its own
  * palette and shape (bowLooks); in-flight trails are in bowTrails.
  */
+import { camShake } from '../camera';
 import { type Cue, play } from '../../audio/sound';
 import type * as Phaser from 'phaser';
 import { FLOOR_Y } from '../../config';
@@ -132,7 +133,7 @@ export function bowCast(kit: FxKit, e: Of<'cast'>): void {
       kit.flare(x, y, core, 1.8);
       kit.burst('sparks', x, y, dir, spark, 16);
       duet(kit, x, y, ahead, look, 11, 140, 420);
-      kit.scene.cameras.main.shake(120, 0.005);
+      camShake(kit.scene, 120, 0.005);
       break;
     case 'snipe':
       backing(kit, x, y, look, 30, 220);

@@ -1,6 +1,8 @@
 import { DUAL_FX } from "./dualFx";
 import * as Phaser from "phaser";
 import { play } from "../../audio/sound";
+import { hitWeight, Weight } from "../../data/weight";
+import { camShake } from "../camera";
 import { bowCast, bowDecoy, bowDrop, bowHit } from "./bowFx";
 import { asBow } from "./bowLooks";
 import { FLOOR_Y } from "../../config";
@@ -319,8 +321,7 @@ export class ClassFx {
         theme.edge,
         e.src.skill === "meteor_breaker" ? 5 : 3,
       );
-      this.scene.cameras.main.shake(
-        110,
+      camShake(this.scene, 110,
         e.src.skill === "meteor_breaker" ? 0.006 : 0.003,
       );
     },
@@ -461,19 +462,19 @@ export class ClassFx {
     if (lent) return bowHit(this.kit, { ...e, src: { ...e.src, skill: lent } });
     if (e.src.cls === "marksman") {
       bowHit(this.kit, e);
-      if (e.heavy || e.src.smite)
-        this.scene.cameras.main.shake(130, CLASS_FX.marksman.shake);
       return;
     }
     const theme = this.theme(e.src);
-    const big = e.heavy || e.src.smite;
+    const weight = hitWeight(e.src, e.more);
+    const big = weight >= Weight.Heavy;
     const { x, y, dir } = e;
     // One small flash marks contact; the shape of each blow comes from knuckleFx.ts.
     if ((e.src.skill ?? "") in KNUCKLE_FX) {
-      this.kit.burst("sparks", x, y, dir, theme.edge, big ? 7 : 3);
+      this.kit.burst("sparks", x, y, dir, theme.edge, big ? 7 : weight ? 3 : 2);
       return;
     }
-    const n = (small: number, large: number) => (big ? large : small);
+    // Light taps throw half as much as an ordinary skill.
+    const n = (small: number, large: number) => (big ? large : weight ? small : Math.ceil(small / 2));
     switch (this.style(e.src)) {
       case "cleave":
         this.kit.burst("debris", x, y, dir, theme.core, n(6, 16));
@@ -500,8 +501,8 @@ export class ClassFx {
       this.kit.burst("bubbles", x, y, dir, theme.edge, 18);
     this.kit.flare(x, y, theme.edge, n(9, 15) / 10);
     if (big) this.kit.ring(x, y, theme.edge);
-    const shake = CLASS_FX[e.src.cls].shake;
-    if (big && shake) this.scene.cameras.main.shake(130, shake);
+    // A finisher also breaks the floor under the target.
+    if (weight === Weight.Finisher) this.kit.burst("debris", x, y + 40, dir, theme.core, 8);
   }
 
   deflect(e: Of<"deflect">): void {
@@ -545,7 +546,7 @@ export class ClassFx {
     else
       for (const dir of [1, -1])
         this.kit.burst("debris", e.x, e.y, dir, color, 10);
-    this.scene.cameras.main.shake(140, 0.004);
+    camShake(this.scene, 140, 0.004);
   }
 
   buff(e: Of<"buff">): void {

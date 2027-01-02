@@ -14,7 +14,7 @@ import * as knuckle from "./knuckle";
 import * as mage from "./mage";
 import { daggerSkill, flurry, isDaggerSkill } from "./knife";
 import { KNIFE_FLURRY } from "../data/ampr";
-import { type Reaction, reactionFrame } from "./reactions";
+import { type Jolt, jolt, JOLT_FRAMES, type Reaction, reactionFrame } from "./reactions";
 import type { Pose } from "./skeleton";
 import * as twohand from "./twohand";
 import { type Keys, MOVE_STYLES, type Swing, swings } from "./styles";
@@ -270,12 +270,19 @@ function drawSub(a: NonNullable<AnimState["attack"]>, target: Target): Target {
   };
 }
 
+/**
+ * An auto without a windup lands on the frame it is pressed, so its swing is drawn from
+ * just short of contact and spends the rest of its time following through.
+ */
+const fromContact = (since: number) => 5.6 + since * (6.4 / 12);
+
 export class Animator {
   private chargeTime = 0;
   private current: Pose;
   private stride = 0;
   private clock = 0;
   private landing: Landing | null = null;
+  private jolt: Jolt | null = null;
   private fallSpeed = 0;
   private airborne = false;
   private swingCount = 0;
@@ -394,8 +401,12 @@ export class Animator {
     }
     if (s.autoSwing > 0 && s.cls === "knuckle")
       return knuckle.autoAttack(12 - s.autoSwing, this.swingCount, ready);
-    if (s.autoSwing > 0 && s.cls === "katana")
-      return katana.autoAttack(12 - s.autoSwing, this.swingCount, ready);
+    if (s.autoSwing > 0 && s.cls === "katana") {
+      const t = 12 - s.autoSwing;
+      // Both katana cuts cross the target mid-arc, not at the end of the swing.
+      const cut = katana.autoAttack(3.2 + t * (8.8 / 12), this.swingCount, ready);
+      return t < 1.5 ? { ...cut, snap: 1 } : cut;
+    }
     if (s.autoSwing > 0 && s.cls === "marksman") {
       return bow.autoAttack(
         (s.autoLength ?? 12) - s.autoSwing,
@@ -431,12 +442,12 @@ export class Animator {
           cutting: t < s.autoWindup + 5,
         };
       }
-      const t = 12 - s.autoSwing;
+      const since = 12 - s.autoSwing;
+      const t = fromContact(since);
       return {
-        pose:
-          t < 2 ? wound : chain(wound, { ...ready, ...strike }, (t - 1) / 5),
-        snap: 0.75,
-        cutting: t >= 2 && t < 8,
+        pose: chain(wound, { ...ready, ...strike }, (t - 1) / 5),
+        snap: since < 1.5 ? 1 : 0.75,
+        cutting: t < 8,
       };
     }
     if (s.dodging && s.dual) return key(dual.DODGE, 0.55);
@@ -626,9 +637,20 @@ export class Animator {
     if (this.legs && this.running > 6) Object.assign(this.current, this.legs);
     // `current` stays unclamped so the blend itself is never disturbed. A fallen body is left alone.
     const floor = this.cls === "twohand" && !s.dead && !target.tilt;
+    let pose = this.current;
+    if (this.jolt && (this.jolt.elapsed >= JOLT_FRAMES[this.jolt.kind] || s.dead || target.tilt)) this.jolt = null;
+    if (this.jolt) {
+      // Laid over a copy, so it never feeds back into the blend.
+      jolt((pose = { ...pose }), this.jolt);
+      this.jolt.elapsed += dt;
+    }
     return {
       ...target,
-      pose: floor ? twohand.groundBlade(this.current) : this.current,
+      pose: floor ? twohand.groundBlade(pose) : pose,
     };
+  }
+
+  bump(kind: Jolt["kind"]): void {
+    this.jolt = { kind, elapsed: 0 };
   }
 }

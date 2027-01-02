@@ -8,7 +8,11 @@ import type { Controller } from '../input/Controller';
 import { HumanController } from '../input/HumanController';
 import { bindingsFor } from '../core/keybindings';
 import { Effects } from '../render/effects';
+import type { ClassId } from '../core/types';
+import { combatSound } from '../audio/combat';
 import { toggleMute } from '../audio/sound';
+import { hitWeight, Weight } from '../data/weight';
+import { CameraKick } from '../render/camera';
 import { BowViews } from '../render/BowViews';
 import type { GameEvent } from '../core/types';
 import { FighterView } from '../render/FighterView';
@@ -27,8 +31,18 @@ import { addArena, cropFront, THEMES } from '../textures/backdrops';
 
 /** Kept between fights, so a slow device is only measured once. */
 const quality = new Quality();
+/** Classes whose blows land through the weapon or the body. */
+const MELEE = new Set<ClassId>(['katana', 'sword', 'twohand', 'halberd', 'knuckle']);
+
+/** True when this blow comes from the swing being made, not from a wave, echo or falling strike. */
+function byHand(striker: Match['fighters'][number], skill: string | null): boolean {
+  if (!skill) return striker.autoSwing > 0;
+  const def = striker.action?.def;
+  return def?.id === skill && !def.projectile && !def.drops;
+}
 
 export class BattleScene extends Phaser.Scene {
+  private kick = new CameraKick();
   protected match!: Match;
   private controllers!: [Controller, Controller];
   protected views!: FighterView[];
@@ -66,6 +80,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.kick = new CameraKick();
     // Scene instances are reused, so reset all per-match state.
     this.accumulator = 0;
     this.frame = 0;
@@ -154,11 +169,21 @@ export class BattleScene extends Phaser.Scene {
       this.effects.play(e);
       this.lightField.play(e);
       this.onEvent(e);
+      combatSound(e);
       if (e.type === 'hitstop') for (const id of e.who) this.views[id].hitStop.trigger(e.frames);
-      if (e.type === 'hit' && !e.resisted) this.views[e.target].react('hit');
+      if (e.type === 'hit' && !e.resisted) this.views[e.target].react('hit', hitWeight(e.src, e.more));
+      if (e.type === 'block') this.views[e.target].bump('brace');
       if (e.type === 'knockdown' || (e.type === 'break' && e.kind === 'posture')) this.views[e.target].react('knockDown');
-      // Every Katana hit flashes; other classes only on heavy ones.
-      if (e.type === 'hit' && (e.heavy || e.src.cls === 'katana')) this.views[e.target].flash();
+      if (e.type === 'hit') {
+        const weight = hitWeight(e.src, e.more);
+        // Light blows don't flash; a medium one blinks.
+        if (weight) this.views[e.target].flash(weight >= Weight.Heavy ? 5 : 3);
+        // A heavy blow struck by hand jars the weapon. The pause stays the match's own.
+        const striker = m.fighters[e.src.id];
+        if (weight >= Weight.Heavy && MELEE.has(e.src.cls) && byHand(striker, e.src.skill) && Math.abs(striker.x - m.fighters[e.target].x) < 200) this.views[e.src.id].bump('rebound');
+        // The Katana keeps its stillness except on its two great cuts.
+        if (weight >= (e.src.cls === 'katana' ? Weight.Finisher : Weight.Heavy)) this.kick.push(weight === Weight.Finisher, e.dir);
+      }
     }
     if (m.winner !== null) {
       this.ending = true;
@@ -228,7 +253,8 @@ export class BattleScene extends Phaser.Scene {
     const { view } = this.layout;
     const camera = this.cameras.main;
     camera.setZoom(shot.zoom * this.density);
-    camera.centerOn((view.x + view.width / 2 - shot.x) / shot.zoom, (view.y + view.height / 2 - shot.y) / shot.zoom);
+    this.kick.step(delta);
+    camera.centerOn((view.x + view.width / 2 - shot.x) / shot.zoom + this.kick.offset(), (view.y + view.height / 2 - shot.y) / shot.zoom);
   }
 
   /**
